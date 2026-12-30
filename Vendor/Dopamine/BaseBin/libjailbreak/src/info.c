@@ -573,8 +573,11 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     info->kernelStruct.vm_map.flags_switch_protect = 3;
     info->kernelStruct.vm_map.flags_cs_debugged = 13;
 
-    // vm_map_header / vm_map_entry
+    // vm_map_header / vm_map_links / vm_map_entry
+    // next comes before prev now, so the first entry is the first pointer of the header
+    info->kernelStruct.vm_map_header.first = 0x0;
     info->kernelStruct.vm_map_header.nentries = 0x28;
+    info->kernelStruct.vm_map_links.next = 0x0;
     info->kernelStruct.vm_map_entry.flags = 0x38;
 
     if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 25, 5, 0))
@@ -618,7 +621,7 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     info->kernelStruct.vm_map.flags = 0xF8;
     info->kernelStruct.vm_map.flags_switch_protect = 2;
     info->kernelStruct.vm_map.flags_cs_debugged = 11;
-    info->kernelStruct.vm_map_header.first = 0x0;
+    info->kernelStruct.vm_map_links.next = 0x8;
 
     // vm_map_entry
     info->kernelStruct.vm_map_entry.flags_prot = 4;

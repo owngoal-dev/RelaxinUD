@@ -202,7 +202,7 @@ KSTRUCT_BEGIN(vm_map_entry)
 KSTRUCT_END(vm_map_entry)
 
 KSTRUCT_BEGIN(vm_map_links)
-    KFIELD(uint32_t, kernelStruct.vm_map_links, next, FIXED, NEEDED, 8)
+    KFIELD(uint32_t, kernelStruct.vm_map_links, next, FIXED, OPTIONAL, 8)
     KFIELD(uint32_t, kernelStruct.vm_map_links, min, FIXED, NEEDED, 8)
     KFIELD(uint32_t, kernelStruct.vm_map_links, max, FIXED, NEEDED, 8)
 KSTRUCT_END(vm_map_links)

@@ -261,21 +261,32 @@ static void test_measured_layouts(void) {
     gCpuFamily = 0;
 }
 
+/* The check of a complete system_info turns down a NEEDED field that is zero, so an offset that is zero is OPTIONAL. */
+static void expect_needed_fixed_fields(const struct system_info *info, const char *release) {
+    for (size_t index = 0; index < fieldCount; index++) {
+        if (!fields[index].needed || strcmp(fields[index].origin, "FIXED") != 0)
+            continue;
+        uint64_t value = 0;
+        memcpy(&value, (const char *)info + fields[index].offset, fields[index].size);
+        expect(value != 0, release, 0, fields[index].name);
+    }
+}
+
 /* The same, for the map of a task and its entries. */
 static void test_measured_map_layouts(void) {
     static const struct {
         const char *release;
         const char *version;
-        uint32_t first, count, flags, switchProtect, csDebugged;
+        uint32_t first, next, count, flags, switchProtect, csDebugged;
         uint32_t entryFlags, protection, maxProtection, userDebug;
     } layouts[] = {
-        {"24.3.0", "xnu-11215.82.4~20", 0x18, 0x30, 0xD8, 4, 15, 0x48, 7, 11, 28},
-        {"24.4.0", "xnu-11417.102.9~20", 0x18, 0x30, 0xD8, 4, 15, 0x48, 7, 11, 28},
-        {"25.3.0", "xnu-12377.82.2~13", 0x18, 0x30, 0xD8, 4, 15, 0x48, 7, 11, 27},
-        {"25.4.0", "xnu-12377.102.10~3", 0x20, 0x40, 0xE8, 3, 13, 0x38, 7, 11, 27},
-        {"25.6.0", "xnu-12377.162.14~4", 0x20, 0x40, 0xE8, 3, 13, 0x38, 7, 11, 27},
-        {"27.0.0", "xnu-13432.2.10~2", 0x0, 0x28, 0xF8, 2, 11, 0x38, 4, 8, 23},
-        {"27.3.0", "xnu-13432.62.1~10", 0x0, 0x28, 0xF8, 2, 11, 0x38, 4, 8, 23},
+        {"24.3.0", "xnu-11215.82.4~20", 0x18, 0x8, 0x30, 0xD8, 4, 15, 0x48, 7, 11, 28},
+        {"24.4.0", "xnu-11417.102.9~20", 0x18, 0x8, 0x30, 0xD8, 4, 15, 0x48, 7, 11, 28},
+        {"25.3.0", "xnu-12377.82.2~13", 0x18, 0x8, 0x30, 0xD8, 4, 15, 0x48, 7, 11, 27},
+        {"25.4.0", "xnu-12377.102.10~3", 0x18, 0x0, 0x40, 0xE8, 3, 13, 0x38, 7, 11, 27},
+        {"25.6.0", "xnu-12377.162.14~4", 0x18, 0x0, 0x40, 0xE8, 3, 13, 0x38, 7, 11, 27},
+        {"27.0.0", "xnu-13432.2.10~2", 0x0, 0x8, 0x28, 0xF8, 2, 11, 0x38, 4, 8, 23},
+        {"27.3.0", "xnu-13432.62.1~10", 0x0, 0x8, 0x28, 0xF8, 2, 11, 0x38, 4, 8, 23},
     };
 
     const char *savedRelease = gUnameRelease;
@@ -289,6 +300,7 @@ static void test_measured_map_layouts(void) {
         uint32_t header = info.kernelStruct.vm_map.hdr;
 #define EXPECT_VALUE(value, wanted) expect((value) == (wanted), layouts[index].release, (int)(value), #value)
         EXPECT_VALUE(header + info.kernelStruct.vm_map_header.first, layouts[index].first);
+        EXPECT_VALUE(info.kernelStruct.vm_map_entry.links + info.kernelStruct.vm_map_links.next, layouts[index].next);
         EXPECT_VALUE(header + info.kernelStruct.vm_map_header.nentries, layouts[index].count);
         EXPECT_VALUE(info.kernelStruct.vm_map.flags, layouts[index].flags);
         EXPECT_VALUE(info.kernelStruct.vm_map.flags_switch_protect, layouts[index].switchProtect);
@@ -298,6 +310,7 @@ static void test_measured_map_layouts(void) {
         EXPECT_VALUE(info.kernelStruct.vm_map_entry.flags_maxprot, layouts[index].maxProtection);
         EXPECT_VALUE(info.kernelStruct.vm_map_entry.flags_xnu_user_debug, layouts[index].userDebug);
 #undef EXPECT_VALUE
+        expect_needed_fixed_fields(&info, layouts[index].release);
     }
     gUnameRelease = savedRelease;
     gUnameVersion = savedVersion;
