@@ -1,5 +1,7 @@
 # RelaxinBase 引擎阶段（Stage）架构分析文档
 
+[返回 Researches 总索引](../README.md) · [项目总览](../../README.md)
+
 本目录系统梳理了 **RelaxinBase** 在 Apple silicon iOS 虚拟机（VM）中构建与维护 RootHide 越狱运行环境的完整流水线。全套文档基于当前仓库源码（`Relaxin/`、`RelaxinEngine/`、`RelaxinPostJailbreak/`、`Vendor/Dopamine/BaseBin/`、`DevKit/`）逐阶段拆解，并结合 `iphone-cli` 虚拟机源码补充了 VM 运行条件、Direct Boot、固件补丁、PPL / SPTM / TXM 与 Guest 环境的实证对照。
 
 > **设计前提说明**：RelaxinBase 面向开发者自有 iOS 虚拟机，**不包含任何内核漏洞利用或 PAC 绕过**。底层物理内存读写与内核基础启动参数（`phyrw` / `krw`）由 VM 宿主机直接提供（例如 `iphone-cli` 的 `--enable-feature phyrw`），因此本套文档跳过底层 `phyrw`/`krw` 获取细节，聚焦在获得内存访问能力之上，各 Stage 如何完成内核信息解析、身份切换、极简 RootHide 引导、无 `kcall` 信任缓存发布、PID 1 交接、`jailbreakd` / `SystemHook` 激活、最终化以及跨 Userspace Reboot 维持运行态。
@@ -65,10 +67,10 @@ flowchart TD
 | 02 | `RLXEngineStageKernelCacheAcquisition` | `RLXKernelCacheAcquisitionTask` | Both | `RLXEngineErrorCodeKernelcacheUnavailable` (3) | [02-kernelcache-acquisition.md](02-kernelcache-acquisition.md) | 已完成 |
 | 03 | `RLXEngineStageKernelCacheLayoutAnalysis` | `RLXKernelCacheLayoutAnalysisTask` | Both | `RLXEngineErrorCodeKernelcacheUnavailable` (3) | [03-kernelcache-layout-analysis.md](03-kernelcache-layout-analysis.md) | 已完成 |
 | 04 | `RLXEngineStageKernelAccessAcquisition` | `RLXKernelAccessAcquisitionTask` | Both | `RLXEngineErrorCodeKernelAccessUnavailable` (4) | [04-kernel-access-acquisition.md](04-kernel-access-acquisition.md) | 已完成 |
-| 05 | `RLXEngineStagePrivilegeEscalation` | `RLXPrivilegeEscalationTask` | Both | `RLXEngineErrorCodePrivilegeEscalationFailed` (5) | `05-privilege-escalation.md` | 撰写中（后续补充） |
+| 05 | `RLXEngineStagePrivilegeEscalation` | `RLXPrivilegeEscalationTask` | Both | `RLXEngineErrorCodePrivilegeEscalationFailed` (5) | [05-privilege-escalation.md](05-privilege-escalation.md) | 已完成 |
 | 06 | `RLXEngineStageBootstrapPreparation` | `RLXBootstrapPreparationTask` | Jailbreak | `RLXEngineErrorCodeBootstrapPreparationFailed` (7) | [06-bootstrap-preparation.md](06-bootstrap-preparation.md) | 已完成 |
 | 07 | `RLXEngineStageBaseBinTrust` | `RLXBaseBinTrustTask` | Jailbreak | `RLXEngineErrorCodeBaseBinTrustFailed` (8) | [07-basebin-trust.md](07-basebin-trust.md) | 已完成 |
-| 08 | `RLXEngineStageLaunchdHandoff` | `RLXLaunchdHandoffTask` | Jailbreak | `RLXEngineErrorCodeLaunchdHandoffFailed` (9) | `08-launchd-handoff.md` | 撰写中（后续补充） |
+| 08 | `RLXEngineStageLaunchdHandoff` | `RLXLaunchdHandoffTask` | Jailbreak | `RLXEngineErrorCodeLaunchdHandoffFailed` (9) | [08-launchd-handoff.md](08-launchd-handoff.md) | 已完成 |
 | 09 | `RLXEngineStageJailbreakdCheckin` | `RLXJailbreakdCheckinTask` | Jailbreak | `RLXEngineErrorCodeJailbreakdCheckinFailed` (10) | [09-jailbreakd-checkin.md](09-jailbreakd-checkin.md) | 已完成 |
 | 10 | `RLXEngineStageSystemHookActivation` | `RLXSystemHookActivationTask` | Jailbreak | `RLXEngineErrorCodeSystemHookActivationFailed` (11) | [10-systemhook-activation.md](10-systemhook-activation.md) | 已完成 |
 | 11 | `RLXEngineStageBootstrapFinalization` | `RLXBootstrapFinalizationTask` | Jailbreak | `RLXEngineErrorCodeBootstrapFinalizationFailed` (12) | [11-bootstrap-finalization.md](11-bootstrap-finalization.md) | 已完成 |
