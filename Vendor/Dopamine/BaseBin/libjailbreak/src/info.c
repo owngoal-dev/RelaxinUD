@@ -462,7 +462,7 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
         info->kernelStruct.ubc_info.cs_blobs = 0x50;
         info->kernelStruct.cs_blob.next = 0x0;
         info->kernelStruct.cs_blob.base_offset = 0x28;
-        info->kernelStruct.cs_blob.csm_obj = xnuMajor == 10002 ? 0xB8 : 0xC0;
+        info->kernelStruct.cs_blob.csm_obj = 0xB8;
     }
 
     // vm_map

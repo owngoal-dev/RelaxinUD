@@ -420,6 +420,35 @@ static void test_measured_ppl_layouts(void) {
 }
 #endif
 
+/* The way from a vnode to its signature in TXM. Only read on iOS 17, by the lease for exec. */
+static void test_measured_signature_path(void) {
+    static const char *const versions[][2] = {
+        {"23.0.0", "xnu-10002.2.13~1"},
+        {"23.3.0", "xnu-10002.82.4~3"},
+        {"23.4.0", "xnu-10063.102.14~67"},
+        {"23.6.0", "xnu-10063.142.1~1"},
+    };
+
+    const char *savedRelease = gUnameRelease;
+    const char *savedVersion = gUnameVersion;
+    for (size_t index = 0; index < sizeof(versions) / sizeof(versions[0]); index++) {
+        struct system_info info = {0};
+        gUnameRelease = versions[index][0];
+        gUnameVersion = versions[index][1];
+        jbinfo_set_fixed_fields(&info);
+
+#define EXPECT_OFFSET(field, wanted) \
+    expect(info.kernelStruct.field == (wanted), versions[index][0], (int)info.kernelStruct.field, #field)
+        EXPECT_OFFSET(vnode.ubc_info, 0x78);
+        EXPECT_OFFSET(ubc_info.cs_blobs, 0x50);
+        EXPECT_OFFSET(cs_blob.base_offset, 0x28);
+        EXPECT_OFFSET(cs_blob.csm_obj, 0xB8);
+#undef EXPECT_OFFSET
+    }
+    gUnameRelease = savedRelease;
+    gUnameVersion = savedVersion;
+}
+
 static void expect_darwin_parse(const char *input, bool wantValid, uint64_t major, uint64_t minor, uint64_t patch) {
     struct darwin_version_info parsed = {0};
     bool ok = jbinfo_parse_darwin_version(input, &parsed);
@@ -569,6 +598,7 @@ int main(int argc, char *argv[]) {
     test_measured_layouts();
     test_measured_map_layouts();
     test_measured_txm_layouts();
+    test_measured_signature_path();
 #ifdef __arm64e__
     test_measured_ppl_layouts();
 #endif
