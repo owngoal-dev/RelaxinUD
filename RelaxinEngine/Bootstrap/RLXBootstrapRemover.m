@@ -11,10 +11,12 @@
 #import <CoreServices/LSApplicationProxy.h>
 
 #import "Diagnostic/RLXEngineDiagnostic.h"
+#import "Engine/RLXEngine.h"
 #import "Log/RLXEngineLog.h"
 
 #include <libjailbreak/jbroot_removal.h>
 #include <libjailbreak/signatures.h>
+#include <libjailbreak/trustcache_diag.h>
 #include <libjailbreak/trustcache_runtime.h>
 #include <libjailbreak/util.h>
 
@@ -257,7 +259,14 @@ static int rlx_trust_staged_jbctl(NSString *directory, trustcache_bootstrap_rest
             memcpy(entries[index].hash, hashes[index], sizeof(cdhash_t));
             entries[index].hash_type = 2;
         }
+        trustcache_diag_reset();
         status = trustcache_bootstrap_append_entries_reversible(entries, hashCount, hashes, hashCount, restoreOut);
+        char diagBuffer[TRUSTCACHE_DIAG_CAPACITY];
+        if (trustcache_diag_copy(diagBuffer, sizeof(diagBuffer)) > 0) {
+            rlx_engine_log(status == 0 ? RLX_ENGINE_LOG_VERBOSE : RLX_ENGINE_LOG_ERROR,
+                           "RLXBootstrapRemoval",
+                           diagBuffer);
+        }
     }
     free(entries);
     free(hashes);
@@ -434,16 +443,34 @@ static void rlx_reset_system_app_visibility(void) {
     rlx_remove_jailbreak_roots(@"/var/mobile/Containers/Shared/AppGroup/", &secondaryRemovedCount);
 
     if (restore) {
+        trustcache_diag_reset();
         int status = trustcache_bootstrap_restore_source(restore);
         trustcache_bootstrap_restore_dispose(restore);
+        char diagBuffer[TRUSTCACHE_DIAG_CAPACITY];
+        NSString *capturedDiagnostics = trustcache_diag_copy(diagBuffer, sizeof(diagBuffer)) > 0
+            ? ([NSString stringWithUTF8String:diagBuffer] ?: @"")
+            : @"";
         if (status != 0) {
             *restoreFailureOut = YES;
             NSString *message = [NSString
                 stringWithFormat:@"signed trustcache carrier restore failed status=%s; full reboot required",
                                  jbstatus_string(status)];
-            rlx_engine_log(RLX_ENGINE_LOG_ERROR, "RLXBootstrapRemoval", message.UTF8String);
-            return [NSError errorWithDomain:NSPOSIXErrorDomain code:jbstatus_errno(status)
-                                   userInfo:@{NSLocalizedDescriptionKey : message}];
+            if (capturedDiagnostics.length > 0) {
+                NSString *detailedLog = [NSString stringWithFormat:@"%@\n%@", message, capturedDiagnostics];
+                rlx_engine_log(RLX_ENGINE_LOG_ERROR, "RLXBootstrapRemoval", detailedLog.UTF8String);
+            } else {
+                rlx_engine_log(RLX_ENGINE_LOG_ERROR, "RLXBootstrapRemoval", message.UTF8String);
+            }
+            NSMutableDictionary<NSErrorUserInfoKey, id> *userInfo = [NSMutableDictionary
+                dictionaryWithObject:message
+                              forKey:NSLocalizedDescriptionKey];
+            if (capturedDiagnostics.length > 0) {
+                userInfo[RLXEngineDiagnosticKey] = capturedDiagnostics;
+            }
+            return [NSError errorWithDomain:NSPOSIXErrorDomain code:jbstatus_errno(status) userInfo:userInfo];
+        }
+        if (capturedDiagnostics.length > 0) {
+            rlx_engine_log(RLX_ENGINE_LOG_VERBOSE, "RLXBootstrapRemoval", capturedDiagnostics.UTF8String);
         }
     }
 

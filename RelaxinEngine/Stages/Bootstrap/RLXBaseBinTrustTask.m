@@ -19,6 +19,7 @@
 #include <libjailbreak/info.h>
 #include <libjailbreak/roothider/common.h>
 #include <libjailbreak/status.h>
+#include <libjailbreak/trustcache_diag.h>
 
 static const char *const RLXBaseBinTrustLogCategory = "BaseBinTrust";
 
@@ -35,6 +36,36 @@ static NSError *rlx_basebin_trust_error(NSString *phase, int status, NSString *d
                            failureReason:[NSString stringWithFormat:@"%@ failed: %s.", phase, jbstatus_string(status)]
                       recoverySuggestion:@"Reboot the device before retrying the jailbreak."
                               diagnostic:diagnostic];
+}
+
+static NSString *rlx_basebin_trust_context_summary(NSString *baseBinPath) {
+    bool usesSptm = system_info_uses_sptm();
+    uint64_t anchor = usesSptm ? ksymbol_txm(txm_trustcache_root) : ksymbol(ppl_trust_cache_rt);
+    return [NSString
+        stringWithFormat:
+            @"basebin=%@\nprotection=%s\nkernel_el=%llu\npage_size=0x%llx\nt1sz=%llu\ntc_anchor=0x%llx\n"
+            @"tc_layout=size:0x%x,next:0x%x,prev:0x%x,type:0x%x,mod_size:0x%x,file:0x%x",
+            baseBinPath,
+            usesSptm ? "sptm" : "ppl",
+            (unsigned long long)kconstant(kernel_el),
+            (unsigned long long)vm_real_kernel_page_size,
+            (unsigned long long)kconstant(T1SZ_BOOT),
+            (unsigned long long)anchor,
+            ksizeof(trustcache),
+            koffsetof(trustcache, nextptr),
+            koffsetof(trustcache, prevptr),
+            koffsetof(trustcache, type),
+            koffsetof(trustcache, size),
+            koffsetof(trustcache, fileptr)];
+}
+
+static NSString *rlx_basebin_trust_captured_diagnostics(void) {
+    char buffer[TRUSTCACHE_DIAG_CAPACITY];
+    size_t length = trustcache_diag_copy(buffer, sizeof(buffer));
+    if (length == 0) {
+        return @"";
+    }
+    return [NSString stringWithUTF8String:buffer] ?: @"";
 }
 
 @implementation RLXBaseBinTrustTask
@@ -78,19 +109,24 @@ static NSError *rlx_basebin_trust_error(NSString *phase, int status, NSString *d
                                        ENOENT,
                                        [NSString stringWithFormat:@"basebin=%@", baseBinPath]);
     }
-    NSString *locatedMessage = [NSString stringWithFormat:@"located BaseBin path=%@", baseBinPath];
+    NSString *locatedMessage = [NSString
+        stringWithFormat:@"located BaseBin\n%@", rlx_basebin_trust_context_summary(baseBinPath)];
     rlx_engine_log(RLX_ENGINE_LOG_VERBOSE, RLXBaseBinTrustLogCategory, locatedMessage.UTF8String);
 
     rlx_engine_log(RLX_ENGINE_LOG_INFO,
                    RLXBaseBinTrustLogCategory,
                    "randomizing BaseBin CDHashes and bootstrapping trust");
     int randomizeStatus = randomizeAndBootstrapBasebinTrustcache(baseBinPath.fileSystemRepresentation);
+    NSString *capturedDiagnostics = rlx_basebin_trust_captured_diagnostics();
     if (randomizeStatus != 0) {
-        return rlx_basebin_trust_error(@"randomize_and_bootstrap",
-                                       randomizeStatus,
-                                       [NSString stringWithFormat:@"basebin=%@\nkernel_el=%llu",
-                                                                  baseBinPath,
-                                                                  kconstant(kernel_el)]);
+        NSString *contextSummary = rlx_basebin_trust_context_summary(baseBinPath);
+        NSString *detail = capturedDiagnostics.length > 0
+            ? [NSString stringWithFormat:@"%@\n%@", contextSummary, capturedDiagnostics]
+            : contextSummary;
+        return rlx_basebin_trust_error(@"randomize_and_bootstrap", randomizeStatus, detail);
+    }
+    if (capturedDiagnostics.length > 0) {
+        rlx_engine_log(RLX_ENGINE_LOG_VERBOSE, RLXBaseBinTrustLogCategory, capturedDiagnostics.UTF8String);
     }
     rlx_engine_log(RLX_ENGINE_LOG_INFO,
                    RLXBaseBinTrustLogCategory,

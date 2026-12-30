@@ -18,6 +18,8 @@
 #include "../info.h"
 #include "../libjailbreak.h"
 #include "../log.h"
+#include "../status.h"
+#include "../trustcache_diag.h"
 #include "../trustcache_runtime.h"
 #include "common.h"
 #include "jailbreakd.h"
@@ -360,8 +362,13 @@ char *generate_sandbox_extensions(audit_token_t *processToken, bool writable) {
 }
 
 static int randomize_and_publish_basebin_trustcache(const char *basebinPath, bool bootstrap) {
-    if (!basebinPath)
+    if (bootstrap)
+        trustcache_diag_reset();
+    if (!basebinPath) {
+        if (bootstrap)
+            trustcache_diag_record_failure("basebin.invalid_path", EINVAL, "path=null");
         return EINVAL;
+    }
 
     bool requiresHookd = false;
     if (__builtin_available(iOS 19.0, *))
@@ -369,14 +376,20 @@ static int randomize_and_publish_basebin_trustcache(const char *basebinPath, boo
 
     cdhash_t *baseBinCDHashes = NULL;
     uint32_t baseBinCDHashCount = 0;
+    uint32_t regularFileCount = 0;
+    uint32_t skippedNonMachOCount = 0;
+    uint32_t unexpectedFailureCount = 0;
 
     NSDirectoryEnumerator<NSURL *> *directoryEnumerator = [[NSFileManager defaultManager]
                    enumeratorAtURL:[NSURL fileURLWithPath:@(basebinPath)]
         includingPropertiesForKeys:nil
                            options:0
                       errorHandler:nil];
-    if (!directoryEnumerator)
+    if (!directoryEnumerator) {
+        if (bootstrap)
+            trustcache_diag_record_failure("basebin.enumerate", ENOENT, "path=%s", basebinPath);
         return ENOENT;
+    }
     for (NSURL *fileURL in directoryEnumerator) {
         NSNumber *isFile = nil;
         [fileURL getResourceValue:&isFile forKey:NSURLIsRegularFileKey error:nil];
@@ -385,8 +398,10 @@ static int randomize_and_publish_basebin_trustcache(const char *basebinPath, boo
         if (!requiresHookd && directoryEnumerator.level == 1 && [fileURL.lastPathComponent isEqualToString:@"hookd"])
             continue;
 
+        regularFileCount++;
         const char *filePath = fileURL.path.fileSystemRepresentation;
         cdhash_t cdhash = {0};
+        errno = 0;
         if (ensure_randomized_cdhash(filePath, cdhash) == 0) {
             if (baseBinCDHashCount == UINT32_MAX) {
                 free(baseBinCDHashes);
@@ -400,11 +415,45 @@ static int randomize_and_publish_basebin_trustcache(const char *basebinPath, boo
             baseBinCDHashes = resized;
             memcpy(&baseBinCDHashes[baseBinCDHashCount], cdhash, sizeof(cdhash_t));
             baseBinCDHashCount++;
+        } else {
+            int fileStatus = errno > 0 ? errno : ENOEXEC;
+            if (fileStatus == ENOEXEC) {
+                skippedNonMachOCount++;
+            } else {
+                unexpectedFailureCount++;
+                if (bootstrap && unexpectedFailureCount <= 3) {
+                    trustcache_diag_append("basebin_file_warn",
+                                           "file=%s status=%s detail=%s",
+                                           fileURL.lastPathComponent.UTF8String ?: "(unknown)",
+                                           jbstatus_string(fileStatus),
+                                           trustcache_diag_signature_failure());
+                }
+            }
         }
     }
 
-    if (!baseBinCDHashes)
+    if (bootstrap) {
+        trustcache_diag_append("basebin_scan",
+                               "requires_hookd=%d regular=%u hashed=%u non_macho=%u warn=%u",
+                               requiresHookd,
+                               regularFileCount,
+                               baseBinCDHashCount,
+                               skippedNonMachOCount,
+                               unexpectedFailureCount);
+    }
+
+    if (!baseBinCDHashes) {
+        if (bootstrap) {
+            trustcache_diag_record_failure("basebin.scan_empty",
+                                           ENOEXEC,
+                                           "path=%s regular=%u non_macho=%u warn=%u",
+                                           basebinPath,
+                                           regularFileCount,
+                                           skippedNonMachOCount,
+                                           unexpectedFailureCount);
+        }
         return ENOEXEC;
+    }
 
     if ((size_t)baseBinCDHashCount > SIZE_MAX / sizeof(trustcache_entry_v1)) {
         free(baseBinCDHashes);
@@ -443,13 +492,25 @@ static int randomize_and_publish_basebin_trustcache(const char *basebinPath, boo
                 return ENOMEM;
             }
             snprintf(path, pathSize, "%s/%s", basebinPath, requiredNames[index]);
+            errno = 0;
             int hashStatus = ensure_randomized_cdhash(path, requiredHashes[index]);
+            int savedErrno = errno;
             free(path);
             if (hashStatus != 0) {
+                int failStatus = savedErrno > 0 ? savedErrno : ENOEXEC;
+                trustcache_diag_record_failure("basebin.required_hash",
+                                               failStatus,
+                                               "index=%zu file=%s detail=%s",
+                                               index,
+                                               requiredNames[index],
+                                               trustcache_diag_signature_failure());
                 free(basebinEntries);
-                return errno > 0 ? errno : ENOEXEC;
+                return failStatus;
             }
         }
+        trustcache_diag_append("basebin_required",
+                               requiresHookd ? "0:jbctl,1:opainject,2:launchdhook.dylib,3:hookd"
+                                             : "0:jbctl,1:opainject,2:launchdhook.dylib");
     }
 
     int status = bootstrap ? trustcache_bootstrap_append_entries(basebinEntries,

@@ -7,6 +7,7 @@
 
 #include "info.h"
 #include "jbclient_xpc.h"
+#include "trustcache_diag.h"
 #include "trustcache_nokcall_controller.h"
 #include "trustcache_nokcall_kernel.h"
 #include "trustcache_nokcall_model.h"
@@ -166,11 +167,20 @@ int trustcache_bootstrap_append_entries(const trustcache_entry_v1 *entries,
                                         uint32_t entryCount,
                                         const cdhash_t *requiredHashes,
                                         uint32_t requiredHashCount) {
-    if (getpid() == 1)
+    if (getpid() == 1) {
+        trustcache_diag_record_failure("runtime.bootstrap.pid1_forbidden", EPERM, "pid=1");
         return EPERM;
+    }
     int status = trustcache_validate_entries(entries, entryCount);
-    if (status != 0 || (requiredHashCount && !requiredHashes))
-        return status != 0 ? status : EINVAL;
+    if (status != 0 || (requiredHashCount && !requiredHashes)) {
+        status = status != 0 ? status : EINVAL;
+        trustcache_diag_record_failure("runtime.bootstrap.validate_entries",
+                                       status,
+                                       "entries=%u required=%u",
+                                       entryCount,
+                                       requiredHashCount);
+        return status;
+    }
 
     tcnk_kernel *kernel = NULL;
     status = tcnk_kernel_create(NULL, NULL, &kernel);
@@ -180,8 +190,12 @@ int trustcache_bootstrap_append_entries(const trustcache_entry_v1 *entries,
     tcnc_backend backend = {0};
     status = tcnk_kernel_prepare(kernel, &config, &backend);
     tcnc_controller *controller = NULL;
-    if (status == 0)
+    if (status == 0) {
         status = tcnc_controller_create(&config, &backend, &controller);
+        if (status != 0) {
+            trustcache_diag_record_failure("runtime.bootstrap.controller_create", status, NULL);
+        }
+    }
     if (status == 0) {
         status = tcnc_bootstrap_append(controller,
                                        (const tcnm_entry *)entries,
@@ -208,11 +222,20 @@ int trustcache_bootstrap_append_entries_reversible(const trustcache_entry_v1 *en
     if (!restoreOut)
         return EINVAL;
     *restoreOut = NULL;
-    if (getpid() == 1)
+    if (getpid() == 1) {
+        trustcache_diag_record_failure("runtime.reversible.pid1_forbidden", EPERM, "pid=1");
         return EPERM;
+    }
     int status = trustcache_validate_entries(entries, entryCount);
-    if (status != 0 || (requiredHashCount && !requiredHashes))
-        return status != 0 ? status : EINVAL;
+    if (status != 0 || (requiredHashCount && !requiredHashes)) {
+        status = status != 0 ? status : EINVAL;
+        trustcache_diag_record_failure("runtime.reversible.validate_entries",
+                                       status,
+                                       "entries=%u required=%u",
+                                       entryCount,
+                                       requiredHashCount);
+        return status;
+    }
     trustcache_bootstrap_restore *restore = calloc(1, sizeof(*restore));
     if (!restore)
         return ENOMEM;

@@ -33,7 +33,7 @@ extension EngineSession {
             }
             header += "\(line.label) [\(line.status.rawValue)]"
             var lines = [header]
-            if let detail = line.details.last {
+            for detail in line.details {
                 lines.append("  \(detail)")
             }
             eventLog = lines.joined(separator: "\n")

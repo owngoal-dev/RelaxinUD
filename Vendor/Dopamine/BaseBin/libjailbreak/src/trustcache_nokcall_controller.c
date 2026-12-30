@@ -7,6 +7,8 @@
 #include <string.h>
 
 #include "log.h"
+#include "status.h"
+#include "trustcache_diag.h"
 
 typedef tcnl_node_view tcnc_raw_node;
 
@@ -65,8 +67,7 @@ static int tcnc_status(int status) {
 }
 
 static void tcnc_failure(const char *phase, int status, uint64_t node) {
-    fprintf(stderr, "[trustcache] phase=%s status=%d node=0x%llx\n", phase, status, (unsigned long long)node);
-    JBLogError("trustcache phase=%s status=%d", phase, status);
+    trustcache_diag_record_failure(phase, status, "node=0x%llx", (unsigned long long)node);
 }
 
 static bool tcnc_power_of_two(uint64_t value) {
@@ -177,27 +178,71 @@ static int tcnc_read_node(tcnc_controller *controller, uint64_t address, tcnc_no
                                   controller->config.layout.nodeSize,
                                   &nodeOut->raw);
     }
-    if (status != 0)
+    if (status != 0) {
+        trustcache_diag_record_failure("controller.read_node.read",
+                                       status,
+                                       "node=0x%llx",
+                                       (unsigned long long)address);
         return status;
+    }
     if (nodeOut->raw.next && !tcnc_pointer(controller, nodeOut->raw.next, sizeof(uint64_t), &nodeOut->next)) {
+        trustcache_diag_record_failure("controller.read_node.next_ptr",
+                                       EFAULT,
+                                       "node=0x%llx raw_next=0x%llx canonical=0x%llx",
+                                       (unsigned long long)address,
+                                       (unsigned long long)nodeOut->raw.next,
+                                       (unsigned long long)tcnc_canonical_pointer(controller, nodeOut->raw.next));
         return EFAULT;
     }
     nodeOut->traversalReady = true;
-    if (!tcnc_pointer(controller, nodeOut->raw.module, 1, &nodeOut->module))
+    if (!tcnc_pointer(controller, nodeOut->raw.module, 1, &nodeOut->module)) {
+        trustcache_diag_record_failure("controller.read_node.module_ptr",
+                                       EFAULT,
+                                       "node=0x%llx type=0x%x raw_module=0x%llx canonical=0x%llx",
+                                       (unsigned long long)address,
+                                       nodeOut->raw.type,
+                                       (unsigned long long)nodeOut->raw.module,
+                                       (unsigned long long)tcnc_canonical_pointer(controller, nodeOut->raw.module));
         return EFAULT;
+    }
     status = tcnc_read(controller, nodeOut->module, &nodeOut->file, sizeof(nodeOut->file));
-    if (status != 0)
+    if (status != 0) {
+        trustcache_diag_record_failure("controller.read_node.file_read",
+                                       status,
+                                       "node=0x%llx type=0x%x module=0x%llx",
+                                       (unsigned long long)address,
+                                       nodeOut->raw.type,
+                                       (unsigned long long)nodeOut->module);
         return status;
+    }
     nodeOut->stride = tcnm_entry_stride(nodeOut->file.version);
     status = tcnl_resolve_module_size(nodeOut->raw.moduleSize,
                                       nodeOut->file.length,
                                       nodeOut->stride,
                                       sizeof(nodeOut->file),
                                       &nodeOut->raw.moduleSize);
-    if (status != 0)
+    if (status != 0) {
+        trustcache_diag_record_failure("controller.read_node.module_size",
+                                       status,
+                                       "node=0x%llx type=0x%x module=0x%llx declared=0x%llx ver=%u len=%u stride=%zu",
+                                       (unsigned long long)address,
+                                       nodeOut->raw.type,
+                                       (unsigned long long)nodeOut->module,
+                                       (unsigned long long)nodeOut->raw.moduleSize,
+                                       nodeOut->file.version,
+                                       nodeOut->file.length,
+                                       nodeOut->stride);
         return status;
-    if (nodeOut->module > UINT64_MAX - (nodeOut->raw.moduleSize - 1))
+    }
+    if (nodeOut->module > UINT64_MAX - (nodeOut->raw.moduleSize - 1)) {
+        trustcache_diag_record_failure("controller.read_node.module_overflow",
+                                       EOVERFLOW,
+                                       "node=0x%llx module=0x%llx size=0x%llx",
+                                       (unsigned long long)address,
+                                       (unsigned long long)nodeOut->module,
+                                       (unsigned long long)nodeOut->raw.moduleSize);
         return EOVERFLOW;
+    }
     status = tcnm_marker_decode(nodeOut->file.uuid, nodeOut->file.length, &nodeOut->marker);
     if (status == 0)
         nodeOut->markerValid = nodeOut->raw.type == controller->config.sharedType;
@@ -213,6 +258,10 @@ static int tcnc_scan(tcnc_controller *controller, tcnc_snapshot *snapshot) {
     int status = tcnc_read(controller, controller->config.listSlot, &headRaw, sizeof(headRaw));
     if (status != 0) {
         snapshot->status = status;
+        trustcache_diag_record_failure("controller.scan.head_read",
+                                       status,
+                                       "list_slot=0x%llx",
+                                       (unsigned long long)controller->config.listSlot);
         return status;
     }
     if (!headRaw) {
@@ -221,6 +270,12 @@ static int tcnc_scan(tcnc_controller *controller, tcnc_snapshot *snapshot) {
     }
     if (!tcnc_pointer(controller, headRaw, sizeof(uint64_t), &snapshot->head)) {
         snapshot->status = EFAULT;
+        trustcache_diag_record_failure("controller.scan.head_ptr",
+                                       EFAULT,
+                                       "list_slot=0x%llx head_raw=0x%llx canonical=0x%llx",
+                                       (unsigned long long)controller->config.listSlot,
+                                       (unsigned long long)headRaw,
+                                       (unsigned long long)tcnc_canonical_pointer(controller, headRaw));
         return EFAULT;
     }
 
@@ -228,6 +283,11 @@ static int tcnc_scan(tcnc_controller *controller, tcnc_snapshot *snapshot) {
     while (address) {
         if (tcnc_find_node(snapshot, address)) {
             snapshot->status = ELOOP;
+            trustcache_diag_record_failure("controller.scan.loop",
+                                           ELOOP,
+                                           "repeated_node=0x%llx count=%u",
+                                           (unsigned long long)address,
+                                           snapshot->count);
             return ELOOP;
         }
         if (snapshot->count == UINT32_MAX || (size_t)snapshot->count == SIZE_MAX / sizeof(tcnc_node)) {
@@ -269,10 +329,16 @@ static bool tcnc_source(const tcnc_node *node) {
 
 static void tcnc_report_bootstrap_sources(const tcnc_snapshot *snapshot, uint32_t requiredCount) {
     tcnc_failure("bootstrap.source_missing", ENOSPC, 0);
+    uint32_t sourceMatches = 0;
+    uint32_t reportedNodes = 0;
     for (uint32_t index = 0; index < snapshot->count; index++) {
         const tcnc_node *candidate = &snapshot->nodes[index];
-        if (!tcnm_source_kind_is_valid(candidate->raw.type))
+        bool isSourceKind = tcnm_source_kind_is_valid(candidate->raw.type);
+        if (isSourceKind) {
+            sourceMatches++;
+        } else if (reportedNodes >= 12) {
             continue;
+        }
 
         uint64_t logicalSize = 0;
         uint64_t writableSize = 0;
@@ -289,25 +355,50 @@ static void tcnc_report_bootstrap_sources(const tcnc_snapshot *snapshot, uint32_
 
         bool writable = tcnc_writable_geometry(candidate);
         bool enough = candidate->status == 0 && candidate->file.length >= requiredCount;
-        fprintf(
-            stderr,
-            "[trustcache] phase=bootstrap.source_candidate node=0x%llx type=%u status=%d " "module=0x%llx module-size=%llu version=%u capacity=%u stride=%zu " "logical-size=%llu writable-size=%llu aligned=%u size-overflow=%u " "writable=%u required=%u enough=%u\n",
-            (unsigned long long)candidate->address,
-            candidate->raw.type,
-            candidate->status,
-            (unsigned long long)candidate->module,
-            (unsigned long long)candidate->raw.moduleSize,
-            candidate->file.version,
-            candidate->file.length,
-            candidate->stride,
-            (unsigned long long)logicalSize,
-            (unsigned long long)writableSize,
-            (unsigned)((candidate->module & (sizeof(uint32_t) - 1)) == 0),
-            (unsigned)sizeOverflow,
-            (unsigned)writable,
-            requiredCount,
-            (unsigned)enough);
+        if (isSourceKind) {
+            fprintf(
+                stderr,
+                "[trustcache] phase=bootstrap.source_candidate node=0x%llx type=%u status=%d "
+                "module=0x%llx module-size=%llu version=%u capacity=%u stride=%zu "
+                "logical-size=%llu writable-size=%llu aligned=%u size-overflow=%u "
+                "writable=%u required=%u enough=%u\n",
+                (unsigned long long)candidate->address,
+                candidate->raw.type,
+                candidate->status,
+                (unsigned long long)candidate->module,
+                (unsigned long long)candidate->raw.moduleSize,
+                candidate->file.version,
+                candidate->file.length,
+                candidate->stride,
+                (unsigned long long)logicalSize,
+                (unsigned long long)writableSize,
+                (unsigned)((candidate->module & (sizeof(uint32_t) - 1)) == 0),
+                (unsigned)sizeOverflow,
+                (unsigned)writable,
+                requiredCount,
+                (unsigned)enough);
+        }
+        trustcache_diag_append(isSourceKind ? "tc_source_candidate" : "tc_other_node",
+                               "idx=%u node=0x%llx type=0x%x status=%s ver=%u cap=%u stride=%zu mod_size=0x%llx "
+                               "writable=%u enough=%u req=%u",
+                               index,
+                               (unsigned long long)candidate->address,
+                               candidate->raw.type,
+                               jbstatus_string(candidate->status),
+                               candidate->file.version,
+                               candidate->file.length,
+                               candidate->stride,
+                               (unsigned long long)candidate->raw.moduleSize,
+                               (unsigned)writable,
+                               (unsigned)enough,
+                               requiredCount);
+        reportedNodes++;
     }
+    trustcache_diag_append("tc_source_summary",
+                           "total_nodes=%u source_nodes=%u required=%u",
+                           snapshot->count,
+                           sourceMatches,
+                           requiredCount);
 }
 
 static bool tcnc_own(const tcnc_node *node) {
@@ -513,8 +604,17 @@ static int tcnc_query_node(tcnc_controller *controller,
                            sizeof(candidate));
         if (status != 0)
             return status;
-        if (tcnm_hash_is_zero(candidate))
+        if (tcnm_hash_is_zero(candidate)) {
+            trustcache_diag_record_failure("controller.query.zero_hash",
+                                           EPROTO,
+                                           "node=0x%llx module=0x%llx visible=%u mid=%u off=0x%zx",
+                                           (unsigned long long)node->address,
+                                           (unsigned long long)node->module,
+                                           visible,
+                                           middle,
+                                           offset + (size_t)middle * node->stride);
             return EPROTO;
+        }
         int comparison = memcmp(hash, candidate, sizeof(candidate));
         if (comparison == 0) {
             *foundOut = true;
@@ -1108,11 +1208,26 @@ static int tcnc_bootstrap_append_internal(tcnc_controller *controller,
     tcnm_entry *normalized = NULL;
     uint32_t normalizedCount = 0;
     int status = tcnm_entries_normalize(entries, entryCount, &normalized, &normalizedCount);
-    if (status != 0)
+    if (status != 0) {
+        trustcache_diag_record_failure("bootstrap.normalize", status, "entries=%u", entryCount);
         return status;
+    }
+    trustcache_diag_append("tc_bootstrap_input",
+                           "entries=%u normalized=%u required=%u reversible=%d",
+                           entryCount,
+                           normalizedCount,
+                           requiredHashCount,
+                           restoreOut != NULL);
 
     tcnc_snapshot snapshot = {0};
     status = tcnc_scan(controller, &snapshot);
+    trustcache_diag_append("tc_scan",
+                           "head=0x%llx nodes=%u complete=%d status=%s snapshot_status=%s",
+                           (unsigned long long)snapshot.head,
+                           snapshot.count,
+                           snapshot.complete,
+                           jbstatus_string(status),
+                           jbstatus_string(snapshot.status));
     if (status != 0) {
         free(normalized);
         tcnc_snapshot_dispose(&snapshot);
@@ -1133,12 +1248,24 @@ static int tcnc_bootstrap_append_internal(tcnc_controller *controller,
         return ENOSPC;
     }
 
+    trustcache_diag_append("tc_bootstrap_source",
+                           "node=0x%llx type=0x%x module=0x%llx mod_size=0x%llx ver=%u cap=%u stride=%zu",
+                           (unsigned long long)source->address,
+                           source->raw.type,
+                           (unsigned long long)source->module,
+                           (unsigned long long)source->raw.moduleSize,
+                           source->file.version,
+                           source->file.length,
+                           source->stride);
+
     uint8_t *payload = NULL;
     size_t payloadSize = 0;
     uint32_t usedCount = 0;
+    const char *consumeStep = "make_payload";
     status = tcnc_make_payload(source, NULL, 0, normalized, normalizedCount, true, &payload, &payloadSize, &usedCount);
     free(normalized);
     if (status == 0 && restoreOut) {
+        consumeStep = "backup_source";
         if (payloadSize > SIZE_MAX - sizeof(tcnc_bootstrap_restore)) {
             status = EOVERFLOW;
         } else {
@@ -1165,9 +1292,12 @@ static int tcnc_bootstrap_append_internal(tcnc_controller *controller,
             }
         }
     }
-    if (status == 0)
-        status = tcnc_write_live_bytes(controller, source->module + TCNM_FILE_HEADER_SIZE, payload, payloadSize);
     if (status == 0) {
+        consumeStep = "write_payload";
+        status = tcnc_write_live_bytes(controller, source->module + TCNM_FILE_HEADER_SIZE, payload, payloadSize);
+    }
+    if (status == 0) {
+        consumeStep = "write_marker";
         tcnm_marker marker = {
             .peerNodeLow32 = 0,
             .usedCount = usedCount,
@@ -1175,13 +1305,23 @@ static int tcnc_bootstrap_append_internal(tcnc_controller *controller,
         };
         status = tcnc_write_live_marker(controller, source->module, &marker);
     }
-    if (status == 0)
+    if (status == 0) {
+        consumeStep = "write_type";
         status = tcnc_write_type(controller, source, controller->config.sharedType);
+    }
     uint64_t sourceAddress = source ? source->address : 0;
+    uint64_t sourceModule = source ? source->module : 0;
     free(payload);
     tcnc_snapshot_dispose(&snapshot);
     if (status != 0) {
-        tcnc_failure("bootstrap.consume", status, sourceAddress);
+        trustcache_diag_record_failure("bootstrap.consume",
+                                       status,
+                                       "substep=%s node=0x%llx module=0x%llx payload_size=%zu used=%u",
+                                       consumeStep,
+                                       (unsigned long long)sourceAddress,
+                                       (unsigned long long)sourceModule,
+                                       payloadSize,
+                                       usedCount);
         return status;
     }
 
@@ -1189,8 +1329,22 @@ static int tcnc_bootstrap_append_internal(tcnc_controller *controller,
         bool found = false;
         status = tcnc_query(controller, requiredHashes[index], &found);
         if (status != 0 || !found) {
+            int queryStatus = status;
             status = status != 0 ? status : ENOENT;
-            tcnc_failure("bootstrap.critical_hash", status, 0);
+            trustcache_diag_record_failure("bootstrap.critical_hash",
+                                           status,
+                                           "index=%u query_status=%s found=%d hash_prefix=%02x%02x%02x%02x%02x%02x%02x%02x",
+                                           index,
+                                           jbstatus_string(queryStatus),
+                                           found,
+                                           requiredHashes[index][0],
+                                           requiredHashes[index][1],
+                                           requiredHashes[index][2],
+                                           requiredHashes[index][3],
+                                           requiredHashes[index][4],
+                                           requiredHashes[index][5],
+                                           requiredHashes[index][6],
+                                           requiredHashes[index][7]);
             return status;
         }
     }
@@ -1231,51 +1385,105 @@ int tcnc_bootstrap_restore_source(tcnc_controller *controller, const tcnc_bootst
     uint32_t version = 0;
     uint32_t length = 0;
     uint8_t type = 0;
+    const char *restoreStep = "read_module";
     int status = tcnc_read(controller,
                            restore->node + controller->config.layout.moduleOffset,
                            &moduleRaw,
                            sizeof(moduleRaw));
-    if (status == 0)
+    if (status == 0 && controller->config.layout.moduleSizeOffset) {
+        restoreStep = "read_size";
         status = tcnc_read(controller,
                            restore->node + controller->config.layout.moduleSizeOffset,
                            &moduleSize,
                            sizeof(moduleSize));
-    if (status == 0)
+    }
+    if (status == 0) {
+        restoreStep = "read_type";
         status = tcnc_read(controller, restore->node + controller->config.layout.typeOffset, &type, sizeof(type));
-    if (status == 0)
+    }
+    if (status == 0) {
+        restoreStep = "read_version";
         status = tcnc_read(controller, restore->module, &version, sizeof(version));
-    if (status == 0)
+    }
+    if (status == 0) {
+        restoreStep = "read_length";
         status = tcnc_read(controller, restore->module + offsetof(tcnc_file_header, length), &length, sizeof(length));
-    if (status != 0)
+    }
+    if (status != 0) {
+        trustcache_diag_record_failure("bootstrap.restore",
+                                       status,
+                                       "substep=%s node=0x%llx module=0x%llx",
+                                       restoreStep,
+                                       (unsigned long long)restore->node,
+                                       (unsigned long long)restore->module);
         return status;
+    }
     status = tcnl_resolve_module_size(moduleSize,
                                       length,
                                       tcnm_entry_stride(version),
                                       TCNM_FILE_HEADER_SIZE,
                                       &moduleSize);
-    if (status != 0)
+    if (status != 0) {
+        trustcache_diag_record_failure("bootstrap.restore.resolve_size",
+                                       status,
+                                       "node=0x%llx module=0x%llx ver=%u len=%u declared=0x%llx",
+                                       (unsigned long long)restore->node,
+                                       (unsigned long long)restore->module,
+                                       version,
+                                       length,
+                                       (unsigned long long)moduleSize);
         return status;
-    if (tcnc_canonical_pointer(controller, moduleRaw) != restore->module || moduleSize != restore->moduleSize
-        || version != restore->version || length != restore->length
-        || (type != restore->type && type != controller->config.sharedType))
+    }
+    uint64_t canonicalModule = tcnc_canonical_pointer(controller, moduleRaw);
+    if (canonicalModule != restore->module || moduleSize != restore->moduleSize || version != restore->version
+        || length != restore->length || (type != restore->type && type != controller->config.sharedType)) {
+        trustcache_diag_record_failure("bootstrap.restore.mismatch",
+                                       EBUSY,
+                                       "node=0x%llx mod=0x%llx(exp 0x%llx) size=0x%llx(exp 0x%llx) "
+                                       "ver=%u(exp %u) len=%u(exp %u) type=0x%x(exp 0x%x|0x%x)",
+                                       (unsigned long long)restore->node,
+                                       (unsigned long long)canonicalModule,
+                                       (unsigned long long)restore->module,
+                                       (unsigned long long)moduleSize,
+                                       (unsigned long long)restore->moduleSize,
+                                       version,
+                                       restore->version,
+                                       length,
+                                       restore->length,
+                                       type,
+                                       restore->type,
+                                       controller->config.sharedType);
         return EBUSY;
+    }
 
+    restoreStep = "write_payload";
     status = tcnc_write_live_bytes(controller,
                                    restore->module + TCNM_FILE_HEADER_SIZE,
                                    restore->payload,
                                    restore->payloadSize);
-    if (status == 0)
+    if (status == 0) {
+        restoreStep = "write_uuid";
         status = tcnc_write_live_bytes(controller,
                                        restore->module + offsetof(tcnc_file_header, uuid),
                                        restore->uuid,
                                        sizeof(restore->uuid));
-    if (status == 0)
+    }
+    if (status == 0) {
+        restoreStep = "write_type";
         status = tcnc_write_live_bytes(controller,
                                        restore->node + controller->config.layout.typeOffset,
                                        &restore->type,
                                        sizeof(restore->type));
-    if (status != 0)
+    }
+    if (status != 0) {
+        trustcache_diag_record_failure("bootstrap.restore",
+                                       status,
+                                       "substep=%s node=0x%llx module=0x%llx",
+                                       restoreStep,
+                                       (unsigned long long)restore->node,
+                                       (unsigned long long)restore->module);
         return status;
+    }
 
     uint8_t verified[4096];
     for (size_t offset = 0; offset < restore->payloadSize; offset += sizeof(verified)) {
@@ -1283,24 +1491,59 @@ int tcnc_bootstrap_restore_source(tcnc_controller *controller, const tcnc_bootst
         if (size > sizeof(verified))
             size = sizeof(verified);
         status = tcnc_read_bulk(controller, restore->module + TCNM_FILE_HEADER_SIZE + offset, verified, size);
-        if (status != 0)
+        if (status != 0) {
+            trustcache_diag_record_failure("bootstrap.restore.verify_read",
+                                           status,
+                                           "node=0x%llx offset=0x%zx size=0x%zx",
+                                           (unsigned long long)restore->node,
+                                           offset,
+                                           size);
             break;
+        }
         if (memcmp(verified, restore->payload + offset, size) != 0) {
             status = EIO;
+            trustcache_diag_record_failure("bootstrap.restore.verify_payload_mismatch",
+                                           status,
+                                           "node=0x%llx offset=0x%zx size=0x%zx",
+                                           (unsigned long long)restore->node,
+                                           offset,
+                                           size);
             break;
         }
     }
     uint8_t uuid[TCNM_MARKER_SIZE] = {0};
     uint8_t verifiedType = 0;
-    if (status == 0)
+    if (status == 0) {
         status = tcnc_read(controller, restore->module + offsetof(tcnc_file_header, uuid), uuid, sizeof(uuid));
-    if (status == 0)
+        if (status != 0) {
+            trustcache_diag_record_failure("bootstrap.restore.verify_uuid_read",
+                                           status,
+                                           "node=0x%llx",
+                                           (unsigned long long)restore->node);
+        }
+    }
+    if (status == 0) {
         status = tcnc_read(controller,
                            restore->node + controller->config.layout.typeOffset,
                            &verifiedType,
                            sizeof(verifiedType));
-    if (status == 0 && (memcmp(uuid, restore->uuid, sizeof(uuid)) != 0 || verifiedType != restore->type))
+        if (status != 0) {
+            trustcache_diag_record_failure("bootstrap.restore.verify_type_read",
+                                           status,
+                                           "node=0x%llx",
+                                           (unsigned long long)restore->node);
+        }
+    }
+    if (status == 0 && (memcmp(uuid, restore->uuid, sizeof(uuid)) != 0 || verifiedType != restore->type)) {
         status = EIO;
+        trustcache_diag_record_failure("bootstrap.restore.verify_header_mismatch",
+                                       status,
+                                       "node=0x%llx uuid_match=%d verified_type=0x%x expected_type=0x%x",
+                                       (unsigned long long)restore->node,
+                                       memcmp(uuid, restore->uuid, sizeof(uuid)) == 0,
+                                       verifiedType,
+                                       restore->type);
+    }
     return status;
 }
 

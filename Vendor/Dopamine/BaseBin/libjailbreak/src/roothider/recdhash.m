@@ -16,6 +16,8 @@
 #include "../libjailbreak.h"
 #include "../log.h"
 #include "../signatures.h"
+#include "../status.h"
+#include "../trustcache_diag.h"
 #include "common.h"
 #include "signature_policy.h"
 
@@ -34,7 +36,9 @@ the "attempt to map verified executable page" panic may occur.
 static Fat *fat_init_for_writing(const char *filePath) {
     // Make sure the file already exists, otherwise ChOma will create a new file.
     if (access(filePath, W_OK) != 0) {
+        int savedErrno = errno;
         JBLogError("Error: file is not writable: %s", filePath);
+        errno = savedErrno;
         return NULL;
     }
 
@@ -226,6 +230,7 @@ static signature_preparation_result_t prepare_signature_in_fat(Fat *fat,
                                              : fat_find_slice_by_offset(fat, sliceOffset);
     if (!macho) {
         JBLogError("Error: failed to find preferred slice: %s", inputPath);
+        trustcache_diag_set_signature_failure("preferred_slice", "path=%s may_write=%d", inputPath, mayWrite);
         errno = ENOEXEC;
         return SIGNATURE_PREPARATION_FAILED;
     }
@@ -283,6 +288,12 @@ static signature_preparation_result_t prepare_signature_in_fat(Fat *fat,
     if (enumerationStatus != 0 || !foundText || !foundCodeSignature || linkedit.datasize == 0
         || linkedit.datasize > CODE_SIGNATURE_MAX_BLOB_SIZE) {
         JBLogError("Error: failed to parse Mach-O file: %s", inputPath);
+        trustcache_diag_set_signature_failure("parse_macho",
+                                              "enum=%d text=%d cs=%d datasize=%u",
+                                              enumerationStatus,
+                                              foundText,
+                                              foundCodeSignature,
+                                              linkedit.datasize);
         errno = ENOEXEC;
         return SIGNATURE_PREPARATION_FAILED;
     }
@@ -290,6 +301,10 @@ static signature_preparation_result_t prepare_signature_in_fat(Fat *fat,
     CS_SuperBlob *superblob = macho_read_code_signature(macho);
     if (!superblob || !code_signature_superblob_is_valid(superblob, linkedit.datasize)) {
         JBLogError("Error: invalid code signature: %s", inputPath);
+        trustcache_diag_set_signature_failure("superblob_invalid",
+                                              "present=%d datasize=%u",
+                                              superblob != NULL,
+                                              linkedit.datasize);
         free(superblob);
         errno = ENOEXEC;
         return SIGNATURE_PREPARATION_FAILED;
@@ -298,6 +313,7 @@ static signature_preparation_result_t prepare_signature_in_fat(Fat *fat,
     CS_DecodedSuperBlob *decodedSuperblob = csd_superblob_decode(superblob);
     if (!decodedSuperblob || !csd_superblob_is_adhoc_signed(decodedSuperblob)) {
         JBLogError("Error: code signature is not an ad hoc wrapper: %s", inputPath);
+        trustcache_diag_set_signature_failure("not_adhoc", "decoded=%d", decodedSuperblob != NULL);
         if (decodedSuperblob)
             csd_superblob_free(decodedSuperblob);
         free(superblob);
@@ -309,19 +325,29 @@ static signature_preparation_result_t prepare_signature_in_fat(Fat *fat,
     void *codeDirectoryBytes = NULL;
     do {
         CS_DecodedBlob *bestCDBlob = csd_superblob_find_best_code_directory(decodedSuperblob);
-        if (!bestCDBlob)
+        if (!bestCDBlob) {
+            trustcache_diag_set_signature_failure("best_code_directory_missing", NULL);
             break;
+        }
 
         CS_CodeDirectory codeDir;
-        if (!read_code_directory(bestCDBlob, &codeDir, &codeDirectoryBytes))
+        if (!read_code_directory(bestCDBlob, &codeDir, &codeDirectoryBytes)) {
+            trustcache_diag_set_signature_failure("read_code_directory_invalid", NULL);
             break;
+        }
 
         roothide_team_id_state_t teamIDState = roothide_signature_team_id_state(codeDir.version,
                                                                                 codeDir.teamOffset,
                                                                                 codeDirectoryBytes,
                                                                                 codeDir.length);
-        if (teamIDState == ROOTHIDE_TEAM_ID_INVALID)
+        if (teamIDState == ROOTHIDE_TEAM_ID_INVALID) {
+            trustcache_diag_set_signature_failure("team_id_invalid",
+                                                  "ver=0x%x team_off=0x%x len=%u",
+                                                  codeDir.version,
+                                                  codeDir.teamOffset,
+                                                  codeDir.length);
             break;
+        }
         bool hasTeamID = teamIDState == ROOTHIDE_TEAM_ID_PRESENT;
         bool usesSPTM = system_info_uses_sptm();
 
@@ -332,8 +358,10 @@ static signature_preparation_result_t prepare_signature_in_fat(Fat *fat,
                                    superblob,
                                    bestCDBlob,
                                    codeDirectoryBytes,
-                                   &codeDirectoryOffset))
+                                   &codeDirectoryOffset)) {
+            trustcache_diag_set_signature_failure("locate_code_directory", NULL);
             break;
+        }
 
         size_t markerOffset = sizeof(firstSection.segname) - sizeof(uint64_t);
         uint64_t currentJbrand = 0;
@@ -345,6 +373,7 @@ static signature_preparation_result_t prepare_signature_in_fat(Fat *fat,
                                                                                      hasTeamID);
 
         if (!jbrandMatches && isRemovableBundlePath(inputPath) && !hasTrollstoreLiteMarker(inputPath)) {
+            trustcache_diag_set_signature_failure("removable_bundle_blocked", "path=%s", inputPath);
             errno = EPERM;
             break;
         }
@@ -356,8 +385,10 @@ static signature_preparation_result_t prepare_signature_in_fat(Fat *fat,
                                   codeDirectoryOffset + codeDir.hashOffset,
                                   codeDir.hashSize,
                                   storedPageHash)
-                != 0)
+                != 0) {
+            trustcache_diag_set_signature_failure("page0_hash_read", "hash_off=%u hash_size=%u", codeDir.hashOffset, codeDir.hashSize);
             break;
+        }
 
         bool firstPageHashMatches = memcmp(expectedPageHash, storedPageHash, codeDir.hashSize) == 0;
         if (!mayWrite
@@ -374,12 +405,16 @@ static signature_preparation_result_t prepare_signature_in_fat(Fat *fat,
             memcpy(firstSection.segname + markerOffset, &expectedJbrand, sizeof(expectedJbrand));
             uint64_t sectionOffset = 0;
             if (!add_u64(macho->archDescriptor.offset, firstSectionOffset, &sectionOffset)
-                || memory_stream_write(fat->stream, sectionOffset, sizeof(firstSection), &firstSection) != 0)
+                || memory_stream_write(fat->stream, sectionOffset, sizeof(firstSection), &firstSection) != 0) {
+                trustcache_diag_set_signature_failure("write_jbrand", "section_off=0x%llx", (unsigned long long)sectionOffset);
                 break;
+            }
             jbrandMatches = true;
 
-            if (!code_directory_calculate_page_hash(&codeDir, macho, 0, expectedPageHash))
+            if (!code_directory_calculate_page_hash(&codeDir, macho, 0, expectedPageHash)) {
+                trustcache_diag_set_signature_failure("page0_hash_recalc", NULL);
                 break;
+            }
         }
 
         if (mayWrite && codeDir.flags != normalizedFlags) {
@@ -388,8 +423,10 @@ static signature_preparation_result_t prepare_signature_in_fat(Fat *fat,
                                     codeDirectoryOffset + offsetof(CS_CodeDirectory, flags),
                                     sizeof(encodedFlags),
                                     &encodedFlags)
-                != 0)
+                != 0) {
+                trustcache_diag_set_signature_failure("write_flags", "flags=0x%x->0x%x", codeDir.flags, normalizedFlags);
                 break;
+            }
             codeDir.flags = normalizedFlags;
         }
 
@@ -399,22 +436,35 @@ static signature_preparation_result_t prepare_signature_in_fat(Fat *fat,
                                     codeDirectoryOffset + codeDir.hashOffset,
                                     codeDir.hashSize,
                                     expectedPageHash)
-                != 0)
+                != 0) {
+                trustcache_diag_set_signature_failure("write_page0_hash", "hash_off=%u", codeDir.hashOffset);
                 break;
+            }
             firstPageHashMatches = true;
         }
 
         if (!roothide_signature_is_prepared(codeDir.flags, usesSPTM, hasTeamID, jbrandMatches, firstPageHashMatches)) {
+            trustcache_diag_set_signature_failure("prepared_check_failed",
+                                                  "flags=0x%x sptm=%d team=%d jbrand=%d page0=%d",
+                                                  codeDir.flags,
+                                                  usesSPTM,
+                                                  hasTeamID,
+                                                  jbrandMatches,
+                                                  firstPageHashMatches);
             result = SIGNATURE_PREPARATION_FAILED;
             break;
         }
 
         void *finalCodeDirectory = malloc(codeDir.length);
-        if (!finalCodeDirectory)
+        if (!finalCodeDirectory) {
+            trustcache_diag_set_signature_failure("alloc_final_cd", "len=%u", codeDir.length);
             break;
+        }
         if (memory_stream_read(fat->stream, codeDirectoryOffset, codeDir.length, finalCodeDirectory) == 0
             && calc_cdhash(finalCodeDirectory, codeDir.length, codeDir.hashType, cdhashOut) == 0) {
             result = SIGNATURE_PREPARATION_READY;
+        } else {
+            trustcache_diag_set_signature_failure("final_cdhash", "len=%u hash_type=%u", codeDir.length, codeDir.hashType);
         }
         free(finalCodeDirectory);
     } while (0);
@@ -435,7 +485,9 @@ static signature_preparation_result_t prepare_signature_in_fat(Fat *fat,
    posix_spawn calls.
 */
 int ensure_randomized_cdhash_for_slice(const char *inputPath, uint64_t offset, void *cdhashOut) {
+    trustcache_diag_clear_signature_failure();
     if (!inputPath || !cdhashOut) {
+        trustcache_diag_set_signature_failure("invalid_args", NULL);
         errno = EINVAL;
         return -1;
     }
@@ -443,19 +495,29 @@ int ensure_randomized_cdhash_for_slice(const char *inputPath, uint64_t offset, v
     errno = 0;
     MemoryStream *stream = file_stream_init_from_path(inputPath, 0, FILE_STREAM_SIZE_AUTO, 0);
     if (!stream) {
+        int savedErrno = errno;
+        trustcache_diag_set_signature_failure("open_ro", "path=%s status=%s", inputPath, jbstatus_string(savedErrno));
         JBLogError("Error: failed to init read-only fat: %s", inputPath);
+        errno = savedErrno;
         return -1;
     }
     if (memory_stream_is_known_non_macho(stream)) {
         memory_stream_free(stream);
+        trustcache_diag_set_signature_failure("non_macho", "path=%s", inputPath);
         errno = ENOEXEC;
         return -1;
     }
 
     Fat *fat = fat_init_from_memory_stream(stream);
     if (!fat) {
+        int savedErrno = errno;
         memory_stream_free(stream);
+        trustcache_diag_set_signature_failure("init_fat_ro",
+                                              "path=%s status=%s",
+                                              inputPath,
+                                              jbstatus_string(savedErrno));
         JBLogError("Error: failed to init read-only fat: %s", inputPath);
+        errno = savedErrno;
         return -1;
     }
     signature_preparation_result_t result = prepare_signature_in_fat(fat, inputPath, offset, false, cdhashOut);
@@ -467,7 +529,10 @@ int ensure_randomized_cdhash_for_slice(const char *inputPath, uint64_t offset, v
 
     fat = fat_init_for_writing(inputPath);
     if (!fat) {
+        int savedErrno = errno;
+        trustcache_diag_set_signature_failure("open_rw", "path=%s status=%s", inputPath, jbstatus_string(savedErrno));
         JBLogError("Error: failed to init writable fat: %s", inputPath);
+        errno = savedErrno;
         return -1;
     }
     errno = 0;
