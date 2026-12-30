@@ -1,6 +1,7 @@
 #include <libjailbreak/jbserver_boomerang.h>
 #include <libjailbreak/libjailbreak.h>
 #include <libjailbreak/log.h>
+#include <libjailbreak/physrw_pte.h>
 #include <mach/mach.h>
 
 #include <libjailbreak/roothider.h>
@@ -50,6 +51,7 @@ int main(int argc, char *argv[]) {
             if (jbserver_received_boomerang_xpc_message(&gBoomerangServer, message) == JBS_BOOMERANG_DONE) {
                 dispatch_source_cancel(serverSource);
                 mach_port_deallocate(mach_task_self(), serverPort);
+                physrw_pte_prepare_for_process_exit();
                 exit(0);
             }
             xpc_release(message);

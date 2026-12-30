@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <libjailbreak/info.h>
 #include <libjailbreak/log.h>
+#include <libjailbreak/physrw_pte.h>
 #include <libjailbreak/roothider/common.h>
 #include <libjailbreak/roothider/crashreporter.h>
 #include <libjailbreak/util.h>
@@ -128,6 +129,12 @@ int __posix_spawn_hook(pid_t *restrict pid,
                     launchd_panic("Failed updating BaseBin (error %d).", status);
                 unsetenv("STAGED_JAILBREAK_UPDATE");
             }
+
+            // Clear any raw single-PTE entries in this launchd's address space
+            // before the new launchd image replaces it. Leaving synthetic PTEs
+            // behind corrupts pmap page references during VM teardown and can
+            // panic later in pmap_recycle_page().
+            physrw_pte_prepare_for_process_exit();
 
             // Always use environ instead of envp because boomerang_stash_primitives calls setenv.
             // setenv / unsetenv can sometimes cause environ to get reallocated

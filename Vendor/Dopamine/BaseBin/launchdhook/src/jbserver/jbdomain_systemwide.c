@@ -571,6 +571,9 @@ struct fork_fix_attempt {
     uint64_t childEntry;
     uint64_t failureAddress;
     size_t failureSize;
+    uint64_t failureStart;
+    uint64_t failureEnd;
+    uint64_t failureNext;
 };
 
 struct fork_fix_entry {
@@ -591,7 +594,7 @@ static void fork_fix_log_failure(const struct fork_fix_attempt *attempt, pid_t p
     };
     int pteStatus = physrw_pte_copy_diagnostics(&pte);
     JBLogError(
-        "forkfix failure stage=%s status=%d mode=%s parent=%d child=%d path=%s " "attempt=%u retryable=%u entries=%u/%u index=%u/%u entry=0x%llx/0x%llx " "address=0x%llx size=%zu pte-status=%d pte-cache=%llu pte-fresh=%llu " "pte-reclaimed=%llu pte-reclaims=%llu/%llu/%llu pte-acquire-failures=%llu " "pte-last-status=%d pte-last-pa=0x%llx pte-last-reclaim=%d/%d/%d/%u",
+        "forkfix failure stage=%s status=%d mode=%s parent=%d child=%d path=%s " "attempt=%u retryable=%u entries=%u/%u index=%u/%u entry=0x%llx/0x%llx " "address=0x%llx size=%zu start=0x%llx end=0x%llx next=0x%llx pte-status=%d pte-cache=%llu pte-fresh=%llu " "pte-reclaimed=%llu pte-reclaims=%llu/%llu/%llu pte-acquire-failures=%llu " "pte-last-status=%d pte-last-pa=0x%llx pte-last-reclaim=%d/%d/%d/%u",
         attempt->failureStage ?: "unknown",
         attempt->failureStatus,
         system_info_uses_sptm() ? "sptm" : "ppl",
@@ -608,6 +611,9 @@ static void fork_fix_log_failure(const struct fork_fix_attempt *attempt, pid_t p
         attempt->childEntry,
         attempt->failureAddress,
         attempt->failureSize,
+        attempt->failureStart,
+        attempt->failureEnd,
+        attempt->failureNext,
         pteStatus,
         pte.cacheHits,
         pte.freshSlotAssignments,
@@ -662,7 +668,8 @@ static int fork_fix_read_map(struct fork_fix_attempt *attempt,
                              const char *stage,
                              uint64_t proc,
                              uint64_t *firstEntry,
-                             uint32_t *entryCount) {
+                             uint32_t *entryCount,
+                             uint64_t *headerOut) {
     uint64_t task = proc_task(proc);
     if (!task)
         return fork_fix_note_failure(attempt, stage, EFAULT);
@@ -675,6 +682,8 @@ static int fork_fix_read_map(struct fork_fix_attempt *attempt,
         return fork_fix_note_failure(attempt, stage, EFAULT);
 
     uint64_t header = map + koffsetof(vm_map, hdr);
+    if (headerOut)
+        *headerOut = header;
     status = fork_fix_read(attempt,
                            stage,
                            header + koffsetof(vm_map_header, nentries),
@@ -707,19 +716,24 @@ static int fork_fix_read_entry(struct fork_fix_attempt *attempt,
                                uint64_t address,
                                struct fork_fix_entry *entry) {
     uint64_t links = address + koffsetof(vm_map_entry, links);
+    /* start/end are virtual addresses, not pointers: do not run them through
+     * UNSIGN_PTR(), which masks any 39-bit user range endpoint such as the
+     * arm64e 0x8000000000 map max_offset down to zero. */
     int status = fork_fix_read_pointer(attempt, stage, links + koffsetof(vm_map_links, next), &entry->next);
     if (status != 0)
         return status;
-    status = fork_fix_read_pointer(attempt,
-                                   stage,
-                                   fork_fix_dependent_address(links + koffsetof(vm_map_links, min), entry->next),
-                                   &entry->start);
+    status = fork_fix_read(attempt,
+                           stage,
+                           fork_fix_dependent_address(links + koffsetof(vm_map_links, min), entry->next),
+                           &entry->start,
+                           sizeof(entry->start));
     if (status != 0)
         return status;
-    status = fork_fix_read_pointer(attempt,
-                                   stage,
-                                   fork_fix_dependent_address(links + koffsetof(vm_map_links, max), entry->start),
-                                   &entry->end);
+    status = fork_fix_read(attempt,
+                           stage,
+                           fork_fix_dependent_address(links + koffsetof(vm_map_links, max), entry->start),
+                           &entry->end,
+                           sizeof(entry->end));
     if (status != 0)
         return status;
     status = fork_fix_read(attempt,
@@ -732,6 +746,9 @@ static int fork_fix_read_entry(struct fork_fix_attempt *attempt,
     if (entry->end <= entry->start) {
         attempt->failureAddress = address;
         attempt->failureSize = sizeof(*entry);
+        attempt->failureStart = entry->start;
+        attempt->failureEnd = entry->end;
+        attempt->failureNext = entry->next;
         return fork_fix_note_failure(attempt, stage, EFAULT);
     }
     return 0;
@@ -968,14 +985,16 @@ static int fork_fix_pass(struct fork_fix_attempt *attempt, uint64_t parentProc, 
     int status = 0;
     uint32_t childNentries = 0;
     uint64_t childEntry = 0;
-    status = fork_fix_read_map(attempt, "child-map", childProc, &childEntry, &childNentries);
+    uint64_t childHeader = 0;
+    status = fork_fix_read_map(attempt, "child-map", childProc, &childEntry, &childNentries, &childHeader);
     if (status != 0)
         return status;
     attempt->childEntryCount = childNentries;
 
     uint32_t parentNentries = 0;
     uint64_t parentEntry = 0;
-    status = fork_fix_read_map(attempt, "parent-map", parentProc, &parentEntry, &parentNentries);
+    uint64_t parentHeader = 0;
+    status = fork_fix_read_map(attempt, "parent-map", parentProc, &parentEntry, &parentNentries, &parentHeader);
     if (status != 0)
         return status;
 
@@ -990,7 +1009,8 @@ static int fork_fix_pass(struct fork_fix_attempt *attempt, uint64_t parentProc, 
     // segments). nentries is an unsynchronized uint32 and is not a watchdog bound.
     enum { kForkFixHopLimit = 16384 };
 
-    while (parentEntry != 0 && childEntry != 0 && (parentIdx == 0 || parentEntry != parentFirstEntry)
+    while (parentEntry != 0 && childEntry != 0 && parentEntry != parentHeader && childEntry != childHeader
+           && (parentIdx == 0 || parentEntry != parentFirstEntry)
            && (childIdx == 0 || childEntry != childFirstEntry) && parentIdx < parentNentries
            && childIdx < childNentries) {
         attempt->parentIndex = parentIdx;
@@ -1032,7 +1052,8 @@ static int fork_fix_pass(struct fork_fix_attempt *attempt, uint64_t parentProc, 
         uint32_t scanParentIdx = parentIdx;
         uint64_t scanFirstEntry = scanParentEntry;
         struct fork_fix_entry scanParentInfo = parentInfo;
-        while (coveredThrough < childInfo.end && scanParentEntry != 0 && scanParentIdx < parentNentries) {
+        while (coveredThrough < childInfo.end && scanParentEntry != 0 && scanParentEntry != parentHeader
+               && scanParentIdx < parentNentries) {
             if (scanParentIdx >= kForkFixHopLimit)
                 return fork_fix_note_failure(attempt, "parent-entry-coverage-limit", EFAULT);
             if (scanParentIdx != parentIdx && scanParentEntry == scanFirstEntry)
@@ -1048,7 +1069,8 @@ static int fork_fix_pass(struct fork_fix_attempt *attempt, uint64_t parentProc, 
             if (scanParentInfo.end <= childInfo.end) {
                 scanParentEntry = scanParentInfo.next;
                 scanParentIdx++;
-                if (coveredThrough < childInfo.end && scanParentEntry != 0 && scanParentIdx < parentNentries) {
+                if (coveredThrough < childInfo.end && scanParentEntry != 0 && scanParentEntry != parentHeader
+                    && scanParentIdx < parentNentries) {
                     attempt->parentIndex = scanParentIdx;
                     attempt->parentEntry = scanParentEntry;
                     status = fork_fix_read_entry(attempt, "parent-entry-coverage", scanParentEntry, &scanParentInfo);
