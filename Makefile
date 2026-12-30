@@ -6,7 +6,7 @@ CONFIGURATION ?= Release
 DERIVED_DATA  ?= $(ROOT_DIR)/build/DerivedData
 BOOTSTRAP     ?= $(ROOT_DIR)/build/BootstrapResources/bootstrap-iphoneos-arm64e.tar.zst
 
-.PHONY: all help app resources basebin engine post-jailbreak check check-bootstrap licenses format format-lint clean
+.PHONY: all help app resources basebin check check-bootstrap licenses format format-lint clean
 
 all: app
 
@@ -15,8 +15,6 @@ help:
 	@echo "make resources    Download the bootstrap, Irisin and Umbra"
 	@echo "make basebin      Build BaseBin and its packages into build/BaseBinResources"
 	@echo "                  CONFIGURATION=Debug for a debug build"
-	@echo "make engine       Build RelaxinEngine and RelaxinPostJailbreak, unsigned"
-	@echo "make post-jailbreak  Build RelaxinPostJailbreak only"
 	@echo "make check        Fail if exploit code or another platform is back, or if"
 	@echo "                  kernel values or error codes are mixed up"
 	@echo "                  PRODUCTS=<path> to check built files as well"
@@ -27,10 +25,9 @@ help:
 	@echo "make format-lint  Check their format"
 	@echo "make clean        Remove build/"
 
-app: SCHEME := Relaxin
 app:
 	@. "$(ROOT_DIR)/.env.sh" && xcodebuild build \
-	    -project "$(ROOT_DIR)/RelaxinBase.xcodeproj" -scheme "$(SCHEME)" \
+	    -project "$(ROOT_DIR)/RelaxinBase.xcodeproj" -scheme Relaxin \
 	    -configuration "$(CONFIGURATION)" -destination "generic/platform=iOS" \
 	    -derivedDataPath "$(DERIVED_DATA)" CODE_SIGNING_ALLOWED=NO \
 	    $(XCODEBUILD_FLAGS)
@@ -43,15 +40,6 @@ resources:
 
 basebin:
 	@CONFIGURATION="$(CONFIGURATION)" "$(ROOT_DIR)/DevKit/Helpers/build-basebin-resources.sh"
-
-engine: SCHEME := RelaxinEngine
-post-jailbreak: SCHEME := RelaxinPostJailbreak
-engine post-jailbreak:
-	@. "$(ROOT_DIR)/.env.sh" && xcodebuild build \
-	    -project "$(ROOT_DIR)/RelaxinBase.xcodeproj" -scheme "$(SCHEME)" \
-	    -configuration "$(CONFIGURATION)" -destination "generic/platform=iOS" \
-	    -derivedDataPath "$(DERIVED_DATA)" CODE_SIGNING_ALLOWED=NO \
-	    $(XCODEBUILD_FLAGS)
 
 check:
 	@"$(ROOT_DIR)/DevKit/Helpers/check-source.sh" $(PRODUCTS)

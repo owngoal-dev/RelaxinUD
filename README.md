@@ -40,13 +40,12 @@ If the images of SPTM and TXM have to be read from memory first, `kernel_access_
 
 ## Building
 
-You need Xcode 26 or later with its Metal toolchain, and `gtar`, `ldid`, `dpkg-deb` and `trustcache` in `PATH`.
+Relaxin builds for devices only, not for the simulator. You need Xcode 26 or later with its Metal toolchain, and `gtar`, `ldid`, `dpkg-deb` and `trustcache` in `PATH`.
 
 | Command | Result |
 | --- | --- |
-| `make app` | `build/Relaxin.ipa`, signed ad hoc |
-| `make engine` | The frameworks, unsigned |
-| `make basebin` | BaseBin and its packages in `build/BaseBinResources` |
+| `make app` | `build/Relaxin.ipa`, signed ad hoc. The only product |
+| `make basebin` | Only BaseBin, which `make app` builds as well |
 | `make check` | Looks for exploit code and other platforms, for values that do not match `info_fields.h`, and for mixed error codes. `PRODUCTS=<path>` includes built files |
 | `make check-bootstrap` | Checks the bootstrap: signatures, setuid programs, sudo and libraries |
 

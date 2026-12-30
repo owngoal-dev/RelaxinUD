@@ -20,6 +20,15 @@ report_failure() {
 
 trap report_failure ERR
 
+# SUPPORTED_PLATFORMS does not stop `xcodebuild -sdk iphonesimulator`.
+case "${PLATFORM_NAME:-iphoneos}" in
+    iphoneos) ;;
+    *)
+        echo "error: Relaxin builds for iphoneos only, not for $PLATFORM_NAME" >&2
+        exit 64
+        ;;
+esac
+
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 . "$ROOT_DIR/.env.sh"
 TOOL_CHECKER="$ROOT_DIR/DevKit/Helpers/check-tools.sh"
