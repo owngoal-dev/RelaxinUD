@@ -213,7 +213,103 @@ static uint64_t xpf_find_phystokv(void) {
     return phystokv;
 }
 
+static uint64_t xpf_sptm_find_ptov_table(void) {
+    uint64_t getRefcount = xpf_item_resolve("kernelSymbol.sptm_get_page_table_refcnt");
+    XPF_ASSERT(getRefcount);
+    XPF_ASSERT(pfsec_contains_vmaddr(gXPF.kernelTextSection, getRefcount));
+
+    /*
+     * libsptm's ptov/vtop helpers sit next to sptm_get_page_table_refcnt and walk the
+     * 24-byte ptov_table_entry array using adjacent count/table pointer slots:
+     *   adrp xC, ... ; ldr xC, [xC, #cntOff]   ; countSlot (ksymbol(ptov_table))
+     *   ldr  wC, [xC]
+     *   ...
+     *   adrp xT, ... ; ldr xT, [xT, #tblOff]   ; tableSlot == countSlot + 8
+     *   ...
+     *   add  x?, x?, #0x18
+     *   subs x?, x?, #0x1
+     */
+    uint32_t loopInst[] = {
+        0x91006000, // add x?, x?, #0x18
+        0xf1000400, // subs x?, x?, #0x1
+    };
+    uint32_t loopMask[] = {
+        0xfffffc00,
+        0xfffffc00,
+    };
+
+    uint64_t sectionStart = gXPF.kernelTextSection->info.vmaddr;
+    uint64_t sectionEnd = sectionStart + gXPF.kernelTextSection->info.size;
+    uint64_t scanStart = (getRefcount - sectionStart > 0x8000) ? (getRefcount - 0x8000) : sectionStart;
+    uint64_t scanEnd = (sectionEnd - getRefcount > 0x8000) ? (getRefcount + 0x8000) : sectionEnd;
+
+    uint32_t ldr64Inst = 0xf9400000;
+    uint32_t ldr64Mask = 0xffc00000;
+
+    __block uint64_t ptovSlot = 0;
+    __block bool ambiguous = false;
+
+    PFPatternMetric *pattern = pfmetric_pattern_init(loopInst, loopMask, sizeof(loopInst), sizeof(uint32_t));
+    XPF_ASSERT(pattern);
+    pfmetric_run_in_range(gXPF.kernelTextSection, scanStart, scanEnd, pattern, ^(uint64_t vmaddr, bool *stop) {
+        (void)stop;
+        uint64_t search = vmaddr;
+        uint64_t slots[6];
+        uint64_t addrs[6];
+        uint32_t regs[6];
+        int count = 0;
+
+        for (int i = 0; i < 6; i++) {
+            uint64_t ldrAddr = pfsec_find_prev_inst(gXPF.kernelTextSection, search, 25, ldr64Inst, ldr64Mask);
+            if (!ldrAddr || ldrAddr < sectionStart + sizeof(uint32_t)) {
+                break;
+            }
+            uint64_t target = pfsec_arm64_resolve_adrp_ldr_str_add_reference_auto(gXPF.kernelTextSection, ldrAddr);
+            uint32_t reg = pfsec_read32(gXPF.kernelTextSection, ldrAddr) & 0x1f;
+            if (target && reg != 31) {
+                slots[count] = target;
+                addrs[count] = ldrAddr;
+                regs[count] = reg;
+                count++;
+            }
+            search = ldrAddr - sizeof(uint32_t);
+        }
+
+        for (int a = 0; a < count; a++) {
+            for (int b = 0; b < count; b++) {
+                if (slots[a] + sizeof(uint64_t) != slots[b]) {
+                    continue;
+                }
+                uint32_t cntReg = regs[a];
+                for (uint64_t delta = 1; delta <= 4; delta++) {
+                    uint64_t checkAddr = addrs[a] + delta * sizeof(uint32_t);
+                    if (checkAddr + sizeof(uint32_t) > sectionEnd) {
+                        break;
+                    }
+                    uint32_t nextInst = pfsec_read32(gXPF.kernelTextSection, checkAddr);
+                    if ((nextInst & 0xffffffe0u) == (0xb9400000u | (cntReg << 5))) {
+                        if (!ptovSlot) {
+                            ptovSlot = slots[a];
+                        } else if (ptovSlot != slots[a]) {
+                            ambiguous = true;
+                        }
+                        return;
+                    }
+                }
+            }
+        }
+    });
+    pfmetric_free(pattern);
+
+    XPF_ASSERT(ptovSlot && !ambiguous);
+    return ptovSlot;
+}
+
 static uint64_t xpf_find_ptov_table(void) {
+    if (gXPF.isSPTMDevice) {
+        return xpf_sptm_find_ptov_table();
+    }
+
     uint64_t phystokv = xpf_item_resolve("kernelSymbol.phystokv");
     XPF_ASSERT(phystokv);
 
@@ -553,7 +649,76 @@ static uint64_t xpf_find_task_collect_crash_info(void) {
     return task_collect_crash_info;
 }
 
+/* Where many places in the kernel name the same offset, a few that look alike do not matter. */
+typedef struct {
+    uint32_t votes[0x1000 / sizeof(uint64_t)];
+    uint32_t count;
+} XPFOffsetVotes;
+
+static void xpf_vote_for_offset(XPFOffsetVotes *votes, uint64_t offset) {
+    votes->count++;
+    if (offset < 0x1000 && offset % sizeof(uint64_t) == 0)
+        votes->votes[offset / sizeof(uint64_t)]++;
+}
+
+static uint64_t xpf_offset_with_most_votes(const XPFOffsetVotes *votes) {
+    for (uint64_t offset = 0; offset < 0x1000; offset += sizeof(uint64_t)) {
+        if (votes->votes[offset / sizeof(uint64_t)] > votes->count / 2)
+            return offset;
+    }
+    return 0;
+}
+
+/*
+ * The field is a signed pointer. Its discriminator is made from "task.itk_space" and is the same
+ * in every kernel, so each access carries it, however the code around it is arranged:
+ *   add  xA, xTask, #itk_space
+ *   mov  xD, xA
+ *   movk xD, #0x8280, lsl #48
+ */
+static uint64_t xpf_task_itk_space_from_discriminator(void) {
+    if (!gXPF.kernelIsArm64e)
+        return 0;
+
+    const uint32_t discriminator = 0x8280; // ptrauth_string_discriminator("task.itk_space")
+    uint32_t movkInst = 0xf2e00000 | (discriminator << 5);
+    uint32_t movkMask = 0xffffffe0;
+    uint64_t sectionStart = gXPF.kernelTextSection->info.vmaddr;
+
+    __block XPFOffsetVotes votes = {0};
+    PFPatternMetric *movkMetric = pfmetric_pattern_init(&movkInst, &movkMask, sizeof(movkInst), sizeof(uint32_t));
+    XPF_ASSERT(movkMetric);
+    pfmetric_run(gXPF.kernelTextSection, movkMetric, ^(uint64_t vmaddr, bool *stop) {
+        (void)stop;
+        if (vmaddr < sectionStart + sizeof(uint32_t))
+            return;
+        uint32_t reg = pfsec_read32(gXPF.kernelTextSection, vmaddr) & 0x1f;
+        uint64_t limit = (vmaddr >= sectionStart + 12 * sizeof(uint32_t)) ? (vmaddr - 12 * sizeof(uint32_t))
+                                                                          : sectionStart;
+        for (uint64_t address = vmaddr - 4; address >= limit; address -= 4) {
+            uint32_t inst = pfsec_read32(gXPF.kernelTextSection, address);
+            arm64_register destination, source;
+            uint16_t imm = 0;
+            if (arm64_dec_mov_reg(inst, &destination, &source) == 0 && ARM64_REG_GET_NUM(destination) == reg) {
+                reg = ARM64_REG_GET_NUM(source);
+            } else if (arm64_dec_add_imm(inst, &destination, &source, &imm) == 0
+                       && ARM64_REG_GET_NUM(destination) == reg) {
+                xpf_vote_for_offset(&votes, imm);
+                return;
+            }
+            if (address == limit)
+                break;
+        }
+    });
+    pfmetric_free(movkMetric);
+    return xpf_offset_with_most_votes(&votes);
+}
+
 static uint64_t xpf_find_task_itk_space(void) {
+    uint64_t signedField = xpf_task_itk_space_from_discriminator();
+    if (signedField)
+        return signedField;
+
     __block uint64_t task_collect_crash_info = xpf_item_resolve("kernelSymbol.task_collect_crash_info");
 
     uint32_t movzW2_1 = 0, movzW2_1Mask = 0;
@@ -744,6 +909,55 @@ static uint64_t xpf_find_vm_map_pmap(void) {
     return vm_map_pmap;
 }
 
+/*
+ * Since iOS 27 the size of proc is no variable any more. Two constants are left of it. The zone
+ * of proc and task is made with the size of both:
+ *   mov w1, #(proc + task)
+ *   bl  zone_create
+ * and a task is only trusted after its proc was found to lie in that zone. The orr is there on
+ * chips with memory tagging:
+ *   sub  xP, xTask, #proc
+ *   orr  xT, xP, #0xf00000000000000
+ *   adds xE, xT, #(proc + task)
+ * A few checks come from a list entry in proc instead, with a smaller sub.
+ */
+static uint64_t xpf_proc_struct_size_from_zone_checks(uint64_t elementSize) {
+    XPF_ASSERT(elementSize > 0 && elementSize <= 0xfff);
+
+    uint32_t addsInst = 0xb1000000 | ((uint32_t)elementSize << 10);
+    uint32_t addsMask = 0xfffffc00;
+    uint64_t sectionStart = gXPF.kernelTextSection->info.vmaddr;
+    __block XPFOffsetVotes votes = {0};
+    PFPatternMetric *addsMetric = pfmetric_pattern_init(&addsInst, &addsMask, sizeof(addsInst), sizeof(uint32_t));
+    XPF_ASSERT(addsMetric);
+    pfmetric_run(gXPF.kernelTextSection, addsMetric, ^(uint64_t vmaddr, bool *stop) {
+        (void)stop;
+        if (vmaddr < sectionStart + sizeof(uint32_t))
+            return;
+        uint32_t reg = (pfsec_read32(gXPF.kernelTextSection, vmaddr) >> 5) & 0x1f;
+        uint64_t limit = (vmaddr >= sectionStart + 4 * sizeof(uint32_t)) ? (vmaddr - 4 * sizeof(uint32_t))
+                                                                         : sectionStart;
+        for (uint64_t address = vmaddr - 4; address >= limit; address -= 4) {
+            uint32_t inst = pfsec_read32(gXPF.kernelTextSection, address);
+            arm64_register destination, source;
+            uint16_t imm = 0;
+            if ((inst & 0xff80001f) == (0xb2000000 | reg)) { // orr xT, xP, #imm
+                reg = (inst >> 5) & 0x1f;
+            } else if (arm64_dec_sub_imm(inst, &destination, &source, &imm, NULL) == 0
+                       && ARM64_REG_GET_NUM(destination) == reg) {
+                xpf_vote_for_offset(&votes, imm);
+                return;
+            }
+            if (address == limit)
+                break;
+        }
+    });
+    pfmetric_free(addsMetric);
+
+    uint64_t procSize = xpf_offset_with_most_votes(&votes);
+    return procSize < elementSize ? procSize : 0;
+}
+
 static uint64_t xpf_find_proc_struct_size(void) {
     if (strcmp(gXPF.darwinVersion, "22.0.0") >= 0) {
         // iOS >=16
@@ -765,6 +979,25 @@ static uint64_t xpf_find_proc_struct_size(void) {
         pfmetric_free(procTaskXrefMetric);
         XPF_ASSERT(procTaskStringXref);
 
+        uint64_t sectionEnd = gXPF.kernelTextSection->info.vmaddr + gXPF.kernelTextSection->info.size;
+        for (uint64_t address = procTaskStringXref + 4;
+             address <= procTaskStringXref + 0x20 && address + sizeof(uint32_t) <= sectionEnd;
+             address += 4) {
+            uint32_t inst = pfsec_read32(gXPF.kernelTextSection, address);
+            arm64_register destination;
+            uint64_t elementSize = 0;
+            uint64_t shift = 0;
+            char type = 0;
+            if (arm64_dec_b_l(inst, address, NULL, NULL) == 0)
+                break;
+            if (arm64_dec_mov_imm(inst, &destination, &elementSize, &shift, &type) != 0 || type != 'z' || shift != 0
+                || ARM64_REG_GET_NUM(destination) != 1 || elementSize == 0 || elementSize > 0xfff)
+                continue;
+            uint64_t procSize = xpf_proc_struct_size_from_zone_checks(elementSize);
+            if (procSize)
+                return procSize;
+        }
+
         uint32_t ldrAnyInst = 0, ldrAnyMask = 0;
         arm64_gen_ldr_imm(0,
                           LDR_STR_TYPE_UNSIGNED,
@@ -782,6 +1015,7 @@ static uint64_t xpf_find_proc_struct_size(void) {
 
         uint64_t proc_struct_sizeAddr = pfsec_arm64_resolve_adrp_ldr_str_add_reference_auto(gXPF.kernelTextSection,
                                                                                             ldrAddr);
+        XPF_ASSERT(proc_struct_sizeAddr);
         return pfsec_read64(gXPF.kernelDataSection, proc_struct_sizeAddr);
     } else {
         // iOS <=15
@@ -1132,14 +1366,23 @@ static PFSection *xpf_IOSurface_text_section_containing(uint64_t address) {
 }
 
 static uint64_t xpf_IOSurface_constructor_callsite(uint64_t constructorReference, PFSection *textSection) {
-    __block uint64_t callsite = 0;
-    PFXrefMetric *jumpMetric = pfmetric_xref_init(constructorReference - sizeof(uint32_t), XREF_TYPE_MASK_JUMP);
-    pfmetric_run(textSection, jumpMetric, ^(uint64_t vmaddr, bool *stop) {
-        callsite = vmaddr;
-        *stop = true;
-    });
-    pfmetric_free(jumpMetric);
-    return callsite ?: constructorReference;
+    uint64_t sectionStart = textSection->info.vmaddr;
+    for (uint64_t back = sizeof(uint32_t); back <= 2 * sizeof(uint32_t); back += sizeof(uint32_t)) {
+        if (constructorReference < sectionStart + back) {
+            break;
+        }
+        __block uint64_t callsite = 0;
+        PFXrefMetric *jumpMetric = pfmetric_xref_init(constructorReference - back, XREF_TYPE_MASK_JUMP);
+        pfmetric_run(textSection, jumpMetric, ^(uint64_t vmaddr, bool *stop) {
+            callsite = vmaddr;
+            *stop = true;
+        });
+        pfmetric_free(jumpMetric);
+        if (callsite) {
+            return callsite;
+        }
+    }
+    return constructorReference;
 }
 
 static uint64_t xpf_find_IOSurface_ranges(void) {
