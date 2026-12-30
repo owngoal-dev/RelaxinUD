@@ -1449,23 +1449,6 @@ int tcnc_query(tcnc_controller *controller, const uint8_t hash[TCNM_HASH_SIZE], 
     return status;
 }
 
-int tcnc_signed_sources_present(tcnc_controller *controller, bool *osPresentOut, bool *appPresentOut) {
-    if (!controller || !osPresentOut || !appPresentOut)
-        return EINVAL;
-    *osPresentOut = false;
-    *appPresentOut = false;
-    tcnc_snapshot snapshot = {0};
-    int status = tcnc_scan(controller, &snapshot);
-    if (status == 0) {
-        for (uint32_t index = 0; index < snapshot.count; index++) {
-            *osPresentOut |= snapshot.nodes[index].raw.type == TCNM_SOURCE_OS;
-            *appPresentOut |= snapshot.nodes[index].raw.type == TCNM_SOURCE_APP;
-        }
-    }
-    tcnc_snapshot_dispose(&snapshot);
-    return status;
-}
-
 static void tcnc_group_text(tcnc_group_info *group, const char *state, const char *reason) {
     snprintf(group->state, sizeof(group->state), "%s", state ? state : "unknown");
     snprintf(group->reason, sizeof(group->reason), "%s", reason ? reason : "");

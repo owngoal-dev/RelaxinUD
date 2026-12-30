@@ -153,10 +153,6 @@ KSTRUCT_BEGIN(ucred)
     KFIELD(uint32_t, kernelStruct.ucred, audit_session, FIXED, NEEDED, 8)
 KSTRUCT_END(ucred)
 
-KSTRUCT_BEGIN(label)
-    KFIELD(uint32_t, kernelStruct.label, sandbox, FIXED, NEEDED, 8)
-KSTRUCT_END(label)
-
 KSTRUCT_BEGIN(ucred_rw)
     KFIELD(bool, kernelStruct.ucred_rw, exists, FIXED, OPTIONAL, 1)
     KFIELD(uint32_t, kernelStruct.ucred_rw, weak_ref, FIXED, OPTIONAL, 1)

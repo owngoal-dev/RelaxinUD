@@ -12,56 +12,18 @@
 #import "RLXActionRunner.h"
 #import "RLXActions.h"
 
-static BOOL rlx_post_jailbreak_action(RLXEngineAction action, RLXPostJailbreakAction *postJailbreakAction) {
-    switch (action) {
-        case RLXEngineActionRestartSpringBoard:
-            *postJailbreakAction = RLXPostJailbreakActionRestartSpringBoard;
-            return YES;
-        case RLXEngineActionRestartUserspace:
-            *postJailbreakAction = RLXPostJailbreakActionRestartUserspace;
-            return YES;
-        case RLXEngineActionRefreshJailbreakApps:
-            *postJailbreakAction = RLXPostJailbreakActionRefreshJailbreakApps;
-            return YES;
-        case RLXEngineActionResetJailbreakPassword:
-            *postJailbreakAction = RLXPostJailbreakActionResetMobilePassword;
-            return YES;
-        case RLXEngineActionRemoveJailbreak:
-            *postJailbreakAction = RLXPostJailbreakActionRemoveJailbreak;
-            return YES;
-        case RLXEngineActionReinstallIrisin:
-            return NO;
-    }
-    return NO;
-}
-
 @implementation RLXEngine (Actions)
-
-RLXEngineActionArgumentKey const RLXEngineActionArgumentBootLogoDarkAppearanceKey = @"bootLogoDarkAppearance";
 
 - (void)performAction:(RLXEngineAction)action
              arguments:(NSDictionary<RLXEngineActionArgumentKey, NSString *> *)arguments
          outputHandler:(RLXEngineOutputHandler)outputHandler
     completionCallback:(RLXEngineCompletionHandler)completionCallback {
+    (void)arguments;
     NSString *name = RLXEngineActionName(action);
     if (!name) {
         NSError *error = RLXInvalidActionError();
         RLXLogActionResult(action, error);
         RLXCompleteAction(error, completionCallback);
-        return;
-    }
-
-    RLXPostJailbreakAction postJailbreakAction;
-    if (rlx_post_jailbreak_action(action, &postJailbreakAction)) {
-        NSDictionary<RLXPostJailbreakActionArgumentKey, NSString *>
-            *postArguments = arguments[RLXEngineActionArgumentBootLogoDarkAppearanceKey] ? @{
-                RLXPostJailbreakActionArgumentBootLogoDarkAppearanceKey :
-                    arguments[RLXEngineActionArgumentBootLogoDarkAppearanceKey]
-            }
-                                                                                         : nil;
-        [self.postJailbreakController performAction:postJailbreakAction arguments:postArguments
-                                      outputHandler:outputHandler
-                                         completion:completionCallback];
         return;
     }
 

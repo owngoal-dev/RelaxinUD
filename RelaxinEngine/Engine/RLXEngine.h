@@ -56,12 +56,9 @@ typedef void (^RLXEngineCompletionHandler)(NSError *_Nullable error);
 @interface RLXEngine : NSObject
 
 @property(nonatomic, strong, readonly) RLXRuntimeEnvironment *runtimeEnvironment;
-@property(nonatomic, copy, readonly) NSArray<NSString *> *additionalBootstrapPackageResourceNames;
 @property(nonatomic, strong, readonly) RLXPostJailbreakController *postJailbreakController;
 
-- (instancetype)initWithRuntimeEnvironment:(RLXRuntimeEnvironment *)runtimeEnvironment
-    additionalBootstrapPackageResourceNames:(NSArray<NSString *> *)packageResourceNames NS_DESIGNATED_INITIALIZER;
-- (instancetype)initWithRuntimeEnvironment:(RLXRuntimeEnvironment *)runtimeEnvironment
+- (instancetype)initWithRuntimeEnvironment:(RLXRuntimeEnvironment *)runtimeEnvironment NS_DESIGNATED_INITIALIZER
     NS_SWIFT_NAME(init(runtimeEnvironment:));
 - (instancetype)init NS_UNAVAILABLE;
 + (instancetype)new NS_UNAVAILABLE;

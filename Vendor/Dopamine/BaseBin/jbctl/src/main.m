@@ -216,20 +216,6 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    if (!strcmp(argv[argc - 1], "earlyboot")) {
-        // If jbctl is spawned in "early boot" state, the jbserver port needs to be obtained from registeredPorts[0] instead
-        mach_port_t *registeredPorts;
-        mach_msg_type_number_t registeredPortsCount = 0;
-        if (mach_ports_lookup(mach_task_self(), &registeredPorts, &registeredPortsCount) == KERN_SUCCESS) {
-            jbclient_xpc_set_custom_port(registeredPorts[0]);
-
-            for (mach_msg_type_number_t index = 1; index < registeredPortsCount; index++) {
-                mach_port_deallocate(mach_task_self(), registeredPorts[index]);
-            }
-            vm_deallocate(mach_task_self(), (vm_address_t)registeredPorts, registeredPortsCount * sizeof(mach_port_t));
-        }
-    }
-
     setvbuf(stdout, NULL, _IOLBF, 0);
 
     if (getuid() != 0 && geteuid() == 0) {

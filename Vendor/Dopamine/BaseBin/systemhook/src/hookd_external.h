@@ -9,9 +9,6 @@
 #endif
 
 #if RELAXIN_LEGACY_FRIDA_HOOKS
-extern uint32_t shcstash[];
-extern uint32_t shcstash_end[];
-
 extern uint32_t hook_trampoline_template[];
 extern uint32_t hook_trampoline_template_jmpback[];
 extern uint32_t hook_trampoline_template_target[];

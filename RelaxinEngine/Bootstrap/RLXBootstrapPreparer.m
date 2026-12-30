@@ -510,13 +510,13 @@ static int rlx_validate_directory_at_path(NSString *path, NSString *_Nullable *_
     }
 
     NSArray<NSString *> *legacySymlinks = @[
-        @"/var/alternatives", @"/var/ap",      @"/var/apt",     @"/var/bin",      @"/var/bzip2",
-        @"/var/cache",        @"/var/dpkg",    @"/var/etc",     @"/var/gzip",     @"/var/lib",
-        @"/var/Lib",          @"/var/libexec", @"/var/Library", @"/var/LIY",      @"/var/Liy",
-        @"/var/local",        @"/var/newuser", @"/var/profile", @"/var/sbin",     @"/var/suid_profile",
-        @"/var/sh",           @"/var/sy",      @"/var/share",   @"/var/ssh",      @"/var/sudo_logsrvd.conf",
-        @"/var/suid_profile", @"/var/sy",      @"/var/usr",     @"/var/zlogin",   @"/var/zlogout",
-        @"/var/zprofile",     @"/var/zshenv",  @"/var/zshrc",   @"/var/log/dpkg", @"/var/log/apt",
+        @"/var/alternatives", @"/var/ap",       @"/var/apt",               @"/var/bin",          @"/var/bzip2",
+        @"/var/cache",        @"/var/dpkg",     @"/var/etc",               @"/var/gzip",         @"/var/lib",
+        @"/var/Lib",          @"/var/libexec",  @"/var/Library",           @"/var/LIY",          @"/var/Liy",
+        @"/var/local",        @"/var/newuser",  @"/var/profile",           @"/var/sbin",         @"/var/sh",
+        @"/var/share",        @"/var/ssh",      @"/var/sudo_logsrvd.conf", @"/var/suid_profile", @"/var/sy",
+        @"/var/usr",          @"/var/zlogin",   @"/var/zlogout",           @"/var/zprofile",     @"/var/zshenv",
+        @"/var/zshrc",        @"/var/log/dpkg", @"/var/log/apt",
     ];
     for (NSString *path in legacySymlinks) {
         [_rootPublisher deleteSymlinkAtPath:path error:nil];

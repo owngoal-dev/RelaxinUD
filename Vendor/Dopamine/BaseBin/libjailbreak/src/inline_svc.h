@@ -15,8 +15,6 @@ mach_msg_return_t mach_msg2_overwrite_inline(mach_msg_header_t *message,
                                              mach_msg_header_t *reply,
                                              mach_msg_size_t replySize,
                                              mach_port_name_t replyPort);
-void inline_spin_lock(volatile uint32_t *lock);
-void inline_spin_unlock(volatile uint32_t *lock);
 void *memcpy_inline(void *destination, const void *source, size_t size);
 
 #endif

@@ -76,13 +76,6 @@ void *physrw_phystouaddr(uint64_t pa) {
     return physrw_phystouaddr_unchecked(pa);
 }
 
-void *physrw_kvtouaddr(uint64_t va) {
-    uint64_t pa = kvtophys(va);
-    if (!pa)
-        return 0;
-    return physrw_phystouaddr(pa);
-}
-
 int physrw_physreadbuf(uint64_t pa, void *output, size_t size) {
     int status = physrw_access_status(pa, size);
     if (status != 0) {

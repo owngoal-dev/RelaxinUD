@@ -68,7 +68,6 @@ int RLXPostJailbreakResetMobilePassword(NSBundle *resourceBundle,
 
                     const char *command
                         = "PASSWORDS=\"\"\n" "PASSWORD1=\"\"\n" "PASSWORD2=\"\"\n" "while [ -z \"$PASSWORD1\" ] || [ ! \"$PASSWORD1\" = \"$PASSWORD2\" ]; do\n" "    PASSWORDS=\"$(\"$1\" -b \"$2\" --secure \"$3\" --secure \"$4\" -p \"$5\" \"$6\")\"\n" "    PASSWORD1=\"$(printf '%s\\n' \"$PASSWORDS\" | \"$7\" -n '1 p')\"\n" "    PASSWORD2=\"$(printf '%s\\n' \"$PASSWORDS\" | \"$7\" -n '2 p')\"\n" "done\n" "printf '%s\\n' \"$PASSWORD1\" | \"$8\" usermod mobile -h 0";
-                    errno = 0;
                     spawnStatus = exec_cmd_suspended(&pid,
                                                      dashPath,
                                                      "-c",
@@ -108,7 +107,6 @@ int RLXPostJailbreakResetMobilePassword(NSBundle *resourceBundle,
         return scopeStatus;
     }
 
-    errno = 0;
     int status = cmd_wait_for_exit(pid);
     if (status != 0) {
         RLXPostJailbreakSetFailurePhase(failurePhase, @"password_change");

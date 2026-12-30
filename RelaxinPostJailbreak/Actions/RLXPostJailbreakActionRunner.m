@@ -104,18 +104,9 @@ static NSString *rlx_post_jailbreak_failure_message_key(RLXPostJailbreakAction a
     return @"The requested post-jailbreak action failed.";
 }
 
-static NSString *rlx_post_jailbreak_diagnostic(RLXPostJailbreakAction action,
-                                               NSString *phase,
-                                               NSNumber *_Nullable status) {
+static NSString *rlx_post_jailbreak_diagnostic(RLXPostJailbreakAction action, NSString *phase, int status) {
     NSString *identifier = RLXPostJailbreakActionIdentifier(action) ?: @"unknown";
-    NSMutableArray<NSString *> *lines = [NSMutableArray arrayWithArray:@[
-        [@"action=" stringByAppendingString:identifier],
-        [@"phase=" stringByAppendingString:phase],
-    ]];
-    if (status != nil) {
-        [lines addObject:[NSString stringWithFormat:@"status=%s", jbstatus_string(status.intValue)]];
-    }
-    return [lines componentsJoinedByString:@"\n"];
+    return [NSString stringWithFormat:@"action=%@\nphase=%@\nstatus=%s", identifier, phase, jbstatus_string(status)];
 }
 
 NSError *RLXPostJailbreakInvalidActionError(NSBundle *resourceBundle) {
@@ -138,7 +129,7 @@ NSError *RLXPostJailbreakUnavailableActionError(RLXPostJailbreakAction action,
         NSLocalizedRecoverySuggestionErrorKey :
             rlx_post_jailbreak_localized_message(@"Activate the RootHide jailbreak runtime and try again.",
                                                  resourceBundle),
-        RLXPostJailbreakDiagnosticKey : rlx_post_jailbreak_diagnostic(action, @"runtime_preflight", @(ENXIO)),
+        RLXPostJailbreakDiagnosticKey : rlx_post_jailbreak_diagnostic(action, @"runtime_preflight", ENXIO),
     }];
 }
 
@@ -154,7 +145,7 @@ NSError *RLXPostJailbreakActionExecutionError(RLXPostJailbreakAction action,
         NSLocalizedRecoverySuggestionErrorKey :
             rlx_post_jailbreak_localized_message(@"Verify the jailbreak runtime is active, then try again.",
                                                  resourceBundle),
-        RLXPostJailbreakDiagnosticKey : rlx_post_jailbreak_diagnostic(action, phase, @(status)),
+        RLXPostJailbreakDiagnosticKey : rlx_post_jailbreak_diagnostic(action, phase, status),
     }];
 }
 
@@ -223,10 +214,6 @@ int RLXPostJailbreakLoadRoot(NSString *_Nullable __strong *_Nullable failurePhas
 
 int RLXPostJailbreakRunUnsandboxed(RLXPostJailbreakOperation operation,
                                    NSString *_Nullable __strong *_Nullable failurePhase) {
-    if (!jbclient_roothide_jailbroken()) {
-        return operation();
-    }
-
     uint64_t originalLabel = 0;
     int enterStatus = jbclient_root_set_mac_label(1, UINT64_MAX, &originalLabel);
     if (enterStatus != 0) {

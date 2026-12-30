@@ -11,15 +11,11 @@ those broad inventories in the App's generated license report.
   file, those notices reference the Apple Public Source License, Apache
   License 2.0, or a BSD license. The APSL 2.0 text is also filed as
   `include/APSL-2.0/LICENSE`.
-- `include/CoreSymbolication.h` retains Mountainstorm's MIT notice; the
-  extracted text is `include/CoreSymbolication/LICENSE`.
 - `include/libarchive/` retains Tim Kientzle's BSD-2-Clause notices; the
   extracted text is `include/libarchive/LICENSE`.
 - `include/substrate.h` retains Jay Freeman's BSD-3-Clause notice; the
   extracted text is `include/substrate/LICENSE`.
 - `include/libkrw/` is covered by `include/libkrw/LICENSE` (MIT, Siguza).
-- `include/libgrabkernel2/` is covered by the top-level `libgrabkernel2`
-  license.
 - `include/roothide.h` and `lib/libroothide.tbd` come from the RootHide header
   and linker-interface repositories. `lib/libvrootapi.tbd` is the link-only
   interface generated from the `roothide` package pinned in

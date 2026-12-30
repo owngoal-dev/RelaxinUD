@@ -36,7 +36,7 @@ TRUSTCACHE ?= trustcache
 
 all: basebin.tar
 
-subprojects: ChOma XPF opainject libjailbreak system-info-profile systemhook forkfix launchdhook hookd boomerang jbctl idownloadd watchdoghook roothidehooks jailbreakd bootstrapper
+subprojects: ChOma XPF opainject libjailbreak system-info-profile systemhook forkfix launchdhook hookd boomerang jbctl idownloadd watchdoghook roothidehooks jailbreakd
 
 ChOma: .build .include
 	@$(MAKE) -C ChOma DEBUG=0 TARGET=ios DISABLE_SIGNING=1 DISABLE_TESTS=1 DYLIB_LDFLAGS="-install_name @loader_path/libchoma.dylib"
@@ -110,10 +110,6 @@ watchdoghook: .build .include libjailbreak
 roothidehooks: .build .include libjailbreak
 	$(MAKE) -C roothidehooks
 
-bootstrapper: .build .include libjailbreak
-	$(MAKE) -C bootstrapper
-	@cp bootstrapper/bootstrapper .build
-
 jailbreakd: .build .include libjailbreak
 	$(MAKE) -C jailbreakd
 	@cp jailbreakd/jailbreakd .build/jailbreakd
@@ -143,10 +139,6 @@ system-info-profile: $(PROFILE_REQUIREMENTS)
 .include:
 	mkdir -p .include
 	cp -rp _external/include/* .include
-# If the SDK already ships XPC (it does so in iOS 17.4+), remove the local copy of it
-ifneq (,$(wildcard $(shell xcrun --sdk $(PLATFORM_SDK) --show-sdk-path)/usr/include/xpc.modulemap))
-	rm -rf .include/xpc
-endif
 
 codesign-basebin: subprojects
 	@for binary in \
@@ -162,7 +154,6 @@ codesign-basebin: subprojects
 		$(CODESIGN) $(CODESIGN_FLAGS) "$$binary"; \
 	done
 	@$(CODESIGN) $(CODESIGN_FLAGS) --entitlements boomerang/entitlements.plist .build/boomerang
-	@$(CODESIGN) $(CODESIGN_FLAGS) --entitlements bootstrapper/entitlements.plist .build/bootstrapper
 	@$(CODESIGN) $(CODESIGN_FLAGS) --entitlements idownloadd/entitlements.plist .build/idownloadd
 	@$(CODESIGN) $(CODESIGN_FLAGS) --entitlements icli.entitlements .build/icli
 	@$(CODESIGN) $(CODESIGN_FLAGS) --entitlements jailbreakd/entitlements.plist .build/jailbreakd
@@ -180,7 +171,6 @@ codesign-basebin: subprojects
 		.build/systemhook.dylib \
 		.build/watchdoghook.dylib \
 		.build/boomerang \
-		.build/bootstrapper \
 		.build/icli \
 		.build/idownloadd \
 		.build/jailbreakd \
@@ -222,7 +212,6 @@ clean:
 	@$(MAKE) -C idownloadd $@
 	@$(MAKE) -C watchdoghook $@
 	@$(MAKE) -C roothidehooks $@
-	@$(MAKE) -C bootstrapper $@
 	@$(MAKE) -C jailbreakd $@
 	@rm -rf .build
 	@rm -rf .include
@@ -230,4 +219,4 @@ clean:
 	@rm -rf basebin.tc
 	@rm -rf ../build/XPF
 
-.PHONY: clean ChOma XPF opainject libjailbreak system-info-profile systemhook forkfix launchdhook hookd boomerang jbctl idownloadd watchdoghook roothidehooks codesign-basebin basebin.tc basebin.tar jailbreakd bootstrapper subprojects
+.PHONY: clean ChOma XPF opainject libjailbreak system-info-profile systemhook forkfix launchdhook hookd boomerang jbctl idownloadd watchdoghook roothidehooks codesign-basebin basebin.tc basebin.tar jailbreakd subprojects

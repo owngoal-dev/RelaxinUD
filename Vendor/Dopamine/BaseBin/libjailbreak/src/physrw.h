@@ -20,7 +20,6 @@ bool physrw_full_handoff_enabled(void);
 int physrw_handoff(pid_t pid);
 int libjailbreak_physrw_init(bool receivedHandoff);
 void *physrw_phystouaddr(uint64_t pa);
-void *physrw_kvtouaddr(uint64_t va);
 int physrw_physreadbuf(uint64_t pa, void *output, size_t size);
 int physrw_physwritebuf(uint64_t pa, const void *input, size_t size);
 int physrw_physaccess_mapped(uint64_t pa, uint64_t size, kernel_map_accessor accessorBlock);

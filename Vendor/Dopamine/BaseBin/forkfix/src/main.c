@@ -1,4 +1,3 @@
-#include "litehook.h"
 #include "syscall.h"
 
 #include <dispatch/dispatch.h>

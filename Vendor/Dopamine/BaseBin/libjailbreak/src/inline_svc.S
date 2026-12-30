@@ -9,27 +9,6 @@ DEF_SYSCALL(wait4_inline, 7)
 DEF_SYSCALL(getpid_svc_inline, 20)
 DEF_MACHTRAP(mach_msg2_trap_inline, 47)
 
-.global _inline_spin_lock
-_inline_spin_lock:
-	mov w1, #1
-1:
-	ldaxr w2, [x0]
-	cbnz w2, 2f
-	stxr w3, w1, [x0]
-	cbnz w3, 1b
-	ret
-2:
-	clrex
-3:
-	ldar w2, [x0]
-	cbnz w2, 3b
-	b 1b
-
-.global _inline_spin_unlock
-_inline_spin_unlock:
-	stlr wzr, [x0]
-	ret
-
 .global _memcpy_inline
 _memcpy_inline:
 	mov x3, x0

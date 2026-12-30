@@ -17,7 +17,6 @@ $(TARGET): $(wildcard src/*.c)
 clean:
 	@rm -f $(TARGET)
 	@rm -f libkrw-relaxin.deb
-	@rm -f libkrw-dopamine.dylib libkrw-dopamine.deb
 
 package: all
 	@rm -rf .package
