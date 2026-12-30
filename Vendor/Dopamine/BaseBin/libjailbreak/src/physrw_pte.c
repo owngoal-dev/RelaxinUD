@@ -12,6 +12,7 @@
 #include <errno.h>
 #include <mach/mach.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/sysctl.h>
@@ -86,6 +87,8 @@ typedef struct {
 
 static pthread_mutex_t gLock;
 static pthread_mutex_t gGenerationLock;
+static atomic_bool gLocksInitialized;
+static pthread_once_t gExitCleanupOnce = PTHREAD_ONCE_INIT;
 static _Thread_local bool gCreatingSPTMGeneration;
 static bool gUsesSPTMGenerations;
 static bool gGenerationManagementReady;
@@ -415,6 +418,11 @@ static int physrw_pte_replenish_standby_generation(void) {
         pthread_mutex_unlock(&gGenerationLock);
         return lockStatus;
     }
+    if (!gActiveGeneration.base) {
+        pthread_mutex_unlock(&gLock);
+        (void)pthread_mutex_unlock(&gGenerationLock);
+        return ENOTSUP;
+    }
     if (gStandbyGeneration.base) {
         pthread_mutex_unlock(&gLock);
         return pthread_mutex_unlock(&gGenerationLock);
@@ -486,6 +494,10 @@ static int physrw_pte_access_sptm_generation(const uint64_t *pageAddresses,
         int lockStatus = pthread_mutex_lock(&gLock);
         if (lockStatus != 0)
             return lockStatus;
+        if (!gMagicPTAddress) {
+            pthread_mutex_unlock(&gLock);
+            return ENOTSUP;
+        }
 
         uint64_t firstSlot = 0;
         bool rotated = false;
@@ -528,6 +540,10 @@ static int physrw_pte_access_ppl_page(uint64_t pa, kernel_map_accessor accessorB
     int lockStatus = pthread_mutex_lock(&gLock);
     if (lockStatus != 0)
         return lockStatus;
+    if (!gMagicPTAddress) {
+        pthread_mutex_unlock(&gLock);
+        return ENOTSUP;
+    }
 
     uint64_t toUse = 0;
     bool usedExistingSlot = false;
@@ -627,15 +643,83 @@ static int acquire_window(uint64_t pa, void (^block)(void *ua)) {
     return physrw_pte_access_sptm_generation(&pa, &range, block);
 }
 
+static void physrw_pte_clear_raw_entries(uint64_t base, bool sptmGeneration) {
+    if (!base)
+        return;
+
+    volatile uint64_t *table = (volatile uint64_t *)(uintptr_t)base;
+    if (sptmGeneration) {
+        for (size_t slot = SPTM_GENERATION_FIRST_GUARD_SLOT; slot < SPTM_GENERATION_SENTINEL_SLOT; slot++)
+            table[slot] = 0;
+    } else if (gPPLWindowLayout) {
+        for (size_t group = 0; group < gPPLWindowLayout->groupCount; group++) {
+            uint64_t firstAlias = physrw_pte_group_first_alias_slot(group);
+            for (uint64_t offset = 0; offset < gPPLWindowLayout->aliasPageCount; offset++)
+                table[firstAlias + offset] = 0;
+        }
+    }
+    table[1] = 0;
+    __asm__ volatile("dsb ishst" ::: "memory");
+    table[0] = 0;
+    __asm__ volatile("dsb sy\nisb" ::: "memory");
+}
+
+/*
+ * A single-PTE window contains raw PTEs (self-map, sw_asid, and cached
+ * physical aliases) that were never installed through pmap_enter(), so the
+ * pmap's PVH/refcount bookkeeping does not account for them. A process that is
+ * about to exec/replace its address space (launchd during userspace reboot) or
+ * exit (boomerang) must clear those raw entries first. Otherwise vm_map
+ * destruction walks the synthetic PTEs and corrupts PVH state for unrelated
+ * pages, which later panics in pmap_recycle_page() when those pages are freed.
+ */
+void physrw_pte_prepare_for_process_exit(void) {
+    if (!atomic_load_explicit(&gLocksInitialized, memory_order_acquire))
+        return;
+    if (pthread_mutex_lock(&gGenerationLock) != 0)
+        return;
+    if (pthread_mutex_lock(&gLock) != 0) {
+        pthread_mutex_unlock(&gGenerationLock);
+        return;
+    }
+
+    uint64_t activeBase = gActiveGeneration.base;
+    uint64_t standbyBase = gStandbyGeneration.base;
+    gActiveGeneration = (physrw_pte_generation){0};
+    gStandbyGeneration = (physrw_pte_generation){0};
+    gGenerationManagementReady = false;
+
+    if (activeBase || standbyBase) {
+        if (gUsesSPTMGenerations) {
+            physrw_pte_clear_raw_entries(activeBase, true);
+            physrw_pte_clear_raw_entries(standbyBase, true);
+        } else {
+            physrw_pte_clear_raw_entries(activeBase, false);
+        }
+        __asm__ volatile("dsb sy\nisb" ::: "memory");
+    }
+
+    pthread_mutex_unlock(&gLock);
+    pthread_mutex_unlock(&gGenerationLock);
+}
+
+static void physrw_pte_register_exit_cleanup(void) {
+    (void)atexit(physrw_pte_prepare_for_process_exit);
+}
+
 int physrw_pte_copy_diagnostics(physrw_pte_diagnostics *diagnosticsOut) {
     if (!diagnosticsOut)
         return EINVAL;
-    if (!gMagicPTAddress)
+    if (!atomic_load_explicit(&gLocksInitialized, memory_order_acquire))
         return ENOTSUP;
 
     int lockStatus = pthread_mutex_lock(&gLock);
     if (lockStatus != 0)
         return lockStatus;
+    if (!gMagicPTAddress) {
+        pthread_mutex_unlock(&gLock);
+        return ENOTSUP;
+    }
     *diagnosticsOut = gDiagnostics;
     if (gUsesSPTMGenerations) {
         diagnosticsOut->activeGenerationSlotsUsed = gActiveGeneration.nextSlot - SPTM_GENERATION_FIRST_GUARD_SLOT;
@@ -664,6 +748,10 @@ static int physrw_pte_access_scattered(const uint64_t *pageAddresses,
     int lockStatus = pthread_mutex_lock(&gLock);
     if (lockStatus != 0)
         return lockStatus;
+    if (!gMagicPTAddress) {
+        pthread_mutex_unlock(&gLock);
+        return ENOTSUP;
+    }
 
     size_t group = gPendingReclaimGroup >= 0 ? (size_t)gPendingReclaimGroup : gNextReclaimGroup;
     int status = physrw_pte_reclaim_group(group);
@@ -1123,6 +1211,8 @@ int libjailbreak_physrw_pte_init(bool receivedHandoff, uint64_t asidPtr) {
     gPrimitives.kreadbuf = NULL;
     gPrimitives.kwritebuf = NULL;
     gPrimitives.kaccess_mapped = physrw_pte_kaccess_mapped;
+    atomic_store_explicit(&gLocksInitialized, true, memory_order_release);
+    (void)pthread_once(&gExitCleanupOnce, physrw_pte_register_exit_cleanup);
 
     return 0;
 }

@@ -14,7 +14,12 @@
 #define RELAXIN_DISABLE_A15_PLUS_FULL_PHYSRW 1
 #endif
 
-#define PPLRW_USER_MAPPING_OFFSET ((L1_BLOCK_SIZE * L1_BLOCK_COUNT) - 0x1000000000ULL)
+/* Keep the full physical alias inside the reserved GPU-carveout VA window
+ * (64GB..448GB). The old 0x7000000000 placement sat at the start of the top
+ * user-VA L1 slot, where a platform process with extended VA support (such as
+ * the post-userspace-reboot launchd) can have unrelated mappings, causing
+ * pmap_map_in()'s whole-table precheck to fail. */
+#define PPLRW_USER_MAPPING_OFFSET ((L1_BLOCK_SIZE * L1_BLOCK_COUNT) - 0x3000000000ULL)
 
 bool physrw_full_handoff_enabled(void);
 int physrw_handoff(pid_t pid);

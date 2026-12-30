@@ -427,6 +427,11 @@ watchdoghook.dylib|watchdoghook.dylib|@loader_path/fallback,@loader_path/present
 roothidehooks.dylib|/basebin/roothidehooks.dylib|@loader_path/fallback,@loader_path/present
 forkfix.dylib|forkfix.dylib|-
 DYLIB_CONTRACTS
+    require_dylib_contract \
+        "$staged_root/fallback/CydiaSubstrate.framework/CydiaSubstrate" \
+        '@rpath/CydiaSubstrate.framework/CydiaSubstrate' \
+        '-' \
+        '1.0.0'
 
     while IFS='|' read -r relative_path symbol; do
         require_export "$staged_root/$relative_path" "$symbol"
@@ -440,6 +445,7 @@ libxpf.dylib|_xpf_stop
 libjailbreak.dylib|_gPrimitives
 libjailbreak.dylib|_gSystemInfo
 libjailbreak.dylib|_jbinfo_get_serialized
+libjailbreak.dylib|_physrw_pte_prepare_for_process_exit
 systemhook.dylib|___posix_spawn_hook
 launchdhook.dylib|_boomerang_recover_primitives
 fallback/CydiaSubstrate.framework/CydiaSubstrate|_EKHookMemoryRaw
@@ -746,6 +752,15 @@ cp -p \
 cp -p \
     "$VENDOR_ELLEKIT/CydiaSubstrate.framework/.this_is_ellekit_not_substrate" \
     "$FALLBACK_FRAMEWORK/.this_is_ellekit_not_substrate"
+
+# iOS 27 dyld requires a dylib's LC_ID_DYLIB leaf name to match the @rpath
+# request that loaded it. The upstream fallback binary still advertises
+# /usr/local/lib/libellekit.dylib; launchdhook/watchdoghook/roothidehooks ask
+# for @rpath/CydiaSubstrate.framework/CydiaSubstrate, so normalize the install
+# name before signing and trust-cache generation.
+/usr/bin/install_name_tool -id \
+    '@rpath/CydiaSubstrate.framework/CydiaSubstrate' \
+    "$FALLBACK_FRAMEWORK/CydiaSubstrate"
 
 # icli comes from its release. It gets a signature that codesign accepts, with the same entitlements.
 dpkg-deb -x "$ICLI_PACKAGE" "$WORK_DIRECTORY/icli"

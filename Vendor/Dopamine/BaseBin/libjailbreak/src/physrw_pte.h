@@ -33,5 +33,6 @@ int physrw_pte_handoff(pid_t pid, uint64_t pageTableVirtualAddress, uint64_t *sw
 int libjailbreak_physrw_pte_init(bool receivedHandoff, uint64_t asidPtr);
 int physrw_pte_prepare_standby_generation(void);
 int physrw_pte_copy_diagnostics(physrw_pte_diagnostics *diagnosticsOut);
+void physrw_pte_prepare_for_process_exit(void);
 
 #endif
