@@ -205,7 +205,7 @@ RelaxinBase 将所有内核与越狱运行期事实集中于 `struct system_info
 | --- | --- | --- | --- |
 | `FOUND` | `1`（必须交接） | `staticBase`、`staticSptmBase`、`staticTxmBase`、`kernel_el`、`T1SZ_BOOT`、`ptov_table`、`ppl_trust_cache_rt`、`txm_trustcache_root`、`boot_os_tc_loaded`、`boot_app_tc_loaded`、`sptm_args`、`proc.struct_size`、`task.itk_space`、`vm_map.pmap` | 来自内核缓存静态分析，Userspace Reboot 后无法重算，必须原样交接且全量强检 |
 | `LIVE` | `1`（必须交接） | `slide`、`sptmBase`、`txmBase`、`virtBase`、`physBase`、`physSize`、`cpuTTEP`、`jailbreakInfo.jbrand` | 本次冷启动的动态地址或实例标识，必须原样交接且全量强检 |
-| `FIXED` | `0`（不依赖远端校验，本地重算） | `xnuVersion.*`、`smrBase`、`PVH_HIGH_FLAGS`、`TFRO_PLATFORM`、`proc.*`、`proc_ro.*`、`ucred.*`、`pmap.*`、`trustcache.*`、`sptm_frame.*`、`txm_*` | 由目标进程基于 `uname()` 与 `hw.cpufamily` 在 `jbinfo_set_fixed_fields()` 中按 XNU 版本矩阵现场计算 |
+| `FIXED` | `0`（不依赖远端校验，本地重算） | `xnuVersion.*`、`smrBase`、`PVH_HIGH_FLAGS`、`SPTM_NESTED_TYPES`、`SPTM_MAPPING_TYPES`、`TFRO_PLATFORM`、`proc.*`、`proc_ro.*`、`ucred.*`、`pmap.*`、`trustcache.*`、`sptm_frame.*`、`txm_*` | 由目标进程基于 `uname()` 与 `hw.cpufamily` 在 `jbinfo_set_fixed_fields()` 中按 XNU 版本矩阵现场计算 |
 | `SETTING` | `0`（随字典附带加载） | `jailbreakInfo.rootPath`、`jailbreakSettings.markAppsAsDebugged`、`jailbreakSettings.jetsamMultiplier` | 运行期可调配置，随 `jbinfo_get_serialized()` 一并传给 PID 1，接收方直接装载 |
 
 #### 序列化与反序列化校验流程（`info_profile.c:292-373`）

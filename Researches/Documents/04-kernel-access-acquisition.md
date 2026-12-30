@@ -255,7 +255,7 @@ KFIELD(type, group, name, origin, need, alignment)
 - **依赖 `FOUND` 字段的联动调整**：
   - `pmapEl2Adjust = (kernel_el == 2 ? 8 : 0)` 调整 `pmap.pmap_cs_main` / `sw_asid` / `wx_allowed`；
   - `pt_desc.ptd_info = pt_desc.va + PT_INDEX_MAX * sizeof(uint64_t)`；
-  - 若 `kernelSymbol.libsptm_frame_table != 0`（iOS 17+ SPTM），覆盖 `PVH_HIGH_FLAGS = 0x7400000000000000ULL` 并设置 `sptm_frame.{type,level,nested_refcnt,mapping_refcnt}` 及 `pt_desc.{pmap,va}`；
+  - 若 `kernelSymbol.libsptm_frame_table != 0`（iOS 17+ SPTM），按版本覆盖 `PVH_HIGH_FLAGS`（高 16 位：17.0 `0x7400`、17.4 `0x7440`、18.4 `0x74C0`、27.0 `0x64C0`）与 `SPTM_NESTED_TYPES` / `SPTM_MAPPING_TYPES`（26.4 起页表类型编号后移），并设置 `sptm_frame.{type,level,nested_refcnt,mapping_refcnt}` 及 `pt_desc.{pmap,va}`；
   - 对 `xnuMajor == 10002 || 10063`（iOS 17 系列）填充 `txm_address_space` / `txm_region` / `txm_code_signature` / `vnode` / `ubc_info` / `cs_blob` 偏移，支撑 `system_info_supports_txm_exec_trust_lease()` 判定。
 - **跨版本阶梯演进**：按 Darwin 版本号逐档覆写（`21.0.0` iOS 15 → `21.2.0` iOS 15.2 `proc_ro` 引入 → `22.0.0` iOS 16 `proc.task` 移除、SMR 指针 → `22.1.0` / `22.3.0` / `22.4.0` → `23.0.0` iOS 17 → `23.4.0` → `24.0.0` iOS 18 → `24.1.0` iOS 18.1b5+ 新 trustcache 布局 → `24.4.0` iOS 18.4 `p_orig_ppid` 移入 `proc_ro` 整体 +0x8 → `25.0.0` iOS 26.0 `TFRO_PLATFORM=0x80`、`ipc_space.table=0x48` → `25.4.0` iOS 26.5 `proc_ro.task_tokens` 移除回退 -0x28），并结合 A15/A16/A17 `hasJitbox` 调整 `task` 字段偏移。
 

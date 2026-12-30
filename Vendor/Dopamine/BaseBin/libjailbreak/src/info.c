@@ -434,8 +434,12 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     info->kernelStruct.IOSurface.memoryDescriptor = 0x40;
     info->kernelStruct.IOMachPort.object = 0x30;
 
-    if (info->kernelSymbol.libsptm_frame_table) {
+    bool usesSPTM = info->kernelSymbol.libsptm_frame_table != 0;
+    if (usesSPTM) {
         info->kernelConstant.PVH_HIGH_FLAGS = 0x7400000000000000ULL;
+        // The types of the root tables, and of the other page tables, that the kernel counts
+        info->kernelConstant.SPTM_NESTED_TYPES = 1ULL << 8 | 1ULL << 17 | 1ULL << 18 | 1ULL << 31;
+        info->kernelConstant.SPTM_MAPPING_TYPES = 1ULL << 9 | 1ULL << 19 | 1ULL << 20 | 1ULL << 32;
         info->kernelStruct.sptm_frame.type = 0x2;
         info->kernelStruct.sptm_frame.level = 0x4;
         info->kernelStruct.sptm_frame.nested_refcnt = 0x6;
@@ -447,23 +451,23 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     // pmap
     info->kernelStruct.pmap.sw_asid = 0xBE + pmapEl2Adjust;
     info->kernelStruct.pmap.wx_allowed = 0xC2 + pmapEl2Adjust;
-
-    // TXM / code signing
-    info->kernelStruct.pmap.txm_addr_space = 0xB0;
-    info->kernelStruct.pmap.txm_trust_level = 0xB8;
-    info->kernelStruct.txm_address_space.allows_invalid_code = 0x20;
-    info->kernelStruct.txm_address_space.region_tree_root = 0x30;
-    info->kernelStruct.txm_address_space.main_region = 0x40;
-    info->kernelStruct.txm_region.code_signature = 0x20;
-    info->kernelStruct.txm_region.left = 0x38;
-    info->kernelStruct.txm_region.right = 0x40;
-    info->kernelStruct.txm_code_signature.code_directory_bytes = 0x58;
-    info->kernelStruct.txm_code_signature.fork_trust_pair = 0xC8;
-    info->kernelStruct.vnode.ubc_info = 0x78;
-    info->kernelStruct.ubc_info.cs_blobs = 0x50;
-    info->kernelStruct.cs_blob.next = 0x0;
-    info->kernelStruct.cs_blob.base_offset = 0x28;
-    info->kernelStruct.cs_blob.csm_obj = 0xB8;
+    if (xnuMajor == 10002 || xnuMajor == 10063) {
+        info->kernelStruct.pmap.txm_addr_space = 0xB0;
+        info->kernelStruct.pmap.txm_trust_level = 0xB8;
+        info->kernelStruct.txm_address_space.allows_invalid_code = 0x20;
+        info->kernelStruct.txm_address_space.region_tree_root = 0x30;
+        info->kernelStruct.txm_address_space.main_region = 0x40;
+        info->kernelStruct.txm_region.code_signature = 0x20;
+        info->kernelStruct.txm_region.left = 0x38;
+        info->kernelStruct.txm_region.right = 0x40;
+        info->kernelStruct.txm_code_signature.code_directory_bytes = 0x58;
+        info->kernelStruct.txm_code_signature.fork_trust_pair = 0xC8;
+        info->kernelStruct.vnode.ubc_info = 0x78;
+        info->kernelStruct.ubc_info.cs_blobs = 0x50;
+        info->kernelStruct.cs_blob.next = 0x0;
+        info->kernelStruct.cs_blob.base_offset = 0x28;
+        info->kernelStruct.cs_blob.csm_obj = 0xB8;
+    }
 
     // vm_map
     info->kernelStruct.vm_map.flags = 0xC8;
@@ -481,16 +485,26 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
 
     // iOS 17.4+
     info->kernelStruct.IOSurface.memoryDescriptor = 0x30;
+    if (usesSPTM)
+        info->kernelConstant.PVH_HIGH_FLAGS = 0x7440000000000000ULL;
 
     if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 24, 0, 0))
         return;
 
     // iOS 18+
-    info->kernelConstant.PVH_HIGH_FLAGS = 0x7F10000000000000LL;
+    info->kernelConstant.PVH_HIGH_FLAGS = usesSPTM ? 0x7440000000000000ULL : 0x7F10000000000000ULL;
 
-    // pmap
+    // pmap / txm_* (only used with SPTM)
     info->kernelStruct.pmap.txm_addr_space = 0xA8;
     info->kernelStruct.pmap.txm_trust_level = 0xB0;
+    info->kernelStruct.txm_address_space.allows_invalid_code = 0x20;
+    info->kernelStruct.txm_address_space.region_tree_root = 0x30;
+    info->kernelStruct.txm_address_space.main_region = 0x40;
+    info->kernelStruct.txm_region.code_signature = 0x20;
+    info->kernelStruct.txm_region.left = 0x38;
+    info->kernelStruct.txm_region.right = 0x40;
+    info->kernelStruct.txm_code_signature.code_directory_bytes = 0x58;
+    info->kernelStruct.txm_code_signature.fork_trust_pair = 0xC8;
 
     // vm_map
     info->kernelStruct.vm_map.flags = 0xD8;
@@ -517,11 +531,10 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
         return;
 
     // iOS 18.4+
-    info->kernelConstant.PVH_HIGH_FLAGS = 0x7F90000000000000LL;
+    info->kernelConstant.PVH_HIGH_FLAGS = usesSPTM ? 0x74C0000000000000ULL : 0x7F90000000000000ULL;
 
-    // txm_code_signature / cs_blob
+    // txm_code_signature
     info->kernelStruct.txm_code_signature.fork_trust_pair = 0xC9;
-    info->kernelStruct.cs_blob.csm_obj = 0xC0;
 
     // task
     if (hasJitbox) {
@@ -561,7 +574,13 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     // task
     info->kernelStruct.task.task_can_transfer_memory_ownership = 0x560 + taskJitboxAdjust;
 
-    info->kernelConstant.PVH_HIGH_FLAGS = 0x7FC0000000000000LL;
+    info->kernelConstant.PVH_HIGH_FLAGS = usesSPTM ? 0x74C0000000000000ULL : 0x7FC0000000000000ULL;
+
+    // pmap / txm_address_space
+    info->kernelStruct.pmap.txm_addr_space = 0x98;
+    info->kernelStruct.pmap.txm_trust_level = 0xA0;
+    info->kernelStruct.txm_address_space.allows_invalid_code = 0x30;
+    info->kernelStruct.txm_address_space.region_tree_root = 0x28;
 
     // ipc_space / ipc_port
     info->kernelStruct.ipc_space.table = 0x48;
@@ -571,20 +590,25 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     info->kernelStruct.vm_map_entry.flags_xnu_user_debug = 27;
     info->kernelStruct.IOMachPort.object = 0x20;
 
-    // pmap / txm_address_space
-    info->kernelStruct.pmap.txm_addr_space = 0x98;
-    info->kernelStruct.pmap.txm_trust_level = 0xA0;
-    info->kernelStruct.txm_address_space.allows_invalid_code = 0x30;
-    info->kernelStruct.txm_address_space.region_tree_root = 0x28;
-
     if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 25, 4, 0))
         return;
 
     // iOS 26.4+
+    if (usesSPTM) {
+        // XNU_USER_TPRO and XNU_TAG_STORAGE are new, so the types behind them moved
+        info->kernelConstant.SPTM_NESTED_TYPES = 1ULL << 8 | 1ULL << 18 | 1ULL << 19 | 1ULL << 33;
+        info->kernelConstant.SPTM_MAPPING_TYPES = 1ULL << 9 | 1ULL << 20 | 1ULL << 21 | 1ULL << 34;
+    }
+
     // pmap / txm_code_signature
     info->kernelStruct.pmap.txm_addr_space = 0x88;
     info->kernelStruct.pmap.txm_trust_level = 0x90;
     info->kernelStruct.txm_code_signature.fork_trust_pair = 0x129;
+
+#ifdef __arm64e__
+    // pmap_cs_code_directory
+    info->kernelStruct.pmap_cs_code_directory.trust = 0x234;
+#endif
 
     // vm_map
     info->kernelStruct.vm_map.hdr = 0x18;
@@ -619,13 +643,8 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
         return;
 
     // iOS 27.0+ (Darwin 27.0.0+, xnu-13432.2.10+)
-    // pmap / txm_code_signature / cs_blob
-    // The A13 pmap has one fewer 8-byte field before its TXM fields.
-    bool isA13 = cpuFamily == CPUFAMILY_ARM_LIGHTNING_THUNDER;
-    info->kernelStruct.pmap.txm_addr_space = isA13 ? 0x80 : 0x88;
-    info->kernelStruct.pmap.txm_trust_level = isA13 ? 0x88 : 0x90;
-    info->kernelStruct.txm_code_signature.fork_trust_pair = 0x139;
-    info->kernelStruct.cs_blob.csm_obj = 0xF0;
+    if (usesSPTM)
+        info->kernelConstant.PVH_HIGH_FLAGS = 0x64C0000000000000ULL;
 
     // proc
     info->kernelStruct.proc.flag = 0x444;
@@ -641,6 +660,24 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
 
     // task
     info->kernelStruct.task.task_can_transfer_memory_ownership = 0x578 + taskJitboxAdjust;
+
+    // pmap
+    if (cpuFamily == CPUFAMILY_ARM_LIGHTNING_THUNDER) {
+        // A13 has SPTM from here on. These two are 0x8 lower in its pmap than on A14 and later
+        info->kernelStruct.pmap.txm_addr_space = 0x80;
+        info->kernelStruct.pmap.txm_trust_level = 0x88;
+    }
+
+    // txm_code_signature
+    info->kernelStruct.txm_code_signature.fork_trust_pair = 0x139;
+
+#ifdef __arm64e__
+    // pmap_cs_code_directory
+    info->kernelStruct.pmap_cs_code_directory.signing_identifier = 0x190;
+    info->kernelStruct.pmap_cs_code_directory.team_identifier = 0x198;
+    info->kernelStruct.pmap_cs_code_directory.main_binary = 0x1A0;
+    info->kernelStruct.pmap_cs_code_directory.trust = 0x244;
+#endif
 
     // vm_map
     // The entries are a list that ends with NULL. The map starts with its first and its last entry

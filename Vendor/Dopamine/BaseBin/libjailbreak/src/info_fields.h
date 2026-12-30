@@ -60,6 +60,8 @@ KGROUP_BEGIN(kernelConstant)
     KFIELD(uint64_t, kernelConstant, nsysent, FOUND, OPTIONAL, 1)
     KFIELD(uint64_t, kernelConstant, mach_trap_count, FOUND, OPTIONAL, 1)
     KFIELD(uint64_t, kernelConstant, PVH_HIGH_FLAGS, FIXED, OPTIONAL, 1)
+    KFIELD(uint64_t, kernelConstant, SPTM_NESTED_TYPES, FIXED, OPTIONAL, 1)
+    KFIELD(uint64_t, kernelConstant, SPTM_MAPPING_TYPES, FIXED, OPTIONAL, 1)
     KFIELD(uint64_t, kernelConstant, TFRO_PLATFORM, FIXED, OPTIONAL, 1)
 KGROUP_END(kernelConstant)
 

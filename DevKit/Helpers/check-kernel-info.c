@@ -316,75 +316,199 @@ static void test_measured_map_layouts(void) {
     gUnameVersion = savedVersion;
 }
 
-/* The TXM and code signing layout on both sides of each version where one of these fields moves. */
+/*
+ * The same, for what TXM keeps of a process. Read from both sides: the kernel that passes the address space, and the
+ * TXM that sets the flag. Only kernels with SPTM have it: A15 and later on every version, A13 and A14 from iOS 27.
+ */
 static void test_measured_txm_layouts(void) {
     static const struct {
         const char *release;
         const char *version;
-        uint32_t pmapAddrSpace, pmapTrustLevel;
-        uint32_t allowsInvalidCode, regionTreeRoot, mainRegion;
-        uint32_t regionCodeSignature, regionLeft, regionRight;
-        uint32_t codeDirectoryBytes, forkTrustPair;
-        uint32_t vnodeUbcInfo, ubcInfoCsBlobs, csBlobNext, csBlobBaseOffset, csBlobCsmObj;
-        bool a13PmapShift;
+        uint32_t cpuFamily;
+        uint32_t addressSpace, trustLevel, allowsInvalidCode;
+        uint32_t regionTreeRoot, trustPair;
     } layouts[] = {
-        {"23.0.0", "xnu-10002.2.13~1", 0xB0, 0xB8, 0x20, 0x30, 0x40, 0x20, 0x38, 0x40, 0x58, 0xC8, 0x78, 0x50, 0x00, 0x28, 0xB8, false},
-        {"23.3.0", "xnu-10002.82.4~3", 0xB0, 0xB8, 0x20, 0x30, 0x40, 0x20, 0x38, 0x40, 0x58, 0xC8, 0x78, 0x50, 0x00, 0x28, 0xB8, false},
-        {"23.4.0", "xnu-10063.102.14~67", 0xB0, 0xB8, 0x20, 0x30, 0x40, 0x20, 0x38, 0x40, 0x58, 0xC8, 0x78, 0x50, 0x00, 0x28, 0xB8, false},
-        {"23.6.0", "xnu-10063.142.1.700.5~1", 0xB0, 0xB8, 0x20, 0x30, 0x40, 0x20, 0x38, 0x40, 0x58, 0xC8, 0x78, 0x50, 0x00, 0x28, 0xB8, false},
-        {"24.0.0", "xnu-11215.2.5~62", 0xA8, 0xB0, 0x20, 0x30, 0x40, 0x20, 0x38, 0x40, 0x58, 0xC8, 0x78, 0x50, 0x00, 0x28, 0xB8, false},
-        {"24.3.0", "xnu-11215.82.4~20", 0xA8, 0xB0, 0x20, 0x30, 0x40, 0x20, 0x38, 0x40, 0x58, 0xC8, 0x78, 0x50, 0x00, 0x28, 0xB8, false},
-        {"24.4.0", "xnu-11417.102.9~20", 0xA8, 0xB0, 0x20, 0x30, 0x40, 0x20, 0x38, 0x40, 0x58, 0xC9, 0x78, 0x50, 0x00, 0x28, 0xC0, false},
-        {"24.6.0", "xnu-11417.140.69~16", 0xA8, 0xB0, 0x20, 0x30, 0x40, 0x20, 0x38, 0x40, 0x58, 0xC9, 0x78, 0x50, 0x00, 0x28, 0xC0, false},
-        {"25.0.0", "xnu-12377.2.9~1", 0x98, 0xA0, 0x30, 0x28, 0x40, 0x20, 0x38, 0x40, 0x58, 0xC9, 0x78, 0x50, 0x00, 0x28, 0xC0, false},
-        {"25.3.0", "xnu-12377.82.2~13", 0x98, 0xA0, 0x30, 0x28, 0x40, 0x20, 0x38, 0x40, 0x58, 0xC9, 0x78, 0x50, 0x00, 0x28, 0xC0, false},
-        {"25.4.0", "xnu-12377.102.10~3", 0x88, 0x90, 0x30, 0x28, 0x40, 0x20, 0x38, 0x40, 0x58, 0x129, 0x78, 0x50, 0x00, 0x28, 0xC0, false},
-        {"25.6.0", "xnu-12377.162.14~4", 0x88, 0x90, 0x30, 0x28, 0x40, 0x20, 0x38, 0x40, 0x58, 0x129, 0x78, 0x50, 0x00, 0x28, 0xC0, false},
-        {"27.0.0", "xnu-13432.2.10~2", 0x88, 0x90, 0x30, 0x28, 0x40, 0x20, 0x38, 0x40, 0x58, 0x139, 0x78, 0x50, 0x00, 0x28, 0xF0, true},
-        {"27.3.0", "xnu-13432.62.1~10", 0x88, 0x90, 0x30, 0x28, 0x40, 0x20, 0x38, 0x40, 0x58, 0x139, 0x78, 0x50, 0x00, 0x28, 0xF0, true},
-    };
-
-    static const uint32_t families[] = {
-        CPUFAMILY_ARM_VORTEX_TEMPEST,
-        CPUFAMILY_ARM_LIGHTNING_THUNDER,
-        CPUFAMILY_ARM_BLIZZARD_AVALANCHE,
+        {"23.0.0", "xnu-10002.2.13~1", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0xB0, 0xB8, 0x20, 0x30, 0xC8},
+        {"23.6.0", "xnu-10063.142.1~1", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0xB0, 0xB8, 0x20, 0x30, 0xC8},
+        {"24.0.0", "xnu-11215.2.14~1", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0xA8, 0xB0, 0x20, 0x30, 0xC8},
+        {"24.3.0", "xnu-11215.82.4~20", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0xA8, 0xB0, 0x20, 0x30, 0xC8},
+        {"24.4.0", "xnu-11417.102.9~20", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0xA8, 0xB0, 0x20, 0x30, 0xC9},
+        {"24.6.0", "xnu-11417.140.69~1", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0xA8, 0xB0, 0x20, 0x30, 0xC9},
+        {"25.0.0", "xnu-12377.2.8~1", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x98, 0xA0, 0x30, 0x28, 0xC9},
+        {"25.3.0", "xnu-12377.82.2~13", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x98, 0xA0, 0x30, 0x28, 0xC9},
+        {"25.4.0", "xnu-12377.102.10~3", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x88, 0x90, 0x30, 0x28, 0x129},
+        {"25.6.0", "xnu-12377.162.14~4", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x88, 0x90, 0x30, 0x28, 0x129},
+        {"27.0.0", "xnu-13432.2.10~2", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x88, 0x90, 0x30, 0x28, 0x139},
+        {"27.0.0", "xnu-13432.2.10~2", CPUFAMILY_ARM_FIRESTORM_ICESTORM, 0x88, 0x90, 0x30, 0x28, 0x139},
+        {"27.0.0", "xnu-13432.2.10~2", CPUFAMILY_ARM_LIGHTNING_THUNDER, 0x80, 0x88, 0x30, 0x28, 0x139},
+        {"27.3.0", "xnu-13432.62.1~10", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x88, 0x90, 0x30, 0x28, 0x139},
+        {"27.3.0", "xnu-13432.62.1~10", CPUFAMILY_ARM_FIRESTORM_ICESTORM, 0x88, 0x90, 0x30, 0x28, 0x139},
+        {"27.3.0", "xnu-13432.62.1~10", CPUFAMILY_ARM_LIGHTNING_THUNDER, 0x80, 0x88, 0x30, 0x28, 0x139},
     };
 
     const char *savedRelease = gUnameRelease;
     const char *savedVersion = gUnameVersion;
     for (size_t index = 0; index < sizeof(layouts) / sizeof(layouts[0]); index++) {
-        for (size_t family = 0; family < sizeof(families) / sizeof(families[0]); family++) {
-            struct system_info info = {0};
-            gUnameRelease = layouts[index].release;
-            gUnameVersion = layouts[index].version;
-            gCpuFamily = families[family];
-            jbinfo_set_fixed_fields(&info);
-
-            bool a13Shift = layouts[index].a13PmapShift && gCpuFamily == CPUFAMILY_ARM_LIGHTNING_THUNDER;
+        struct system_info info = {0};
+        gUnameRelease = layouts[index].release;
+        gUnameVersion = layouts[index].version;
+        gCpuFamily = layouts[index].cpuFamily;
+        jbinfo_set_fixed_fields(&info);
 
 #define EXPECT_OFFSET(field, wanted) \
     expect(info.kernelStruct.field == (wanted), layouts[index].release, (int)info.kernelStruct.field, #field)
-            EXPECT_OFFSET(pmap.txm_addr_space, layouts[index].pmapAddrSpace - (a13Shift ? 8 : 0));
-            EXPECT_OFFSET(pmap.txm_trust_level, layouts[index].pmapTrustLevel - (a13Shift ? 8 : 0));
-            EXPECT_OFFSET(txm_address_space.allows_invalid_code, layouts[index].allowsInvalidCode);
-            EXPECT_OFFSET(txm_address_space.region_tree_root, layouts[index].regionTreeRoot);
-            EXPECT_OFFSET(txm_address_space.main_region, layouts[index].mainRegion);
-            EXPECT_OFFSET(txm_region.code_signature, layouts[index].regionCodeSignature);
-            EXPECT_OFFSET(txm_region.left, layouts[index].regionLeft);
-            EXPECT_OFFSET(txm_region.right, layouts[index].regionRight);
-            EXPECT_OFFSET(txm_code_signature.code_directory_bytes, layouts[index].codeDirectoryBytes);
-            EXPECT_OFFSET(txm_code_signature.fork_trust_pair, layouts[index].forkTrustPair);
-            EXPECT_OFFSET(vnode.ubc_info, layouts[index].vnodeUbcInfo);
-            EXPECT_OFFSET(ubc_info.cs_blobs, layouts[index].ubcInfoCsBlobs);
-            EXPECT_OFFSET(cs_blob.next, layouts[index].csBlobNext);
-            EXPECT_OFFSET(cs_blob.base_offset, layouts[index].csBlobBaseOffset);
-            EXPECT_OFFSET(cs_blob.csm_obj, layouts[index].csBlobCsmObj);
+        EXPECT_OFFSET(pmap.txm_addr_space, layouts[index].addressSpace);
+        EXPECT_OFFSET(pmap.txm_trust_level, layouts[index].trustLevel);
+        EXPECT_OFFSET(txm_address_space.allows_invalid_code, layouts[index].allowsInvalidCode);
+        EXPECT_OFFSET(txm_address_space.region_tree_root, layouts[index].regionTreeRoot);
+        EXPECT_OFFSET(txm_address_space.main_region, 0x40);
+        EXPECT_OFFSET(txm_region.code_signature, 0x20);
+        EXPECT_OFFSET(txm_region.left, 0x38);
+        EXPECT_OFFSET(txm_region.right, 0x40);
+        EXPECT_OFFSET(txm_code_signature.code_directory_bytes, 0x58);
+        EXPECT_OFFSET(txm_code_signature.fork_trust_pair, layouts[index].trustPair);
+#undef EXPECT_OFFSET
+    }
+    gUnameRelease = savedRelease;
+    gUnameVersion = savedVersion;
+    gCpuFamily = 0;
+}
+
+#ifdef __arm64e__
+/* The same, for what PPL keeps of a process and its code. Only kernels without SPTM have it. */
+static void test_measured_ppl_layouts(void) {
+    static const struct {
+        const char *release;
+        const char *version;
+        uint32_t signingIdentifier, teamIdentifier, mainBinary, trust;
+    } layouts[] = {
+        {"23.2.0", "xnu-10002.62.3~1", 0x180, 0x188, 0x190, 0x1EC},
+        {"24.6.0", "xnu-11417.140.69~1", 0x180, 0x188, 0x190, 0x1EC},
+        {"25.3.0", "xnu-12377.82.2~13", 0x180, 0x188, 0x190, 0x1EC},
+        {"25.4.0", "xnu-12377.102.10~3", 0x180, 0x188, 0x190, 0x234},
+        {"25.6.0", "xnu-12377.162.14~4", 0x180, 0x188, 0x190, 0x234},
+        {"27.0.0", "xnu-13432.2.10~2", 0x190, 0x198, 0x1A0, 0x244},
+        {"27.3.0", "xnu-13432.62.1~10", 0x190, 0x198, 0x1A0, 0x244},
+    };
+
+    const char *savedRelease = gUnameRelease;
+    const char *savedVersion = gUnameVersion;
+    for (size_t index = 0; index < sizeof(layouts) / sizeof(layouts[0]); index++) {
+        for (uint32_t kernelLevel = 1; kernelLevel <= 2; kernelLevel++) {
+            struct system_info info = {0};
+            uint32_t shift = kernelLevel == 2 ? 8 : 0;
+            info.kernelConstant.kernel_el = kernelLevel;
+            gUnameRelease = layouts[index].release;
+            gUnameVersion = layouts[index].version;
+            jbinfo_set_fixed_fields(&info);
+
+#define EXPECT_OFFSET(field, wanted) \
+    expect(info.kernelStruct.field == (wanted), layouts[index].release, (int)info.kernelStruct.field, #field)
+            EXPECT_OFFSET(pmap.pmap_cs_main, 0x90 + shift);
+            EXPECT_OFFSET(pmap.sw_asid, 0xBE + shift);
+            EXPECT_OFFSET(pmap.wx_allowed, 0xC2 + shift);
+            EXPECT_OFFSET(pmap_cs_region.cd_entry, 0x28);
+            EXPECT_OFFSET(pmap_cs_code_directory.signing_identifier, layouts[index].signingIdentifier);
+            EXPECT_OFFSET(pmap_cs_code_directory.team_identifier, layouts[index].teamIdentifier);
+            EXPECT_OFFSET(pmap_cs_code_directory.main_binary, layouts[index].mainBinary);
+            EXPECT_OFFSET(pmap_cs_code_directory.trust, layouts[index].trust);
 #undef EXPECT_OFFSET
         }
     }
     gUnameRelease = savedRelease;
     gUnameVersion = savedVersion;
-    gCpuFamily = 0;
+}
+#endif
+
+/* The way from a vnode to its signature in TXM. Only read on iOS 17, by the lease for exec. */
+static void test_measured_signature_path(void) {
+    static const char *const versions[][2] = {
+        {"23.0.0", "xnu-10002.2.13~1"},
+        {"23.3.0", "xnu-10002.82.4~3"},
+        {"23.4.0", "xnu-10063.102.14~67"},
+        {"23.6.0", "xnu-10063.142.1~1"},
+    };
+
+    const char *savedRelease = gUnameRelease;
+    const char *savedVersion = gUnameVersion;
+    for (size_t index = 0; index < sizeof(versions) / sizeof(versions[0]); index++) {
+        struct system_info info = {0};
+        gUnameRelease = versions[index][0];
+        gUnameVersion = versions[index][1];
+        jbinfo_set_fixed_fields(&info);
+
+#define EXPECT_OFFSET(field, wanted) \
+    expect(info.kernelStruct.field == (wanted), versions[index][0], (int)info.kernelStruct.field, #field)
+        EXPECT_OFFSET(vnode.ubc_info, 0x78);
+        EXPECT_OFFSET(ubc_info.cs_blobs, 0x50);
+        EXPECT_OFFSET(cs_blob.base_offset, 0x28);
+        EXPECT_OFFSET(cs_blob.csm_obj, 0xB8);
+#undef EXPECT_OFFSET
+    }
+    gUnameRelease = savedRelease;
+    gUnameVersion = savedVersion;
+}
+
+/*
+ * What a page table's entry in pv_head_table and its frame in SPTM look like. The flags are the
+ * mask in the kernel, the types are from the table in SPTM, see pagetable_sptm_refcount_offset.
+ */
+static void test_measured_page_table_facts(void) {
+    static const struct {
+        const char *release;
+        const char *version;
+        uint64_t flags, flagsWithSPTM;
+        uint8_t userRootTable, sharedRootTable, pageTable, sharedPageTable, stage2RootTable, stage2PageTable;
+    } facts[] = {
+        {"23.0.0", "xnu-10002.2.13~1", 0x7F40, 0x7400, 17, 18, 19, 20, 31, 32},
+        {"23.3.0", "xnu-10002.82.4~3", 0x7F40, 0x7400, 17, 18, 19, 20, 31, 32},
+        {"23.4.0", "xnu-10063.102.14~67", 0x7F40, 0x7440, 17, 18, 19, 20, 31, 32},
+        {"23.6.0", "xnu-10063.142.1~1", 0x7F40, 0x7440, 17, 18, 19, 20, 31, 32},
+        {"24.0.0", "xnu-11215.2.5~62", 0x7F10, 0x7440, 17, 18, 19, 20, 31, 32},
+        {"24.3.0", "xnu-11215.82.4~20", 0x7F10, 0x7440, 17, 18, 19, 20, 31, 32},
+        {"24.4.0", "xnu-11417.102.9~20", 0x7F90, 0x74C0, 17, 18, 19, 20, 31, 32},
+        {"24.6.0", "xnu-11417.140.69~1", 0x7F90, 0x74C0, 17, 18, 19, 20, 31, 32},
+        {"25.0.0", "xnu-12377.2.8~1", 0x7FC0, 0x74C0, 17, 18, 19, 20, 31, 32},
+        {"25.3.0", "xnu-12377.82.2~13", 0x7FC0, 0x74C0, 17, 18, 19, 20, 31, 32},
+        {"25.4.0", "xnu-12377.102.10~3", 0x7FC0, 0x74C0, 18, 19, 20, 21, 33, 34},
+        {"25.6.0", "xnu-12377.162.14~4", 0x7FC0, 0x74C0, 18, 19, 20, 21, 33, 34},
+        {"27.0.0", "xnu-13432.2.10~2", 0x7FC0, 0x64C0, 18, 19, 20, 21, 33, 34},
+        {"27.3.0", "xnu-13432.62.1~10", 0x7FC0, 0x64C0, 18, 19, 20, 21, 33, 34},
+    };
+
+    const char *savedRelease = gUnameRelease;
+    const char *savedVersion = gUnameVersion;
+    for (size_t index = 0; index < sizeof(facts) / sizeof(facts[0]); index++) {
+        gUnameRelease = facts[index].release;
+        gUnameVersion = facts[index].version;
+
+        struct system_info info = {0};
+        jbinfo_set_fixed_fields(&info);
+        uint64_t flags = info.kernelConstant.PVH_HIGH_FLAGS >> 48;
+        expect(flags == facts[index].flags, facts[index].release, (int)flags, "PVH_HIGH_FLAGS");
+        expect(!info.kernelConstant.SPTM_NESTED_TYPES && !info.kernelConstant.SPTM_MAPPING_TYPES,
+               facts[index].release,
+               0,
+               "SPTM types without SPTM");
+
+        memset(&info, 0, sizeof(info));
+        info.kernelSymbol.libsptm_frame_table = STATIC_BASE;
+        jbinfo_set_fixed_fields(&info);
+        flags = info.kernelConstant.PVH_HIGH_FLAGS >> 48;
+        expect(flags == facts[index].flagsWithSPTM, facts[index].release, (int)flags, "PVH_HIGH_FLAGS with SPTM");
+        uint64_t nested = 1ULL << 8 | 1ULL << facts[index].userRootTable | 1ULL << facts[index].sharedRootTable
+            | 1ULL << facts[index].stage2RootTable;
+        uint64_t mapping = 1ULL << 9 | 1ULL << facts[index].pageTable | 1ULL << facts[index].sharedPageTable
+            | 1ULL << facts[index].stage2PageTable;
+        expect(info.kernelConstant.SPTM_NESTED_TYPES == nested, facts[index].release, 0, "SPTM_NESTED_TYPES");
+        expect(info.kernelConstant.SPTM_MAPPING_TYPES == mapping, facts[index].release, 0, "SPTM_MAPPING_TYPES");
+        expect(info.kernelStruct.pt_desc.pmap == 0 && info.kernelStruct.pt_desc.va == 0x8,
+               facts[index].release,
+               (int)info.kernelStruct.pt_desc.va,
+               "pt_desc with SPTM");
+    }
+    gUnameRelease = savedRelease;
+    gUnameVersion = savedVersion;
 }
 
 static void expect_darwin_parse(const char *input, bool wantValid, uint64_t major, uint64_t minor, uint64_t patch) {
@@ -536,6 +660,11 @@ int main(int argc, char *argv[]) {
     test_measured_layouts();
     test_measured_map_layouts();
     test_measured_txm_layouts();
+    test_measured_signature_path();
+    test_measured_page_table_facts();
+#ifdef __arm64e__
+    test_measured_ppl_layouts();
+#endif
     test_darwin_version_handling();
     test_hand_over(requirements, requirementsSize);
     return gFailures != 0;

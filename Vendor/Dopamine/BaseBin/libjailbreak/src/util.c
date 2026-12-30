@@ -180,23 +180,16 @@ static bool pagetable_context_init(struct pagetable_context *context) {
 
 static bool pagetable_sptm_refcount_offset(uint64_t frame, uint32_t *offsetOut) {
     uint8_t type = kread8(frame + koffsetof(sptm_frame, type));
-    switch (type) {
-        case 8:
-        case 17:
-        case 18:
-        case 31:
-            *offsetOut = koffsetof(sptm_frame, nested_refcnt);
-            return *offsetOut != 0;
-        case 9:
-        case 19:
-        case 20:
-        case 32:
-            *offsetOut = koffsetof(sptm_frame, mapping_refcnt);
-            return *offsetOut != 0;
-        default:
-            JBLogError("SPTM page-table frame type unsupported frame=0x%llx type=%u", frame, type);
-            return false;
+    uint64_t typeMask = type < 64 ? 1ULL << type : 0;
+    if (kconstant(SPTM_NESTED_TYPES) & typeMask) {
+        *offsetOut = koffsetof(sptm_frame, nested_refcnt);
+    } else if (kconstant(SPTM_MAPPING_TYPES) & typeMask) {
+        *offsetOut = koffsetof(sptm_frame, mapping_refcnt);
+    } else {
+        JBLogError("SPTM page-table frame type unsupported frame=0x%llx type=%u", frame, type);
+        return false;
     }
+    return *offsetOut != 0;
 }
 
 static bool pagetable_sptm_frame(const struct pagetable_context *context, uint64_t pageTablePA, uint64_t *frameOut) {
