@@ -57,7 +57,7 @@ uint64_t rlx_idownload_kernel_slide(void) {
 }
 
 uint64_t rlx_idownload_kernel_base(void) {
-    return kconstant(base);
+    return kernel_base();
 }
 
 bool rlx_idownload_kalloc_supported(void) {

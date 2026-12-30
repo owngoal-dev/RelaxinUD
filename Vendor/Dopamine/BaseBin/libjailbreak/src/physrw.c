@@ -43,7 +43,7 @@ bool physrw_full_handoff_enabled(void) {
 }
 
 static uint64_t physrw_physical_address_space_prefix(void) {
-    uint64_t level1IndexMask = kconstant(ARM_TT_L1_INDEX_MASK);
+    uint64_t level1IndexMask = kernel_l1_index_mask();
     return kconstant(physBase) & ~(level1IndexMask | (level1IndexMask - 1));
 }
 

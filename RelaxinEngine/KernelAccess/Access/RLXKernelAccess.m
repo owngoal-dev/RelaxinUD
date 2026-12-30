@@ -44,10 +44,6 @@
     return NO;
 }
 
-- (nullable RLXKernelInfo *)kernelInfo {
-    return nil;
-}
-
 - (nullable RLXKernelAccessFailure *)buildFailure {
     return _buildFailure;
 }
@@ -56,7 +52,11 @@
     return _offsetProfile;
 }
 
-/* This project has no source of kernel access yet, so there is nothing to build on. */
+/*
+ * This project has no source of kernel access yet, so there is nothing to build on. With one,
+ * this gets the offsets from the profile or from RLXXPFSession, and calls kernel_access_init
+ * and then jbinfo_build in libjailbreak.
+ */
 - (int)build {
     _buildFailure = rlx_kernel_access_failure(@"kernel_access_source",
                                               ENOTSUP,

@@ -25,7 +25,17 @@ The jailbreak environment of Relaxin, without any exploit.
 
 - A source of kernel access. `RLXKernelAccess.m` has the place for it and answers `ENOTSUP` until then, so a run ends at stage 4 of 12.
 - The parts of privilege escalation and bootstrap identity for arm64e, which answer `ENOTSUP` too.
-- The full analysis of the kernelcache in `RLXXPFSession.m`, which is not part of the build yet.
+- The choice of XPF sets for a kernelcache. `RLXXPFSession` takes it as a parameter and does the rest.
+
+## How kernel access plugs in
+
+`Vendor/Dopamine/BaseBin/libjailbreak/src/info_fields.h` is the only list of what has to be known about the kernel: one line per value, with where it comes from and whether it can be missing. The struct, the checks and the hand-over to `launchd` are made from it.
+
+1. Fill in a `struct kernel_access_source`: reading and writing of physical memory, the address of the kernel, its root page table.
+2. Get the values from the kernelcache, by the names in the list, from `RLXXPFSession` or a table. On a kernel with SPTM add `kernelSymbol.sptm_args`.
+3. Call `kernel_access_init`, then `jbinfo_build`. If a value is missing or wrong, they name it.
+
+If the images of SPTM and TXM have to be read from memory first, `kernel_access_init` works with the values from the kernelcache alone.
 
 ## Building
 
@@ -36,7 +46,7 @@ You need Xcode 26 or later with its Metal toolchain, and `gtar`, `ldid`, `dpkg-d
 | `make app` | `build/Relaxin.ipa`, signed ad hoc |
 | `make engine` | The frameworks, unsigned |
 | `make basebin` | BaseBin and its packages in `build/BaseBinResources` |
-| `make check` | Looks for exploit code and other platforms. `PRODUCTS=<path>` includes built files |
+| `make check` | Looks for exploit code and other platforms, and for values that do not match `info_fields.h`. `PRODUCTS=<path>` includes built files |
 | `make check-bootstrap` | Checks the bootstrap: signatures, setuid programs, sudo and libraries |
 
 An ad hoc signature works only where the kernel accepts it. iOS on an iPhone does not.

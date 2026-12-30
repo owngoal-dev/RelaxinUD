@@ -104,37 +104,6 @@ static uint64_t xpf_find_ppl_routine(uint32_t idx) {
     return pfsec_read_pointer(gXPF.kernelDataConstSection, ppl_handler_table + (sizeof(uint64_t) * idx));
 }
 
-static uint64_t xpf_find_ppl_dispatch_func(uint32_t idx) {
-    uint64_t ppl_dispatch_section = xpf_item_resolve("kernelSymbol.ppl_dispatch_section");
-    XPF_ASSERT(ppl_dispatch_section);
-
-    uint32_t movToFind = 0, movMaskToFind = 0;
-    arm64_gen_mov_imm('z', ARM64_REG_X(15), OPT_UINT64(idx), OPT_UINT64(0), &movToFind, &movMaskToFind);
-
-    return pfsec_find_next_inst(gXPF.kernelTextSection, ppl_dispatch_section, 1000, movToFind, movMaskToFind);
-}
-
-static uint64_t xpf_find_pmap_image4_trust_caches(void) {
-    uint64_t pmap_lookup_in_loaded_trust_caches_internal = xpf_item_resolve(
-        "kernelSymbol.pmap_lookup_in_loaded_trust_caches_internal");
-    XPF_ASSERT(pmap_lookup_in_loaded_trust_caches_internal);
-
-    uint32_t ldrLitAny = 0, ldrLitAnyMask = 0;
-    arm64_gen_ldr_lit(ARM64_REG_ANY, OPT_UINT64_NONE, OPT_UINT64_NONE, &ldrLitAny, &ldrLitAnyMask);
-    uint64_t ldrLitAddr = pfsec_find_next_inst(gXPF.kernelPPLTextSection,
-                                               pmap_lookup_in_loaded_trust_caches_internal,
-                                               20,
-                                               ldrLitAny,
-                                               ldrLitAnyMask);
-    if (ldrLitAddr) {
-        uint64_t ldrTarget = 0;
-        arm64_dec_ldr_lit(pfsec_read32(gXPF.kernelPPLTextSection, ldrLitAddr), ldrLitAddr, &ldrTarget, NULL);
-        return ldrTarget;
-    }
-
-    return 0;
-}
-
 static uint64_t xpf_find_pmap_query_trust_cache_safe(void) {
     uint64_t pmap_lookup_in_loaded_trust_caches_internal = xpf_item_resolve(
         "kernelSymbol.pmap_lookup_in_loaded_trust_caches_internal");
@@ -287,48 +256,6 @@ static uint64_t xpf_find_pmap_pin_kernel_pages_reference(uint32_t idx) {
     });
 
     return ref;
-}
-
-static uint64_t xpf_find_pmap_pin_kernel_pages_pp_attr_table(void) {
-    uint64_t function = xpf_item_resolve("kernelSymbol.pmap_pin_kernel_pages");
-    XPF_ASSERT(function);
-
-    uint32_t ldr = 0, ldrMask = 0;
-    arm64_gen_ldr_imm(0, LDR_STR_TYPE_UNSIGNED, ARM64_REG_ANY, ARM64_REG_ANY, OPT_UINT64_NONE, &ldr, &ldrMask);
-
-    // The pp_attr_table pointer feeds an indexed 16-bit load. Counting 64-bit
-    // loads stopped working when a pv_head_table load moved ahead of it.
-    __block uint64_t attributeSlot = 0;
-    __block bool ambiguous = false;
-    PFPatternMetric *metric = pfmetric_pattern_init(&ldr, &ldrMask, sizeof(ldr), sizeof(uint32_t));
-    pfmetric_run_in_range(gXPF.kernelTextSection, function, function + 0x300, metric, ^(uint64_t address, bool *stop) {
-        arm64_register destination;
-        if (arm64_dec_ldr_imm(pfsec_read32(gXPF.kernelTextSection, address), &destination, NULL, NULL, NULL, NULL)
-            != 0) {
-            return;
-        }
-
-        uint32_t next = pfsec_read32(gXPF.kernelTextSection, address + sizeof(uint32_t));
-        if ((next & 0xffe0fc00) != 0x78607800 || ((next >> 5) & 0x1f) != ARM64_REG_GET_NUM(destination)) {
-            return;
-        }
-
-        uint64_t candidate = pfsec_arm64_resolve_adrp_ldr_str_add_reference_auto(gXPF.kernelTextSection, address);
-        if (!candidate)
-            return;
-        if (attributeSlot && attributeSlot != candidate) {
-            ambiguous = true;
-            *stop = true;
-        } else {
-            attributeSlot = candidate;
-        }
-    });
-    pfmetric_free(metric);
-
-    uint64_t pvHeadSlot = xpf_item_resolve("kernelSymbol.pv_head_table");
-    if (ambiguous || !attributeSlot || !pvHeadSlot || attributeSlot + sizeof(uint64_t) != pvHeadSlot)
-        return 0;
-    return attributeSlot;
 }
 
 static uint64_t xpf_find_phys_attribute_clear_with_flush_range(void) {
@@ -574,92 +501,6 @@ static uint64_t xpf_find_pv_head_table(void) {
     return pfsec_arm64_resolve_adrp_ldr_str_add_reference_auto(gXPF.kernelPPLTextSection, ref);
 }
 
-static uint64_t xpf_sptm_find_pmap_enter_options_addr(void) {
-    // Find `pmap_enter_options_internal` by xref "pmap_enter_options(): attempt to add executable mapping to kernel_pmap @%s:%d"
-    PFStringMetric *stringMetric = pfmetric_string_init(
-        "pmap_enter_options(): attempt to add executable mapping to kernel_pmap @%s:%d");
-    XPF_ASSERT(stringMetric);
-
-    __block uint64_t stringAddr = 0;
-    pfmetric_run(gXPF.kernelStringSection, stringMetric, ^(uint64_t vmaddr, bool *stop) {
-        stringAddr = vmaddr;
-        *stop = true;
-    });
-    pfmetric_free(stringMetric);
-    XPF_ASSERT(stringAddr);
-
-    PFXrefMetric *xrefMetric = pfmetric_xref_init(stringAddr, XREF_TYPE_MASK_REFERENCE);
-    __block uint64_t pmap_enter_options_addr = 0;
-    pfmetric_run(gXPF.kernelTextSection, xrefMetric, ^(uint64_t vmaddr, bool *stop) {
-        pmap_enter_options_addr = pfsec_find_function_start(gXPF.kernelTextSection, vmaddr);
-        *stop = true;
-    });
-    pfmetric_free(xrefMetric);
-    return pmap_enter_options_addr;
-}
-
-static uint64_t xpf_find_pmap_enter_options_addr(void) {
-    uint64_t pmap_enter_options_ppl = xpf_item_resolve("kernelSymbol.pmap_enter_options_ppl");
-    XPF_ASSERT(pmap_enter_options_ppl);
-
-    __block uint64_t pmap_enter_options_addr = 0;
-
-    PFXrefMetric *xrefMetric = pfmetric_xref_init(pmap_enter_options_ppl, XREF_TYPE_MASK_CALL);
-    pfmetric_run(gXPF.kernelTextSection, xrefMetric, ^(uint64_t vmaddr, bool *stop) {
-        // Find an Xref, that within the the previous 25 instructions...
-        if (pfsec_find_prev_inst(gXPF.kernelTextSection, vmaddr, 25, 0x12000000, 0x7F800000) &&  // Has an AND
-            pfsec_find_prev_inst(gXPF.kernelTextSection, vmaddr, 25, 0x32000000, 0x7F800000) &&  // Has an ORR
-            !pfsec_find_prev_inst(gXPF.kernelTextSection, vmaddr, 25, 0x53000000, 0x7F800000)) { // Has no LSL
-            pmap_enter_options_addr = pfsec_find_function_start(gXPF.kernelTextSection, vmaddr);
-            *stop = true;
-        }
-    });
-    pfmetric_free(xrefMetric);
-
-    return pmap_enter_options_addr;
-}
-
-static uint64_t xpf_sptm_find_pmap_remove_options(void) {
-    // Find `pmap_remove_options` by xref "pmap_remove_options_internal"
-    PFStringMetric *stringMetric = pfmetric_string_init("pmap_remove_options_internal");
-    XPF_ASSERT(stringMetric);
-
-    __block uint64_t stringAddr = 0;
-    pfmetric_run(gXPF.kernelStringSection, stringMetric, ^(uint64_t vmaddr, bool *stop) {
-        stringAddr = vmaddr;
-        *stop = true;
-    });
-    pfmetric_free(stringMetric);
-    XPF_ASSERT(stringAddr);
-
-    PFXrefMetric *xrefMetric = pfmetric_xref_init(stringAddr, XREF_TYPE_MASK_REFERENCE);
-    __block uint64_t pmap_remove_options = 0;
-    pfmetric_run(gXPF.kernelTextSection, xrefMetric, ^(uint64_t vmaddr, bool *stop) {
-        pmap_remove_options = pfsec_find_function_start(gXPF.kernelTextSection, vmaddr);
-        *stop = true;
-    });
-    pfmetric_free(xrefMetric);
-    return pmap_remove_options;
-}
-
-static uint64_t xpf_find_pmap_remove_options(void) {
-    uint64_t pmap_remove_options_ppl = xpf_item_resolve("kernelSymbol.pmap_remove_options_ppl");
-    XPF_ASSERT(pmap_remove_options_ppl);
-
-    __block uint64_t pmap_remove_options = 0;
-
-    PFXrefMetric *xrefMetric = pfmetric_xref_init(pmap_remove_options_ppl, XREF_TYPE_MASK_CALL);
-    pfmetric_run(gXPF.kernelTextSection, xrefMetric, ^(uint64_t vmaddr, bool *stop) {
-        if (pfsec_read32(gXPF.kernelTextSection, vmaddr - 4) != 0x52802003) {
-            pmap_remove_options = pfsec_find_function_start(gXPF.kernelTextSection, vmaddr);
-            *stop = true;
-        }
-    });
-    pfmetric_free(xrefMetric);
-
-    return pmap_remove_options;
-}
-
 void xpf_ppl_init(void) {
     if (gXPF.kernelIsArm64e) {
         if (!gXPF.isSPTMDevice) {
@@ -667,9 +508,6 @@ void xpf_ppl_init(void) {
             xpf_item_register("kernelSymbol.ppl_bootstrap_dispatch", xpf_find_ppl_bootstrap_dispatch, NULL);
             xpf_item_register("kernelSymbol.ppl_dispatch_section", xpf_find_ppl_dispatch_section, NULL);
             xpf_item_register("kernelSymbol.ppl_handler_table", xpf_find_ppl_handler_table, NULL);
-            xpf_item_register("kernelSymbol.pmap_enter_options_internal", xpf_find_ppl_routine, (void *)(uint32_t)10);
-            xpf_item_register("kernelSymbol.pmap_enter_options_ppl", xpf_find_ppl_dispatch_func, (void *)(uint32_t)10);
-            xpf_item_register("kernelSymbol.pmap_remove_options_ppl", xpf_find_ppl_dispatch_func, (void *)(uint32_t)23);
             xpf_item_register("kernelSymbol.pmap_lookup_in_loaded_trust_caches_internal",
                               xpf_find_ppl_routine,
                               (void *)(uint32_t)41);
@@ -680,8 +518,6 @@ void xpf_ppl_init(void) {
         if (gXPF.isSPTMDevice) {
             xpf_item_register("kernelSymbol.sptm_get_page_table_refcnt", xpf_sptm_find_get_page_table_refcnt, NULL);
             xpf_item_register("kernelSymbol.libsptm_frame_table", xpf_sptm_find_frame_table, NULL);
-            xpf_item_register("kernelSymbol.pmap_enter_options_addr", xpf_sptm_find_pmap_enter_options_addr, NULL);
-            xpf_item_register("kernelSymbol.pmap_remove_options", xpf_sptm_find_pmap_remove_options, NULL);
             xpf_item_register("kernelSymbol.phys_attribute_clear_with_flush_range",
                               xpf_find_phys_attribute_clear_with_flush_range,
                               NULL);
@@ -691,20 +527,14 @@ void xpf_ppl_init(void) {
             xpf_item_register("kernelSymbol.vm_last_phys",
                               xpf_find_phys_attribute_clear_with_flush_range_reference,
                               (void *)(uint32_t)1);
-            xpf_item_register("kernelSymbol.pp_attr_table",
-                              xpf_find_phys_attribute_clear_with_flush_range_reference,
-                              (void *)(uint32_t)2);
             xpf_item_register("kernelSymbol.pv_head_table", xpf_sptm_find_pv_head_table, NULL);
         } else {
-            xpf_item_register("kernelSymbol.pmap_enter_options_addr", xpf_find_pmap_enter_options_addr, NULL);
-            xpf_item_register("kernelSymbol.pmap_remove_options", xpf_find_pmap_remove_options, NULL);
             xpf_item_register("kernelSymbol.vm_first_phys",
                               xpf_find_pmap_pin_kernel_pages_reference,
                               (void *)(uint32_t)0);
             xpf_item_register("kernelSymbol.vm_last_phys",
                               xpf_find_pmap_pin_kernel_pages_reference,
                               (void *)(uint32_t)1);
-            xpf_item_register("kernelSymbol.pp_attr_table", xpf_find_pmap_pin_kernel_pages_pp_attr_table, NULL);
             xpf_item_register("kernelSymbol.pv_head_table", xpf_find_pv_head_table, NULL);
         }
 
@@ -712,18 +542,13 @@ void xpf_ppl_init(void) {
             // iOS >=16
             if (gXPF.isSPTMDevice) {
                 xpf_item_register("kernelSymbol.load_static_trust_cache", xpf_find_load_static_trust_cache, NULL);
-                xpf_item_register("kernelSymbol.trust_cache_rt", xpf_find_sptm_trust_cache_rt, NULL);
                 xpf_item_register("kernelSymbol.ppl_trust_cache_rt", xpf_find_sptm_trust_cache_rt, NULL);
             } else {
                 xpf_item_register("kernelSymbol.pmap_query_trust_cache_safe",
                                   xpf_find_pmap_query_trust_cache_safe,
                                   NULL);
-                xpf_item_register("kernelSymbol.trust_cache_rt", xpf_find_ppl_trust_cache_rt, NULL);
                 xpf_item_register("kernelSymbol.ppl_trust_cache_rt", xpf_find_ppl_trust_cache_rt, NULL);
             }
-        } else {
-            // iOS <=15
-            xpf_item_register("kernelSymbol.pmap_image4_trust_caches", xpf_find_pmap_image4_trust_caches, NULL);
         }
     }
 }

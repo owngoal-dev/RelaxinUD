@@ -10,7 +10,6 @@
 #import "RLXEngine.h"
 
 @class RLXKernelAccess;
-@class RLXKernelInfo;
 @class RLXKernelOffsetProfile;
 
 NS_ASSUME_NONNULL_BEGIN
@@ -36,12 +35,6 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property(nonatomic, strong, nullable) RLXKernelAccess *kernelAccess;
 
-/// Kernel information published by stage 04, for the stages that follow it.
-///
-/// Carrying it here is what keeps later stages off libjailbreak's `gSystemInfo`
-/// and `gPrimitives` globals, which sit two layers below them.
-@property(nonatomic, strong, nullable) RLXKernelInfo *kernelInfo;
-
 /**
  * Retires the run's kernel access and writes the finalization status to
  * `status`. Returns NO when the run holds no access, leaving `status`
@@ -52,7 +45,7 @@ NS_ASSUME_NONNULL_BEGIN
  */
 - (BOOL)finalizeKernelAccessReturningStatus:(int *)status;
 
-/// Forgets the kernel access and the kernel information published with it.
+/// Forgets the kernel access.
 - (void)discardKernelAccess;
 
 - (instancetype)initWithManifest:(NSDictionary<RLXEngineManifestKey, NSString *> *)manifest

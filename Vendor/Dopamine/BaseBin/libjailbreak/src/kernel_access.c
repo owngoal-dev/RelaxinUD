@@ -1,5 +1,5 @@
 #include "kernel_access.h"
-#include "info.h"
+#include "info_internal.h"
 #include "primitives.h"
 #include "translation.h"
 
@@ -10,10 +10,11 @@
 /* TTBR1_EL1 without the ASID at the top and the CnP bit at the bottom. */
 #define TTBR_TABLE_MASK 0x0000FFFFFFFFFFFEULL
 
-static struct kernel_access_source gSource;
+static bool gOpen;
+static void (*gClose)(void);
 
 static uint64_t source_kvtophys(uint64_t va) {
-    return vtophys(gSource.kernelTTEP, va);
+    return vtophys(kconstant(cpuTTEP), va);
 }
 
 static int source_protected_kwrite32(uint64_t kaddr, uint32_t value) {
@@ -22,27 +23,29 @@ static int source_protected_kwrite32(uint64_t kaddr, uint32_t value) {
     return kwritebuf_protected(kaddr, &value, sizeof(value));
 }
 
-int kernel_access_init(const struct kernel_access_source *source) {
+int kernel_access_init(const struct kernel_access_source *source, xpc_object_t found, const char **fieldOut) {
+    if (fieldOut)
+        *fieldOut = NULL;
     if (!source)
         return EINVAL;
-    if (gSource.physreadbuf) {
+    if (gOpen) {
         if (source->close)
             source->close();
         return EBUSY;
     }
 
-    gSource = *source;
-    gSource.kernelTTEP &= TTBR_TABLE_MASK;
-    int status = 0;
-    if (!gSource.kernelBase || !gSource.kernelTTEP || !gSource.physreadbuf || !gSource.physwritebuf) {
-        status = EINVAL;
-    } else if (!kconstant(ARM_TT_L1_INDEX_MASK) || !translation_init_levels()) {
+    gOpen = true;
+    gClose = source->close;
+    uint64_t kernelTTEP = source->kernelTTEP & TTBR_TABLE_MASK;
+    int status = EINVAL;
+    if (source->kernelBase && kernelTTEP && source->physreadbuf && source->physwritebuf)
+        status = jbinfo_begin(found, source->kernelBase, kernelTTEP, fieldOut);
+    if (status == 0 && !translation_init_levels())
         status = ENOTSUP;
-    }
 
     if (status == 0) {
-        gPrimitives.physreadbuf = gSource.physreadbuf;
-        gPrimitives.physwritebuf = gSource.physwritebuf;
+        gPrimitives.physreadbuf = source->physreadbuf;
+        gPrimitives.physwritebuf = source->physwritebuf;
         gPrimitives.vtophys = vtophys;
         gPrimitives.kvtophys = source_kvtophys;
         gPrimitives.kreadbuf = kreadbuf_protected;
@@ -50,7 +53,7 @@ int kernel_access_init(const struct kernel_access_source *source) {
         gPrimitives.protectedKwrite32 = source_protected_kwrite32;
 
         uint32_t magic = 0;
-        status = kreadbuf(gSource.kernelBase, &magic, sizeof(magic));
+        status = kreadbuf(source->kernelBase, &magic, sizeof(magic));
         if (status == 0 && magic != MH_MAGIC_64)
             status = EPROTO;
     }
@@ -60,10 +63,11 @@ int kernel_access_init(const struct kernel_access_source *source) {
 }
 
 void kernel_access_deinit(void) {
-    void (*closeSource)(void) = gSource.close;
+    void (*closeSource)(void) = gClose;
     if (gPrimitives.kvtophys == source_kvtophys)
         memset(&gPrimitives, 0, sizeof(gPrimitives));
-    memset(&gSource, 0, sizeof(gSource));
+    gOpen = false;
+    gClose = NULL;
     if (closeSource)
         closeSource();
 }

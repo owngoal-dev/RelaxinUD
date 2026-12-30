@@ -11,7 +11,6 @@
 #import "Engine/RLXEngine.h"
 #import "Engine/RLXEngineError.h"
 #import "Engine/RLXEngineRunContext.h"
-#import "KernelAccess/Analysis/RLXKernelInfo.h"
 #import "KernelAccess/RLXKernelAccess.h"
 #import "Log/RLXEngineLog.h"
 
@@ -57,7 +56,7 @@ static NSError *rlx_basebin_trust_error(NSString *phase, int status, NSString *d
         stringWithFormat:@"begin kernel_access_active=%@ " "bootstrap_identity_active=%@ kernel_el=%llu",
                          self.context.kernelAccess.isActive ? @"true" : @"false",
                          self.context.kernelAccess.isBootstrapIdentityActive ? @"true" : @"false",
-                         self.context.kernelInfo.kernelExceptionLevel];
+                         kconstant(kernel_el)];
     rlx_engine_log(RLX_ENGINE_LOG_VERBOSE, RLXBaseBinTrustLogCategory, beginMessage.UTF8String);
 
     if (!self.context.kernelAccess.isActive || !self.context.kernelAccess.isBootstrapIdentityActive) {
@@ -100,7 +99,7 @@ static NSError *rlx_basebin_trust_error(NSString *phase, int status, NSString *d
                                        [NSString stringWithFormat:@"basebin=%@\nhelper_status=%d\n" "kernel_el=%llu",
                                                                   baseBinPath,
                                                                   randomizeStatus,
-                                                                  self.context.kernelInfo.kernelExceptionLevel]);
+                                                                  kconstant(kernel_el)]);
     }
     rlx_engine_log(RLX_ENGINE_LOG_INFO,
                    RLXBaseBinTrustLogCategory,

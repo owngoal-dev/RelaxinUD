@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Fail when something disagrees with libjailbreak's list of kernel facts, info_fields.h.
+
+usage: check-kernel-info.py [source-root]
+
+Compares the list with what XPF looks for, then builds the code around it for this Mac and
+runs check-kernel-info.c, once for each architecture that the code tells apart.
+"""
+
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).parents[2]).resolve()
+SOURCES = ROOT / "Vendor/Dopamine/BaseBin/libjailbreak/src"
+XPF = ROOT / "Vendor/Dopamine/BaseBin/XPF/src"
+SESSION = ROOT / "RelaxinEngine/KernelAccess/Analysis/RLXXPFSession.m"
+
+# FOUND, but not by XPF or its session: the caller adds it.
+ADDED_BY_CALLER = {"kernelSymbol.sptm_args"}
+
+
+def list_problems():
+    fields = re.findall(r"^\s*KFIELD\([^,]+, ([\w.]+), (\w+), (\w+),", (SOURCES / "info_fields.h").read_text(), re.M)
+    names = [f"{group}.{name}" for group, name, _ in fields]
+    found = {f"{group}.{name}" for group, name, origin in fields if origin == "FOUND"}
+    xpf = "\n".join(path.read_text() for path in sorted(XPF.glob("*.c")))
+    registered = set(re.findall(r'xpf_item_register\(\s*"([^"]+)"', xpf))
+    resolved = set(re.findall(r'xpf_item_resolve\(\s*"([^"]+)"', xpf))
+    sets = "".join(re.findall(r"XPFSet \w+ = \{.*?\};", xpf, re.S))
+    in_sets = set(re.findall(r'"(kernel[\w.]+)"', sets))
+    by_session = set(re.findall(r"xpc_dictionary_set_uint64\(\w+,\s*jbinfo_name\(([\w.]+)\)", SESSION.read_text()))
+
+    if not (found and registered and resolved and in_sets and by_session):
+        yield "nothing to compare: the sources no longer look the way this check reads them"
+    for name in sorted({name for name in names if names.count(name) > 1}):
+        yield f"{name} is in info_fields.h twice"
+    for name in sorted(found - registered - by_session - ADDED_BY_CALLER):
+        yield f"{name} is FOUND in info_fields.h, but nothing looks for it"
+    for name in sorted(in_sets - found):
+        yield f"{name} is required by an XPF set, but is not FOUND in info_fields.h"
+    for name in sorted(resolved - registered):
+        yield f"{name} is used by an XPF finder, but has none itself"
+    for name in sorted(registered - found - resolved):
+        yield f"{name} has an XPF finder, but nothing uses it"
+
+
+def compile_c(program, *arguments):
+    subprocess.run(["clang", "-arch", "arm64", "-Wall", "-Wextra", "-Werror", *arguments, "-o", program], check=True)
+
+
+def test_passes():
+    with tempfile.TemporaryDirectory() as directory:
+        generator, test = Path(directory) / "generate", Path(directory) / "test"
+        requirements = Path(directory) / "requirements"
+        compile_c(generator, SOURCES.parent / "tools/generate_info_profile.c")
+        requirements.write_bytes(subprocess.run([generator], check=True, capture_output=True).stdout)
+
+        code = [ROOT / "DevKit/Helpers/check-kernel-info.c", SOURCES / "info.c", SOURCES / "info_profile.c"]
+        flags = [f"-I{SOURCES}", "-fsanitize=address,undefined"]
+        flags += ["-Duname=test_uname", "-Dsysctlbyname=test_sysctlbyname"]
+        for architecture in ([], ["-D__arm64e__=1"]):
+            compile_c(test, *flags, *architecture, *code)
+            if subprocess.run([test, requirements]).returncode != 0:
+                return False
+    return True
+
+
+problems = list(list_problems())
+for problem in problems:
+    print(f"error: {problem}", file=sys.stderr)
+if problems or not test_passes():
+    sys.exit(1)
+print("Kernel info check passed")

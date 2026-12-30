@@ -40,9 +40,7 @@ int boomerang_get_physrw(audit_token_t *clientToken,
 }
 
 int boomerang_get_sysinfo(xpc_object_t *sysInfoOut) {
-    xpc_object_t sysInfo = xpc_dictionary_create_empty();
-    SYSTEM_INFO_SERIALIZE(sysInfo);
-    *sysInfoOut = sysInfo;
+    *sysInfoOut = jbinfo_get_serialized();
     return 0;
 }
 

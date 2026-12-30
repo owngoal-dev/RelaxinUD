@@ -19,9 +19,6 @@ FAILED=0
 # Files that may still use the names. Remove an entry once it is not needed.
 EXCLUDED=(
     ':!DevKit/Helpers/check-source.sh'
-    # Not built. Needs the static profile before it can lose the old names.
-    ':!RelaxinEngine/KernelAccess/Analysis/RLXXPFSession.h'
-    ':!RelaxinEngine/KernelAccess/Analysis/RLXXPFSession.m'
     # Licence lists that name RocketBootstrap, an unrelated library.
     ':!Vendor/Dopamine/BaseBin/_external/include/LICENSE.md'
     ':!Vendor/Dopamine/BaseBin/_external/lib/LICENSE.md'

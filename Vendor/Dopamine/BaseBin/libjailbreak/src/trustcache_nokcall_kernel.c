@@ -86,7 +86,7 @@ static void tcnk_debug_pointer_rejection(const char *phase, uint64_t rawPointer,
             EFAULT,
             (unsigned long long)rawPointer,
             (unsigned long long)tcnk_canonical_pointer(rawPointer),
-            (unsigned long long)kconstant(pointer_mask),
+            (unsigned long long)kernel_pointer_mask(),
             alignment);
 #else
     (void)phase;
@@ -132,7 +132,7 @@ int tcnk_kernel_prepare(tcnk_kernel *kernel, tcnc_config *configOut, tcnc_backen
         return EINVAL;
 
     uint64_t pageSize = vm_real_kernel_page_size;
-    uint64_t pointerMask = kconstant(pointer_mask);
+    uint64_t pointerMask = kernel_pointer_mask();
     if (!tcnk_power_of_two(pageSize) || !pointerMask)
         return EPROTO;
 
@@ -177,7 +177,7 @@ static tcnl_layout tcnk_system_layout(void) {
 
 static int tcnk_validate_environment(const tcnl_layout *layout) {
     uint64_t pageSize = vm_real_kernel_page_size;
-    if (!tcnk_power_of_two(pageSize) || pageSize < sizeof(uint64_t) || !kconstant(pointer_mask)) {
+    if (!tcnk_power_of_two(pageSize) || pageSize < sizeof(uint64_t) || !kernel_pointer_mask()) {
         return EPROTO;
     }
     int status = tcnl_layout_validate(layout);
@@ -193,7 +193,7 @@ static int tcnk_status(int status) {
 }
 
 static uint64_t tcnk_canonical_pointer(uint64_t rawPointer) {
-    uint64_t pointerMask = kconstant(pointer_mask);
+    uint64_t pointerMask = kernel_pointer_mask();
     return (rawPointer & TCNK_POINTER_SIGN_BIT) ? rawPointer | pointerMask : rawPointer & ~pointerMask;
 }
 

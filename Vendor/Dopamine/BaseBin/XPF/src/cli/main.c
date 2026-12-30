@@ -38,19 +38,12 @@ int main(int argc, char *argv[]) {
             if (xpf_set_is_supported("sandbox")) {
                 sets[idx++] = "sandbox";
             }
-            if (xpf_set_is_supported("perfkrw")) {
-                sets[idx++] = "perfkrw";
-            }
             if (xpf_set_is_supported("devmode")) {
                 sets[idx++] = "devmode";
             }
 
             /*********** roothide *******/
             sets[idx++] = "namecache";
-
-            if (xpf_set_is_supported("amfi_oids")) {
-                sets[idx++] = "amfi_oids";
-            }
 
             sets[idx] = NULL;
             /*********** roothide *******/

@@ -118,14 +118,14 @@ jailbreakd: .build .include libjailbreak
 	@cp jailbreakd/jailbreakd .build/jailbreakd
 	@ldid -Sjailbreakd/entitlements.plist -Cadhoc .build/jailbreakd
 
-$(PROFILE_GENERATOR): libjailbreak/tools/generate_info_profile.c libjailbreak/src/info_profile_fields.h
+$(PROFILE_GENERATOR): libjailbreak/tools/generate_info_profile.c libjailbreak/src/info_fields.h libjailbreak/src/info_profile.h
 	@mkdir -p $(dir $@)
 	@xcrun --sdk macosx clang \
 		-target "$$(uname -m)-apple-macos$$(sw_vers -productVersion)" \
 		-isysroot "$$(xcrun --sdk macosx --show-sdk-path)" \
 		-std=c11 -Wall -Wextra -Werror -O2 $< -o $@
 
-$(PROFILE_REQUIREMENTS): .build $(PROFILE_GENERATOR) libjailbreak/src/info_profile_fields.h
+$(PROFILE_REQUIREMENTS): .build $(PROFILE_GENERATOR)
 	@temporary="$@.tmp"; \
 		$(PROFILE_GENERATOR) >"$$temporary"; \
 		mv -f "$$temporary" "$@"

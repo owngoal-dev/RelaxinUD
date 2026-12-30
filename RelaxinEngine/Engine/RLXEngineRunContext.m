@@ -43,7 +43,6 @@
 
 - (void)discardKernelAccess {
     self.kernelAccess = nil;
-    self.kernelInfo = nil;
 }
 
 @end

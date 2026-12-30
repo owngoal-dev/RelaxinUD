@@ -227,6 +227,10 @@ uint64_t kvtophys(uint64_t va) {
     return vtophys(kconstant(cpuTTEP), va);
 }
 
+uint64_t kernel_l1_index_mask(void) {
+    return ~kernel_pointer_mask() & ~((1ULL << ARM_16K_TT_L1_SHIFT) - 1);
+}
+
 bool translation_uses_sptm_context(void) {
     return gTranslationContext.usesSptmContext;
 }
@@ -247,7 +251,7 @@ bool translation_init_levels(void) {
     arm_tt_level[1] = (struct tt_level){
         .offMask = ARM_16K_TT_L1_OFFMASK,
         .shift = ARM_16K_TT_L1_SHIFT,
-        .indexMask = kconstant(ARM_TT_L1_INDEX_MASK),
+        .indexMask = kernel_l1_index_mask(),
         .validMask = ARM_TTE_VALID,
         .typeMask = ARM_TTE_TYPE_MASK,
         .typeBlock = ARM_TTE_TYPE_BLOCK,

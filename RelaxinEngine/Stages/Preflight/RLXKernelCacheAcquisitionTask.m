@@ -86,14 +86,11 @@ static NSString *const RLXKernelcacheName = @"kernelcache";
         if (profile) {
             self.context.kernelOffsetProfile = profile;
             NSString *message = [NSString
-                stringWithFormat:
-                    @"kernelcache offsets from table device=%@ build=%@ " "xnu=%@ static_base=0x%llx sptm=%d kernelcache=%@",
-                    profile.deviceIdentifier,
-                    profile.osBuild,
-                    profile.xnuBuild,
-                    profile.staticKernelBase,
-                    profile.isSPTMDevice,
-                    profile.kernelcacheDigest];
+                stringWithFormat:@"kernelcache offsets from table device=%@ build=%@ xnu=%@ kernelcache=%@",
+                                 profile.deviceIdentifier,
+                                 profile.osBuild,
+                                 profile.xnuBuild,
+                                 profile.kernelcacheDigest];
             rlx_engine_log(RLX_ENGINE_LOG_INFO, "RLXEngine", message.UTF8String);
             return nil;
         }

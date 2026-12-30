@@ -7,67 +7,36 @@
 
 #import <Foundation/Foundation.h>
 
-@class RLXKernelInfo;
+#include <xpc/xpc.h>
+
 @class RLXKernelAccessFailure;
-@class RLXKernelOffsetProfile;
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Owns exactly one XPF global session and stops it during deallocation.
+/// Reads the offsets of a kernelcache with XPF. Changes nothing else: neither
+/// libjailbreak's `gSystemInfo` nor the running kernel is involved.
 @interface RLXXPFSession : NSObject
 
-@property(nonatomic, readonly) uint64_t staticKernelBase;
-@property(nonatomic, readonly, getter=isArm64eKernel) BOOL arm64eKernel;
-@property(nonatomic, readonly, getter=isSPTMDevice) BOOL SPTMDevice;
-@property(nonatomic, copy, readonly) NSString *xnuBuild;
-@property(nonatomic, copy, readonly) NSString *osVersion;
+/**
+ * Returns the values by their names in libjailbreak's info_fields.h, or nil
+ * with the failure. They go to `kernel_access_init` and `jbinfo_build`. For a
+ * kernel with SPTM the caller adds `kernelSymbol.sptm_args`, which XPF does not
+ * look for.
+ *
+ * `sets` names the XPF sets that have to be found. The IOSurface set and the
+ * Developer Mode storage of TXM are added where XPF finds them. SPTM and TXM
+ * images are only needed for what is in them.
+ *
+ * Only one analysis can run at a time, because XPF keeps its state in globals.
+ */
++ (nullable xpc_object_t)offsetsOfKernelcacheAtPath:(NSString *)kernelcachePath
+                                           SPTMPath:(nullable NSString *)SPTMPath
+                                            TXMPath:(nullable NSString *)TXMPath
+                                               sets:(NSArray<NSString *> *)sets
+                                     resourceBundle:(NSBundle *)resourceBundle
+                                            failure:(RLXKernelAccessFailure *_Nullable *_Nullable)failure;
 
-- (nullable instancetype)initWithKernelcachePath:(NSString *)kernelcachePath
-                                        SPTMPath:(nullable NSString *)SPTMPath
-                                         TXMPath:(nullable NSString *)TXMPath
-                                  resourceBundle:(NSBundle *)resourceBundle
-                                         failure:(RLXKernelAccessFailure *_Nullable *_Nullable)failure
-    NS_DESIGNATED_INITIALIZER;
 - (instancetype)init NS_UNAVAILABLE;
-
-/// Resolves one required XPF item. A zero result is reported as a failure.
-- (uint64_t)resolveRequiredItem:(NSString *)name failure:(RLXKernelAccessFailure *_Nullable *_Nullable)failure;
-
-/// Applies Dopamine's supported XPF sets to libjailbreak's system information.
-- (BOOL)initializeSystemInformationForLiveKernelBase:(uint64_t)liveKernelBase
-                                             failure:(RLXKernelAccessFailure *_Nullable *_Nullable)failure;
-
-/**
- * Runs the complete post-exploitation XPF pass over `path` and returns the
- * patchfinder snapshot, opening and closing its own session.
- *
- * This publishes runtime state as a side effect, which is why it belongs to the
- * session rather than to its caller: it sets Rocket's `kernel_slide`,
- * libjailbreak's `gSystemInfo.kernelConstant.slide`, and on SPTM devices
- * `gSystemInfo.kernelSymbol.sptm_args`.
- *
- * Must run after Rocket has published stable access — `liveKernelBase` is the
- * live base the slide is derived from, and the SPTM arguments slot is read back
- * from Rocket.
- */
-+ (nullable RLXKernelInfo *)analyzeKernelcacheAtPath:(NSString *)path
-                                            SPTMPath:(nullable NSString *)SPTMPath
-                                             TXMPath:(nullable NSString *)TXMPath
-                                      resourceBundle:(NSBundle *)resourceBundle
-                                      liveKernelBase:(uint64_t)liveKernelBase
-                                             failure:(RLXKernelAccessFailure *_Nullable *_Nullable)failure;
-
-/**
- * The same pass, from offsets the app already ships, with no XPF session and no
- * kernelcache on disk.
- *
- * Identical in effect to `+analyzeKernelcacheAtPath:` for the kernelcache the
- * profile was generated from: it publishes the same slide, the same libjailbreak
- * offsets, and the same SPTM arguments slot, and returns the same snapshot.
- */
-+ (nullable RLXKernelInfo *)analyzeOffsetProfile:(RLXKernelOffsetProfile *)profile
-                                  liveKernelBase:(uint64_t)liveKernelBase
-                                         failure:(RLXKernelAccessFailure *_Nullable *_Nullable)failure;
 
 @end
 

@@ -14,8 +14,6 @@
 #import "KernelAccess/Analysis/RLXKernelOffsetTable.h"
 #import "Log/RLXEngineLog.h"
 
-#import <libjailbreak/info.h>
-
 @implementation RLXKernelCacheLayoutAnalysisTask
 
 - (instancetype)initWithContext:(RLXEngineRunContext *)context {
@@ -52,8 +50,7 @@
                                   diagnostic:diagnostic];
     }
 
-    /* The full analysis needs the running kernel, so it belongs to the kernel access stage. */
-    jbinfo_initialize_hardcoded_offsets();
+    /* The analysis itself belongs to the kernel access stage, which is the first to need it. */
     NSString *message = [NSString
         stringWithFormat:@"kernelcache layout preflight ready source=%@", offsetProfile ? @"table" : @"kernelcache"];
     rlx_engine_log(RLX_ENGINE_LOG_INFO, "RLXEngine", message.UTF8String);

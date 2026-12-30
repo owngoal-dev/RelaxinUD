@@ -13,347 +13,21 @@ struct xnu_version_info {
     uint64_t revision;
 };
 
+/* The fields are listed in info_fields.h, with where each one comes from. */
 struct system_info {
     struct xnu_version_info xnuVersion;
-
-    struct {
-        uint64_t slide;
-        uint64_t staticBase;
-        uint64_t base;
-        uint64_t staticSptmBase;
-        uint64_t sptmBase;
-        uint64_t sptmSlide;
-        uint64_t staticTxmBase;
-        uint64_t txmBase;
-        uint64_t txmSlide;
-        uint64_t virtBase;
-        uint64_t virtSize;
-        uint64_t physBase;
-        uint64_t physSize;
-        uint64_t cpuTTEP;
-        uint64_t kernel_el;
-        uint64_t pointer_mask;
-        uint64_t T1SZ_BOOT;
-        uint64_t ARM_TT_L1_INDEX_MASK;
-        uint64_t smrBase;
-        uint64_t PT_INDEX_MAX;
-        uint64_t nsysent;
-        uint64_t mach_trap_count;
-        uint64_t PVH_HIGH_FLAGS;
-        uint64_t TFRO_PLATFORM;
-        uint64_t TFRO_HARDENED;
-    } kernelConstant;
-
-    struct {
-        char *rootPath;
-
-        /************ RootHide specific *********/
-        uint64_t jbrand;
-        /************ RootHide specific *********/
-    } jailbreakInfo;
-
-    struct {
-        bool markAppsAsDebugged;
-        double jetsamMultiplier;
-    } jailbreakSettings;
-
-    struct {
-        // Functions
-        uint64_t perfmon_dev_open;
-        uint64_t vn_kqfilter;
-        uint64_t proc_find;
-        uint64_t proc_rele;
-        uint64_t kalloc_data_external;
-        uint64_t kfree_data_external;
-        uint64_t pmap_alloc_page_for_kern;
-        uint64_t pmap_create_options;
-        uint64_t pmap_enter_options_addr;
-        uint64_t pmap_mark_page_as_ppl_page;
-        uint64_t pmap_nest;
-        uint64_t pmap_remove_options;
-        uint64_t pmap_set_nested;
-        uint64_t hw_lck_ticket_reserve_orig_allow_invalid;
-
-        // Variables
-        uint64_t perfmon_devices;
-        uint64_t cdevsw;
-        uint64_t allproc;
-        uint64_t gPhysBase;
-        uint64_t gPhysSize;
-        uint64_t gVirtBase;
-        uint64_t cpu_ttep;
-        uint64_t ptov_table;
-        uint64_t vm_first_phys;
-        uint64_t vm_first_phys_ppnum;
-        uint64_t vm_last_phys;
-        uint64_t pv_head_table;
-        uint64_t pp_attr_table;
-        uint64_t vm_page_array_beginning_addr;
-        uint64_t vm_page_array_ending_addr;
-        uint64_t pmap_image4_trust_caches;
-        uint64_t ppl_trust_cache_rt;
-        uint64_t boot_os_tc_loaded;
-        uint64_t boot_app_tc_loaded;
-        uint64_t mach_kobj_count;
-        uint64_t developer_mode_enabled;
-
-        /************** RootHide specific ***********/
-        uint64_t nchashtbl;
-        uint64_t nchashmask;
-        uint64_t launch_env_logging;
-        uint64_t developer_mode_status;
-        uint64_t gIORegistryLastID;
-        /************** RootHide specific ***********/
-
-        // SPTM-only
-        uint64_t sptm_args;
-        uint64_t libsptm_frame_table;
-        uint64_t txm_developer_mode_storage;
-        uint64_t txm_trustcache_root;
-    } kernelSymbol;
-
-    struct {
-        struct {
-            uint32_t list_next;
-            uint32_t list_prev;
-            uint32_t task;
-            uint32_t pptr;
-            uint32_t proc_ro;
-            uint32_t svuid;
-            uint32_t svgid;
-            uint32_t pid;
-            uint32_t fd;
-            uint32_t flag;
-            uint32_t textvp;
-
-            uint32_t ucred;
-            uint32_t csflags;
-            uint32_t syscall_filter_mask;
-            uint32_t memstat_state;
-            uint32_t struct_size;
-        } proc;
-
-        struct {
-            bool exists;
-            uint32_t ucred;
-            uint32_t csflags;
-            uint32_t syscall_filter_mask;
-            uint32_t mach_trap_filter_mask;
-            uint32_t mach_kobj_filter_mask;
-            uint32_t t_flags_ro;
-            uint32_t task_tokens;
-        } proc_ro;
-
-        struct {
-            uint32_t audit_token;
-        } task_token_ro_data;
-
-        struct {
-            uint64_t ofiles_start;
-        } filedesc;
-
-        struct {
-            uint32_t glob;
-        } fileproc;
-
-        struct {
-            uint32_t data;
-        } fileglob;
-
-        struct {
-            uint32_t rw;
-            uint32_t ref;
-            uint32_t uid;
-            uint32_t ruid;
-            uint32_t svuid;
-            uint32_t groups;
-            uint32_t rgid;
-            uint32_t svgid;
-            uint32_t label;
-            uint32_t audit_session;
-        } ucred;
-
-        struct {
-            uint32_t sandbox;
-        } label;
-
-        struct {
-            bool exists;
-            uint32_t weak_ref;
-        } ucred_rw;
-
-        struct {
-            uint32_t map;
-            uint32_t threads;
-            uint32_t itk_space;
-            uint32_t flags;
-            uint32_t task_can_transfer_memory_ownership;
-            uint32_t mach_trap_filter_mask;
-            uint32_t mach_kobj_filter_mask;
-            uint32_t security_config;
-        } task;
-
-        struct {
-            uint32_t recover;
-        } thread;
-
-        struct {
-            uint32_t table;
-            bool table_uses_smr;
-        } ipc_space;
-
-        struct {
-            uint32_t object;
-            uint32_t struct_size;
-        } ipc_entry;
-
-        struct {
-            uint32_t kobject;
-        } ipc_port;
-
-        struct {
-            uint32_t hdr;
-            uint32_t pmap;
-            uint32_t flags;
-        } vm_map;
-
-        struct {
-            uint32_t links;
-            uint32_t nentries;
-        } vm_map_header;
-
-        struct {
-            uint32_t links;
-            uint32_t flags;
-            uint32_t flags_prot;
-            uint32_t flags_maxprot;
-            uint32_t flags_xnu_user_debug;
-        } vm_map_entry;
-
-        struct {
-            uint32_t prev;
-            uint32_t next;
-            uint32_t min;
-            uint32_t max;
-        } vm_map_links;
-
-        struct {
-            uint32_t tte;
-            uint32_t ttep;
-            uint32_t pmap_cs_main;
-            uint32_t txm_addr_space;
-            uint32_t txm_trust_level;
-            uint32_t sw_asid;
-            uint32_t wx_allowed;
-            uint32_t type;
-        } pmap;
-
-        struct {
-            uint32_t allows_invalid_code;
-            uint32_t region_tree_root;
-            uint32_t main_region;
-        } txm_address_space;
-
-        struct {
-            uint32_t code_signature;
-            uint32_t left;
-            uint32_t right;
-        } txm_region;
-
-        struct {
-            uint32_t code_directory_bytes;
-            uint32_t fork_trust_pair;
-        } txm_code_signature;
-
-        struct {
-            uint32_t ubc_info;
-        } vnode;
-
-        struct {
-            uint32_t cs_blobs;
-        } ubc_info;
-
-        struct {
-            uint32_t next;
-            uint32_t base_offset;
-            uint32_t csm_obj;
-        } cs_blob;
-
-        struct {
-            uint32_t pmap_cs_region_next;
-            uint32_t pmap_cs_region_right;
-            uint32_t cd_entry;
-        } pmap_cs_region;
-
-        struct {
-            uint32_t pmap_cs_code_directory_next;
-            uint32_t signing_identifier;
-            uint32_t team_identifier;
-            uint32_t main_binary;
-            uint32_t trust;
-        } pmap_cs_code_directory;
-
-        struct {
-            uint32_t pmap;
-            uint32_t va;
-            uint32_t ptd_info;
-        } pt_desc;
-
-        struct {
-            uint32_t nextptr;
-            uint32_t prevptr;
-            uint32_t type;
-            uint32_t size;
-            uint32_t fileptr;
-
-            uint32_t struct_size;
-        } trustcache;
-
-        struct {
-            uint32_t list_next;
-            uint32_t list_prev;
-            uint32_t pcbinfo;
-            uint32_t socket;
-            uint32_t icmp6filt;
-            uint32_t chksum;
-        } inpcb;
-
-        struct {
-            uint32_t ipi_zone;
-        } inpcbinfo;
-
-        struct {
-            uint32_t kt_zv_zv_name;
-        } kalloc_type_view;
-
-        struct {
-            uint32_t usecount;
-            uint32_t proto;
-        } socket;
-
-        struct {
-            uint32_t input;
-        } protosw;
-
-        struct {
-            uint32_t memoryDescriptor;
-            uint32_t ranges;
-            uint32_t rangeCount;
-        } IOSurface;
-
-        struct {
-            uint32_t object;
-        } IOMachPort;
-
-        struct {
-            uint32_t type;
-            uint32_t level;
-            uint32_t nested_refcnt;
-            uint32_t mapping_refcnt;
-        } sptm_frame;
-    } kernelStruct;
+#define KGROUP_BEGIN(name) struct {
+#define KGROUP_END(name) } name;
+#define KSTRUCT_BEGIN(name) struct {
+#define KSTRUCT_END(name) } name;
+#define KFIELD(type, group, name, origin, need, alignment) type name;
+#include "info_fields.h"
 };
 
+/*
+ * The only copy of these facts in a process. Written by the functions below and by the
+ * owner of a setting; everyone else reads it, through the macros at the end where possible.
+ */
 extern struct system_info gSystemInfo;
 
 static inline bool system_info_uses_sptm(void) {
@@ -382,336 +56,60 @@ static inline bool system_info_supports_txm_exec_trust_lease(void) {
         && gSystemInfo.kernelStruct.fileglob.data;
 }
 
-#define XNU_VERSION_ITERATE(ctx, iterator) \
-    iterator(ctx, xnuVersion.components[0]); \
-    iterator(ctx, xnuVersion.components[1]); \
-    iterator(ctx, xnuVersion.components[2]); \
-    iterator(ctx, xnuVersion.components[3]); \
-    iterator(ctx, xnuVersion.components[4]); \
-    iterator(ctx, xnuVersion.componentCount); \
-    iterator(ctx, xnuVersion.revision);
-
-#define KERNEL_CONSTANTS_ITERATE(ctx, iterator) \
-	iterator(ctx, kernelConstant.slide); \
-	iterator(ctx, kernelConstant.staticBase); \
-	iterator(ctx, kernelConstant.base); \
-	iterator(ctx, kernelConstant.staticSptmBase); \
-	iterator(ctx, kernelConstant.sptmBase); \
-	iterator(ctx, kernelConstant.sptmSlide); \
-	iterator(ctx, kernelConstant.staticTxmBase); \
-	iterator(ctx, kernelConstant.txmBase); \
-	iterator(ctx, kernelConstant.txmSlide); \
-	iterator(ctx, kernelConstant.virtBase); \
-	iterator(ctx, kernelConstant.virtSize); \
-	iterator(ctx, kernelConstant.physBase); \
-	iterator(ctx, kernelConstant.physSize); \
-	iterator(ctx, kernelConstant.cpuTTEP); \
-	iterator(ctx, kernelConstant.kernel_el); \
-	iterator(ctx, kernelConstant.pointer_mask); \
-	iterator(ctx, kernelConstant.T1SZ_BOOT); \
-	iterator(ctx, kernelConstant.ARM_TT_L1_INDEX_MASK); \
-	iterator(ctx, kernelConstant.smrBase); \
-	iterator(ctx, kernelConstant.PT_INDEX_MAX); \
-	iterator(ctx, kernelConstant.nsysent); \
-	iterator(ctx, kernelConstant.mach_trap_count); \
-	iterator(ctx, kernelConstant.PVH_HIGH_FLAGS); \
-	iterator(ctx, kernelConstant.TFRO_PLATFORM); \
-	iterator(ctx, kernelConstant.TFRO_HARDENED);
-
-#define JAILBREAK_INFO_ITERATE(ctx, iterator) \
-	\
-	iterator(ctx, jailbreakInfo.jbrand); \
-	iterator(ctx, jailbreakInfo.rootPath);
-
-#define JAILBREAK_SETTINGS_ITERATE(ctx, iterator) \
-	iterator(ctx, jailbreakSettings.markAppsAsDebugged); \
-	iterator(ctx, jailbreakSettings.jetsamMultiplier);
-
-#define KERNEL_SYMBOLS_ITERATE(ctx, iterator) \
-	\
-	iterator(ctx, kernelSymbol.nchashtbl); \
-	iterator(ctx, kernelSymbol.nchashmask); \
-	iterator(ctx, kernelSymbol.launch_env_logging); \
-	iterator(ctx, kernelSymbol.developer_mode_status); \
-	iterator(ctx, kernelSymbol.gIORegistryLastID); \
-	\
-	\
-	iterator(ctx, kernelSymbol.perfmon_dev_open); \
-	iterator(ctx, kernelSymbol.vn_kqfilter); \
-	iterator(ctx, kernelSymbol.proc_find); \
-	iterator(ctx, kernelSymbol.proc_rele); \
-	iterator(ctx, kernelSymbol.kalloc_data_external); \
-	iterator(ctx, kernelSymbol.kfree_data_external); \
-	iterator(ctx, kernelSymbol.pmap_alloc_page_for_kern); \
-	iterator(ctx, kernelSymbol.pmap_create_options); \
-	iterator(ctx, kernelSymbol.pmap_enter_options_addr); \
-	iterator(ctx, kernelSymbol.pmap_mark_page_as_ppl_page); \
-	iterator(ctx, kernelSymbol.pmap_nest); \
-	iterator(ctx, kernelSymbol.pmap_remove_options); \
-	iterator(ctx, kernelSymbol.pmap_set_nested); \
-	iterator(ctx, kernelSymbol.hw_lck_ticket_reserve_orig_allow_invalid); \
-	\
-	iterator(ctx, kernelSymbol.perfmon_devices); \
-	iterator(ctx, kernelSymbol.cdevsw); \
-	iterator(ctx, kernelSymbol.allproc); \
-	iterator(ctx, kernelSymbol.gPhysBase); \
-	iterator(ctx, kernelSymbol.gPhysSize); \
-	iterator(ctx, kernelSymbol.gVirtBase); \
-	iterator(ctx, kernelSymbol.cpu_ttep); \
-	iterator(ctx, kernelSymbol.ptov_table); \
-	iterator(ctx, kernelSymbol.vm_first_phys); \
-	iterator(ctx, kernelSymbol.vm_first_phys_ppnum); \
-	iterator(ctx, kernelSymbol.vm_last_phys); \
-	iterator(ctx, kernelSymbol.pv_head_table); \
-	iterator(ctx, kernelSymbol.pp_attr_table); \
-	iterator(ctx, kernelSymbol.vm_page_array_beginning_addr); \
-	iterator(ctx, kernelSymbol.vm_page_array_ending_addr); \
-	iterator(ctx, kernelSymbol.pmap_image4_trust_caches); \
-	iterator(ctx, kernelSymbol.ppl_trust_cache_rt); \
-	iterator(ctx, kernelSymbol.boot_os_tc_loaded); \
-	iterator(ctx, kernelSymbol.boot_app_tc_loaded); \
-	iterator(ctx, kernelSymbol.mach_kobj_count); \
-	iterator(ctx, kernelSymbol.developer_mode_enabled); \
-	iterator(ctx, kernelSymbol.sptm_args); \
-	iterator(ctx, kernelSymbol.libsptm_frame_table); \
-	iterator(ctx, kernelSymbol.txm_developer_mode_storage); \
-	iterator(ctx, kernelSymbol.txm_trustcache_root);
-
-#define KERNEL_STRUCTS_ITERATE(ctx, iterator) \
-	iterator(ctx, kernelStruct.proc.list_next); \
-	iterator(ctx, kernelStruct.proc.list_prev); \
-	iterator(ctx, kernelStruct.proc.task); \
-	iterator(ctx, kernelStruct.proc.pptr); \
-	iterator(ctx, kernelStruct.proc.proc_ro); \
-	iterator(ctx, kernelStruct.proc.svuid); \
-	iterator(ctx, kernelStruct.proc.svgid); \
-	iterator(ctx, kernelStruct.proc.pid); \
-	iterator(ctx, kernelStruct.proc.fd); \
-	iterator(ctx, kernelStruct.proc.flag); \
-	iterator(ctx, kernelStruct.proc.textvp); \
-	iterator(ctx, kernelStruct.proc.ucred); \
-	iterator(ctx, kernelStruct.proc.csflags); \
-	iterator(ctx, kernelStruct.proc.syscall_filter_mask); \
-	iterator(ctx, kernelStruct.proc.memstat_state); \
-	iterator(ctx, kernelStruct.proc.struct_size); \
-	\
-	iterator(ctx, kernelStruct.proc_ro.exists); \
-	iterator(ctx, kernelStruct.proc_ro.ucred); \
-	iterator(ctx, kernelStruct.proc_ro.csflags); \
-	iterator(ctx, kernelStruct.proc_ro.syscall_filter_mask); \
-	iterator(ctx, kernelStruct.proc_ro.mach_trap_filter_mask); \
-	iterator(ctx, kernelStruct.proc_ro.mach_kobj_filter_mask); \
-	iterator(ctx, kernelStruct.proc_ro.t_flags_ro); \
-	iterator(ctx, kernelStruct.proc_ro.task_tokens); \
-	\
-	iterator(ctx, kernelStruct.task_token_ro_data.audit_token); \
-	\
-	iterator(ctx, kernelStruct.filedesc.ofiles_start); \
-	iterator(ctx, kernelStruct.fileproc.glob); \
-	iterator(ctx, kernelStruct.fileglob.data); \
-	\
-	iterator(ctx, kernelStruct.ucred.rw); \
-	iterator(ctx, kernelStruct.ucred.ref); \
-	iterator(ctx, kernelStruct.ucred.uid); \
-	iterator(ctx, kernelStruct.ucred.ruid); \
-	iterator(ctx, kernelStruct.ucred.svuid); \
-	iterator(ctx, kernelStruct.ucred.groups); \
-	iterator(ctx, kernelStruct.ucred.rgid); \
-	iterator(ctx, kernelStruct.ucred.svgid); \
-	iterator(ctx, kernelStruct.ucred.label); \
-	iterator(ctx, kernelStruct.ucred.audit_session); \
-	\
-	iterator(ctx, kernelStruct.label.sandbox); \
-	\
-	iterator(ctx, kernelStruct.ucred_rw.exists); \
-	iterator(ctx, kernelStruct.ucred_rw.weak_ref); \
-	\
-	iterator(ctx, kernelStruct.task.map); \
-	iterator(ctx, kernelStruct.task.threads); \
-	iterator(ctx, kernelStruct.task.itk_space); \
-	iterator(ctx, kernelStruct.task.flags); \
-	iterator(ctx, kernelStruct.task.task_can_transfer_memory_ownership); \
-	iterator(ctx, kernelStruct.task.mach_trap_filter_mask); \
-	iterator(ctx, kernelStruct.task.mach_kobj_filter_mask); \
-	iterator(ctx, kernelStruct.task.security_config); \
-	\
-	iterator(ctx, kernelStruct.thread.recover); \
-	\
-	iterator(ctx, kernelStruct.ipc_space.table); \
-	iterator(ctx, kernelStruct.ipc_space.table_uses_smr); \
-	\
-	iterator(ctx, kernelStruct.ipc_entry.object); \
-	iterator(ctx, kernelStruct.ipc_entry.struct_size); \
-	\
-	iterator(ctx, kernelStruct.ipc_port.kobject); \
-	\
-	iterator(ctx, kernelStruct.vm_map.hdr); \
-	iterator(ctx, kernelStruct.vm_map.pmap); \
-	iterator(ctx, kernelStruct.vm_map.flags); \
-	\
-	iterator(ctx, kernelStruct.vm_map_header.links); \
-	iterator(ctx, kernelStruct.vm_map_header.nentries); \
-	\
-	iterator(ctx, kernelStruct.vm_map_entry.links); \
-	iterator(ctx, kernelStruct.vm_map_entry.flags); \
-	iterator(ctx, kernelStruct.vm_map_entry.flags_prot); \
-	iterator(ctx, kernelStruct.vm_map_entry.flags_maxprot); \
-	iterator(ctx, kernelStruct.vm_map_entry.flags_xnu_user_debug); \
-	\
-	iterator(ctx, kernelStruct.vm_map_links.prev); \
-	iterator(ctx, kernelStruct.vm_map_links.next); \
-	iterator(ctx, kernelStruct.vm_map_links.min); \
-	iterator(ctx, kernelStruct.vm_map_links.max); \
-	\
-	iterator(ctx, kernelStruct.pmap.tte); \
-	iterator(ctx, kernelStruct.pmap.ttep); \
-	iterator(ctx, kernelStruct.pmap.pmap_cs_main); \
-	iterator(ctx, kernelStruct.pmap.txm_addr_space); \
-	iterator(ctx, kernelStruct.pmap.txm_trust_level); \
-	iterator(ctx, kernelStruct.pmap.sw_asid); \
-	iterator(ctx, kernelStruct.pmap.wx_allowed); \
-	iterator(ctx, kernelStruct.pmap.type); \
-	\
-	iterator(ctx, kernelStruct.txm_address_space.allows_invalid_code); \
-	iterator(ctx, kernelStruct.txm_address_space.region_tree_root); \
-	iterator(ctx, kernelStruct.txm_address_space.main_region); \
-	iterator(ctx, kernelStruct.txm_region.code_signature); \
-	iterator(ctx, kernelStruct.txm_region.left); \
-	iterator(ctx, kernelStruct.txm_region.right); \
-	iterator(ctx, kernelStruct.txm_code_signature.code_directory_bytes); \
-	iterator(ctx, kernelStruct.txm_code_signature.fork_trust_pair); \
-	iterator(ctx, kernelStruct.vnode.ubc_info); \
-	iterator(ctx, kernelStruct.ubc_info.cs_blobs); \
-	iterator(ctx, kernelStruct.cs_blob.next); \
-	iterator(ctx, kernelStruct.cs_blob.base_offset); \
-	iterator(ctx, kernelStruct.cs_blob.csm_obj); \
-	\
-	iterator(ctx, kernelStruct.pmap_cs_region.pmap_cs_region_next); \
-	iterator(ctx, kernelStruct.pmap_cs_region.pmap_cs_region_right); \
-	iterator(ctx, kernelStruct.pmap_cs_region.cd_entry); \
-	\
-	iterator(ctx, kernelStruct.pmap_cs_code_directory.pmap_cs_code_directory_next); \
-	iterator(ctx, kernelStruct.pmap_cs_code_directory.signing_identifier); \
-	iterator(ctx, kernelStruct.pmap_cs_code_directory.team_identifier); \
-	iterator(ctx, kernelStruct.pmap_cs_code_directory.main_binary); \
-	iterator(ctx, kernelStruct.pmap_cs_code_directory.trust); \
-	\
-	iterator(ctx, kernelStruct.pt_desc.pmap); \
-	iterator(ctx, kernelStruct.pt_desc.va); \
-	iterator(ctx, kernelStruct.pt_desc.ptd_info); \
-	\
-	iterator(ctx, kernelStruct.trustcache.nextptr); \
-	iterator(ctx, kernelStruct.trustcache.prevptr); \
-	iterator(ctx, kernelStruct.trustcache.type); \
-	iterator(ctx, kernelStruct.trustcache.size); \
-	iterator(ctx, kernelStruct.trustcache.fileptr); \
-	iterator(ctx, kernelStruct.trustcache.struct_size); \
-	\
-	iterator(ctx, kernelStruct.inpcb.list_next); \
-	iterator(ctx, kernelStruct.inpcb.list_prev); \
-	iterator(ctx, kernelStruct.inpcb.pcbinfo); \
-	iterator(ctx, kernelStruct.inpcb.socket); \
-	iterator(ctx, kernelStruct.inpcb.icmp6filt); \
-	iterator(ctx, kernelStruct.inpcb.chksum); \
-	\
-	iterator(ctx, kernelStruct.inpcbinfo.ipi_zone); \
-	\
-	iterator(ctx, kernelStruct.kalloc_type_view.kt_zv_zv_name); \
-	\
-	iterator(ctx, kernelStruct.socket.usecount); \
-	iterator(ctx, kernelStruct.socket.proto); \
-	\
-	iterator(ctx, kernelStruct.protosw.input); \
-	\
-	iterator(ctx, kernelStruct.IOSurface.memoryDescriptor); \
-	iterator(ctx, kernelStruct.IOSurface.ranges); \
-	iterator(ctx, kernelStruct.IOSurface.rangeCount); \
-	\
-	iterator(ctx, kernelStruct.IOMachPort.object); \
-	\
-	iterator(ctx, kernelStruct.sptm_frame.type); \
-	iterator(ctx, kernelStruct.sptm_frame.level); \
-	iterator(ctx, kernelStruct.sptm_frame.nested_refcnt); \
-	iterator(ctx, kernelStruct.sptm_frame.mapping_refcnt);
-
-#define SYSTEM_INFO_ITERATE(ctx, iterator) \
-	XNU_VERSION_ITERATE(ctx, iterator); \
-	KERNEL_CONSTANTS_ITERATE(ctx, iterator); \
-	JAILBREAK_INFO_ITERATE(ctx, iterator); \
-	JAILBREAK_SETTINGS_ITERATE(ctx, iterator); \
-	KERNEL_SYMBOLS_ITERATE(ctx, iterator); \
-	KERNEL_STRUCTS_ITERATE(ctx, iterator);
-
-__attribute__((__unused__)) static void _safe_xpc_dictionary_get_string(xpc_object_t xdict,
-                                                                        const char *name,
-                                                                        char **out) {
-    const char *str = xpc_dictionary_get_string(xdict, name);
-    if (str) {
-        if (*out)
-            free(*out);
-        *out = strdup(str);
-    }
-}
-
-__attribute__((__unused__)) static void _safe_xpc_dictionary_set_string(xpc_object_t xdict,
-                                                                        const char *name,
-                                                                        const char *string) {
-    if (string) {
-        xpc_dictionary_set_string(xdict, name, string);
-    }
-}
-
-#define XPC_SET_GENERIC(xdict, name, value) _Generic((value), \
-	const char *: _safe_xpc_dictionary_set_string(xdict, name, (const char*)(uint64_t)value), \
-	char *: _safe_xpc_dictionary_set_string(xdict, name, (const char*)(uint64_t)value), \
-	uint64_t: xpc_dictionary_set_uint64(xdict, name, (uint64_t)value), \
-	uint32_t: xpc_dictionary_set_uint64(xdict, name, (uint64_t)value), \
-	double: xpc_dictionary_set_double(xdict, name, *(double *)&value), \
-	bool: xpc_dictionary_set_bool(xdict, name, (bool)value) \
-)
-
-#define XPC_GET_GENERIC(xdict, name, target) _Generic((target), \
-	const char *: _safe_xpc_dictionary_get_string(xdict, name, (char **)&target), \
-	char *: _safe_xpc_dictionary_get_string(xdict, name, (char **)&target), \
-	uint64_t: *((uint64_t *)&target) = xpc_dictionary_get_uint64(xdict, name), \
-	uint32_t: *((uint32_t *)&target) = (uint32_t)xpc_dictionary_get_uint64(xdict, name), \
-	double: *((double *)&target) = xpc_dictionary_get_double(xdict, name), \
-	bool: *((bool *)&target) = xpc_dictionary_get_bool(xdict, name) \
-)
-
-#define SYSTEM_INFO_SERIALIZE_COMPONENT(xdict, name) XPC_SET_GENERIC(xdict, #name, gSystemInfo.name)
-#define SYSTEM_INFO_SERIALIZE(xdict) \
-	do { \
-		SYSTEM_INFO_ITERATE(xdict, SYSTEM_INFO_SERIALIZE_COMPONENT); \
-	} while (0)
-
-#define SYSTEM_INFO_DESERIALIZE_COMPONENT(xdict, name) XPC_GET_GENERIC(xdict, #name, gSystemInfo.name)
-#define SYSTEM_INFO_DESERIALIZE(xdict) \
-	do { \
-		SYSTEM_INFO_ITERATE(xdict, SYSTEM_INFO_DESERIALIZE_COMPONENT); \
-	} while (0)
-
 #define kconstant(name) (gSystemInfo.kernelConstant.name)
 #define jbinfo(name) (gSystemInfo.jailbreakInfo.name)
 #define jbsetting(name) (gSystemInfo.jailbreakSettings.name)
 #define ksymbol(name) (gSystemInfo.kernelSymbol.name ? (gSystemInfo.kernelConstant.slide + gSystemInfo.kernelSymbol.name) : 0)
 #define ksymbol_sptm(name) \
-	(gSystemInfo.kernelSymbol.name ? (gSystemInfo.kernelConstant.sptmSlide + gSystemInfo.kernelSymbol.name) : 0)
+    (gSystemInfo.kernelSymbol.name \
+         ? (kconstant(sptmBase) - kconstant(staticSptmBase) + gSystemInfo.kernelSymbol.name) \
+         : 0)
 #define ksymbol_txm(name) \
-	(gSystemInfo.kernelSymbol.name ? (gSystemInfo.kernelConstant.txmSlide + gSystemInfo.kernelSymbol.name) : 0)
+    (gSystemInfo.kernelSymbol.name \
+         ? (kconstant(txmBase) - kconstant(staticTxmBase) + gSystemInfo.kernelSymbol.name) \
+         : 0)
 #define koffsetof(structname, member) (gSystemInfo.kernelStruct.structname.member)
 #define ksizeof(structname) (gSystemInfo.kernelStruct.structname.struct_size)
 
-void jbinfo_initialize_dynamic_offsets(xpc_object_t xoffsetDict);
+/* A field's name in a dictionary, such as "kernelSymbol.allproc". Only compiles for a field. */
+#define jbinfo_name(path) ((void)sizeof(gSystemInfo.path), #path)
+
+/* The Mach-O header of the running kernel. */
+static inline uint64_t kernel_base(void) {
+    return kconstant(staticBase) + kconstant(slide);
+}
+
+/* The bits that are all set in a kernel address. The others are the address; PAC uses these. */
+static inline uint64_t kernel_pointer_mask(void) {
+    return kconstant(T1SZ_BOOT) ? UINT64_MAX << (64 - kconstant(T1SZ_BOOT)) : 0;
+}
+
 bool jbinfo_parse_xnu_version(const char *kernelVersion, struct xnu_version_info *versionOut);
-void jbinfo_initialize_hardcoded_offsets(void);
-void jbinfo_initialize_boot_constants(void);
+
+/*
+ * Fills gSystemInfo from found, which has the values from the kernelcache by name, from what
+ * is known about this version of XNU, and from the running kernel. The kernel has to be
+ * readable, so kernel_access_init comes first.
+ *
+ * Returns 0 or an errno, and changes nothing if it fails. fieldOut then names the field at
+ * fault, such as "kernelSymbol.ppl_trust_cache_rt", or is NULL. The name is a constant.
+ */
+int jbinfo_build(xpc_object_t found, const char **fieldOut);
+
+/*
+ * Where SPTM and TXM are loaded. sptmArguments is the address of the kernel's pointer to its
+ * SPTM arguments, without the slide. Works as soon as the kernel is readable, because the
+ * images have to be read from there before they can be analysed. Returns 0 or an errno.
+ */
+int jbinfo_read_firmware_bases(uint64_t sptmArguments, uint64_t *sptmBaseOut, uint64_t *txmBaseOut);
+
+/* The facts for the next process, and the way back from there. The caller frees the field. */
+XPC_RETURNS_RETAINED xpc_object_t jbinfo_get_serialized(void);
+int jbinfo_initialize_migrated_profile(xpc_object_t profile, char **invalidFieldOut);
 int jbinfo_validate_profile_requirements(xpc_object_t profile,
                                          const void *requirements,
                                          size_t requirementsSize,
                                          char **invalidFieldOut);
-int jbinfo_initialize_migrated_profile(xpc_object_t profile, char **invalidFieldOut);
-XPC_RETURNS_RETAINED xpc_object_t jbinfo_get_serialized(void);
 
 uint64_t get_vm_real_kernel_page_size(void);
 #define vm_real_kernel_page_size get_vm_real_kernel_page_size()

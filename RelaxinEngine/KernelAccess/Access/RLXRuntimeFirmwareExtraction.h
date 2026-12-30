@@ -29,7 +29,6 @@ NS_ASSUME_NONNULL_BEGIN
  */
 FOUNDATION_EXPORT RLXRuntimeFirmwareImages *_Nullable rlx_extract_runtime_firmware_images(
     uint64_t SPTMArgumentsStaticAddress,
-    uint64_t kernelSlide,
     NSURL *dataDirectoryURL,
     NSString *_Nullable *_Nullable failureOperation,
     int *_Nullable failureStatus);

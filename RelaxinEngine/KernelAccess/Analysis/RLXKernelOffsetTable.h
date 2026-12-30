@@ -7,7 +7,7 @@
 
 #import <Foundation/Foundation.h>
 
-#import "RLXKernelInfo.h"
+#include <xpc/xpc.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -18,19 +18,11 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, copy, readonly) NSString *osBuild;
 /// Digest of the kernelcache the offsets were read from, for diagnostics.
 @property(nonatomic, copy, readonly) NSString *kernelcacheDigest;
-/// Digests of the separately extracted firmware images used for SPTM-only offsets.
-@property(nonatomic, copy, readonly) NSString *SPTMDigest;
-@property(nonatomic, copy, readonly) NSString *TXMDigest;
 @property(nonatomic, copy, readonly) NSString *xnuBuild;
-@property(nonatomic, copy, readonly) NSString *osVersion;
 
-@property(nonatomic, readonly) uint64_t staticKernelBase;
-@property(nonatomic, readonly) uint64_t SPTMArgumentsAddress;
-@property(nonatomic, readonly, getter=isArm64eKernel) BOOL arm64eKernel;
-@property(nonatomic, readonly, getter=isSPTMDevice) BOOL SPTMDevice;
-
-/// The patchfinder snapshot stage 04 would otherwise have built from XPF.
-@property(nonatomic, readonly) rlx_kernel_patchfinder_info patchfinderInfo;
+/// The values themselves, by their names in libjailbreak's info_fields.h: what
+/// RLXXPFSession returns for the same kernelcache.
+@property(nonatomic, strong, readonly) xpc_object_t offsets;
 
 - (instancetype)init NS_UNAVAILABLE;
 

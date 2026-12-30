@@ -143,21 +143,6 @@ static uint64_t xpf_find_T1SZ_BOOT(void) {
     return T1SZ_BOOT;
 }
 
-static uint64_t xpf_find_ARM_TT_L1_INDEX_MASK(void) {
-    uint64_t T1SZ_BOOT = xpf_item_resolve("kernelConstant.T1SZ_BOOT");
-    switch (T1SZ_BOOT) {
-        case 17:
-            return 0x00007ff000000000ULL;
-        case 25:
-            return 0x0000007000000000ULL;
-        case 26:
-            return 0x0000003fc0000000ULL;
-        default:
-            xpf_set_error("ARM_TT_L1_INDEX_MASK: Unexpected T1SZ_BOOT??? (%llu)", T1SZ_BOOT);
-            return 0;
-    }
-}
-
 static uint64_t xpf_find_PT_INDEX_MAX(void) {
     PFSection *textSection = (gXPF.kernelIsArm64e && !gXPF.isSPTMDevice) ? gXPF.kernelPPLTextSection
                                                                          : gXPF.kernelTextSection;
@@ -252,45 +237,6 @@ static uint64_t xpf_find_start_first_cpu(void) {
     return start_first_cpu;
 }
 
-static uint64_t xpf_find_cpu_ttep(void) {
-    if (gXPF.isSPTMDevice) {
-        uint64_t pmap_bootstrap = xpf_item_resolve("kernelSymbol.pmap_bootstrap");
-
-        // search ADRP xN, #cpu_ttep@PAGE;
-        uint32_t inst[] = {
-            0x90000000, // adrp xN, #0x...
-            0xf9400000, // ldr xN, [xN, #0x...]
-            0xa9000000, // stp xN, xN, [xN]
-        };
-        uint32_t mask[] = {
-            0x9F000000,
-            0xFFC00000,
-            0xFFFF8000,
-        };
-
-        PFPatternMetric *metric = pfmetric_pattern_init(inst, mask, sizeof(inst), sizeof(uint32_t));
-        __block uint64_t adrpAddr = 0;
-        pfmetric_run_in_range(gXPF.kernelTextSection, pmap_bootstrap, -1, metric, ^(uint64_t vmaddr, bool *stop) {
-            adrpAddr = vmaddr;
-            *stop = true;
-        });
-        pfmetric_free(metric);
-
-        uint64_t ret = pfsec_arm64_resolve_adrp_ldr_str_add_reference_auto(gXPF.kernelTextSection, adrpAddr + 4);
-        return ret;
-    }
-    uint64_t start_first_cpu = xpf_item_resolve("kernelSymbol.start_first_cpu");
-
-    uint32_t cbzX21Any = 0, cbzX21AnyMask = 0;
-    arm64_gen_cb_n_z(OPT_BOOL(false), ARM64_REG_X(21), OPT_UINT64_NONE, &cbzX21Any, &cbzX21AnyMask);
-
-    uint64_t cpu_ttep_pre = pfsec_find_next_inst(gXPF.kernelTextSection, start_first_cpu, 0, cbzX21Any, cbzX21AnyMask);
-    XPF_ASSERT(cpu_ttep_pre);
-
-    uint64_t addAddr = cpu_ttep_pre + 8;
-    return pfsec_arm64_resolve_adrp_ldr_str_add_reference_auto(gXPF.kernelTextSection, addAddr);
-}
-
 static uint64_t xpf_find_kernel_el(void) {
     uint64_t start_first_cpu = xpf_item_resolve("kernelSymbol.start_first_cpu");
 
@@ -300,109 +246,6 @@ static uint64_t xpf_find_kernel_el(void) {
     }
 
     return 1;
-}
-
-static uint64_t xpf_find_fatal_error_fmt(void) {
-    PFSection *textSec = (gXPF.kernelAMFITextSection ?: gXPF.kernelTextSection);
-    PFSection *stringSec = (gXPF.kernelAMFIStringSection ?: gXPF.kernelStringSection);
-    if (!gXPF.kernelIsArm64e && !gXPF.kernelIsFileset) {
-        textSec = gXPF.kernelPLKTextSection;
-        stringSec = gXPF.kernelPrelinkTextSection;
-    }
-
-    PFStringMetric *amfiErrorMetric = pfmetric_string_init(
-        "AMFI: %s: Failed to allocate memory for fatal error message, cannot produce a crash reason.\n");
-    __block uint64_t amfiErrorAddr = 0;
-    pfmetric_run(stringSec, amfiErrorMetric, ^(uint64_t vmaddr, bool *stop) {
-        amfiErrorAddr = vmaddr;
-        *stop = true;
-    });
-
-    if (!amfiErrorAddr) {
-        textSec = gXPF.kernelTextSection;
-        stringSec = gXPF.kernelStringSection;
-
-        pfmetric_run(stringSec, amfiErrorMetric, ^(uint64_t vmaddr, bool *stop) {
-            amfiErrorAddr = vmaddr;
-            *stop = true;
-        });
-    }
-    pfmetric_free(amfiErrorMetric);
-    XPF_ASSERT(amfiErrorAddr);
-
-    __block uint64_t fatal_error_fmt = 0;
-    PFXrefMetric *amfiErrorXrefMetric = pfmetric_xref_init(amfiErrorAddr, XREF_TYPE_MASK_REFERENCE);
-    pfmetric_run(textSec, amfiErrorXrefMetric, ^(uint64_t vmaddr, bool *stop) {
-        fatal_error_fmt = pfsec_find_function_start(textSec, vmaddr);
-        *stop = true;
-    });
-    pfmetric_free(amfiErrorXrefMetric);
-    return fatal_error_fmt;
-}
-
-static uint64_t xpf_find_kalloc_data_external(void) {
-    PFSection *sec = (gXPF.kernelAMFITextSection ?: gXPF.kernelTextSection);
-    if (!gXPF.kernelIsArm64e && !gXPF.kernelIsFileset) {
-        sec = gXPF.kernelPLKTextSection;
-    }
-
-    uint64_t fatal_error_fmt = xpf_item_resolve("kernelSymbol.fatal_error_fmt");
-    XPF_ASSERT(fatal_error_fmt);
-
-    uint32_t blAny = 0, blAnyMask = 0;
-    arm64_gen_b_l(OPT_BOOL(true), OPT_UINT64_NONE, OPT_UINT64_NONE, &blAny, &blAnyMask);
-    uint64_t kallocDataExternalBlAddr = pfsec_find_next_inst(sec, fatal_error_fmt, 20, blAny, blAnyMask);
-    if (!kallocDataExternalBlAddr) {
-        sec = gXPF.kernelTextSection;
-        kallocDataExternalBlAddr = pfsec_find_next_inst(sec, fatal_error_fmt, 20, blAny, blAnyMask);
-    }
-    XPF_ASSERT(kallocDataExternalBlAddr);
-
-    uint32_t kallocDataExternalBl = pfsec_read32(sec, kallocDataExternalBlAddr);
-
-    uint64_t kallocDataExternal = 0;
-    arm64_dec_b_l(kallocDataExternalBl, kallocDataExternalBlAddr, &kallocDataExternal, NULL);
-    XPF_ASSERT(kallocDataExternal);
-
-    return pfsec_arm64_resolve_stub(sec, kallocDataExternal);
-}
-
-static uint64_t xpf_find_kfree_data_external(void) {
-    PFSection *sec = (gXPF.kernelAMFITextSection ?: gXPF.kernelTextSection);
-    if (!gXPF.kernelIsArm64e && !gXPF.kernelIsFileset) {
-        sec = gXPF.kernelPLKTextSection;
-    }
-
-    uint64_t fatal_error_fmt = xpf_item_resolve("kernelSymbol.fatal_error_fmt");
-    XPF_ASSERT(fatal_error_fmt);
-
-    uint32_t blAny = 0, blAnyMask = 0;
-    arm64_gen_b_l(OPT_BOOL(true), OPT_UINT64_NONE, OPT_UINT64_NONE, &blAny, &blAnyMask);
-
-    uint32_t ret = gXPF.kernelIsArm64e ? 0xd65f0fff : 0xd65f03c0;
-    uint64_t fatal_error_fmt_end = pfsec_find_next_inst(sec, fatal_error_fmt, 0, ret, 0xffffffff);
-    if (!fatal_error_fmt_end) {
-        sec = gXPF.kernelTextSection;
-        fatal_error_fmt_end = pfsec_find_next_inst(sec, fatal_error_fmt, 0, ret, 0xffffffff);
-    }
-    XPF_ASSERT(fatal_error_fmt_end);
-
-    uint32_t movW1_0x400_Inst = 0, movW1_0x400_InstMask = 0;
-    arm64_gen_mov_imm('z', ARM64_REG_W(1), OPT_UINT64(0x400), OPT_UINT64(0), &movW1_0x400_Inst, &movW1_0x400_InstMask);
-    uint64_t kfree_data_external_pre = pfsec_find_prev_inst(sec,
-                                                            fatal_error_fmt_end,
-                                                            25,
-                                                            movW1_0x400_Inst,
-                                                            movW1_0x400_InstMask);
-
-    uint64_t kfree_data_external = 0;
-    int decRet = arm64_dec_b_l(pfsec_read32(sec, kfree_data_external_pre + 4),
-                               kfree_data_external_pre + 4,
-                               &kfree_data_external,
-                               NULL);
-    XPF_ASSERT(decRet == 0);
-
-    return pfsec_arm64_resolve_stub(sec, kfree_data_external);
 }
 
 static uint64_t xpf_find_allproc(void) {
@@ -470,184 +313,6 @@ static uint64_t xpf_find_allproc(void) {
 
 static bool xpf_register_equal(arm64_register left, arm64_register right) {
     return ARM64_REG_GET_TYPE(left) == ARM64_REG_GET_TYPE(right) && ARM64_REG_GET_NUM(left) == ARM64_REG_GET_NUM(right);
-}
-
-/*
- * IORegistryEntry::attachToParent allocates every public registry-entry ID.
- * Match the data flow around its "IORegistryEntryID" property publication,
- * rather than an address or a compiler-specific function boundary:
- *
- *     id = ++gIORegistryLastID;
- *     entry->reserved->fRegistryEntryID = id;
- *
- * The two object offsets are part of the semantic anchor here, not offsets
- * exported to runtime code.  Requiring the global's XNU initializer makes a
- * coincidental instruction match fail closed.
- */
-static uint64_t xpf_find_ioregistry_last_id_from_xref(uint64_t xrefAddress) {
-    PFSection *text = gXPF.kernelTextSection;
-    uint64_t functionStart = pfsec_find_function_start(text, xrefAddress);
-    if (!functionStart || functionStart >= xrefAddress)
-        return 0;
-
-    uint64_t searchStart = xrefAddress > 0x180 ? xrefAddress - 0x180 : functionStart;
-    if (searchStart < functionStart)
-        searchStart = functionStart;
-
-    uint64_t firstObjectStore = xrefAddress - sizeof(uint32_t);
-    uint64_t lastObjectStore = searchStart + sizeof(uint32_t);
-    if (firstObjectStore < lastObjectStore)
-        return 0;
-    size_t objectStoreCount = (size_t)((firstObjectStore - lastObjectStore) / sizeof(uint32_t)) + 1;
-    for (size_t objectIndex = 0; objectIndex < objectStoreCount; objectIndex++) {
-        uint64_t objectStoreAddress = firstObjectStore - (objectIndex * sizeof(uint32_t));
-        arm64_register identifierRegister = {0};
-        arm64_register expansionRegister = {0};
-        uint64_t objectOffset = 0;
-        char objectStoreType = 0;
-        arm64_ldr_str_type objectStoreKind = LDR_STR_TYPE_ANY;
-        if (arm64_dec_str_imm(pfsec_read32(text, objectStoreAddress),
-                              &identifierRegister,
-                              &expansionRegister,
-                              &objectOffset,
-                              &objectStoreType,
-                              &objectStoreKind)
-                != 0
-            || !ARM64_REG_IS_X(identifierRegister) || !ARM64_REG_IS_X(expansionRegister) || objectStoreType != 0
-            || objectStoreKind != LDR_STR_TYPE_UNSIGNED || objectOffset != 0x08) {
-            continue;
-        }
-
-        arm64_register loadedExpansion = {0};
-        uint64_t reservedOffset = 0;
-        char reservedLoadType = 0;
-        arm64_ldr_str_type reservedLoadKind = LDR_STR_TYPE_ANY;
-        if (arm64_dec_ldr_imm(pfsec_read32(text, objectStoreAddress - sizeof(uint32_t)),
-                              &loadedExpansion,
-                              NULL,
-                              &reservedOffset,
-                              &reservedLoadType,
-                              &reservedLoadKind)
-                != 0
-            || !xpf_register_equal(loadedExpansion, expansionRegister) || !ARM64_REG_IS_X(loadedExpansion)
-            || reservedLoadType != 0 || reservedLoadKind != LDR_STR_TYPE_UNSIGNED || reservedOffset != 0x10) {
-            continue;
-        }
-
-        uint64_t firstGlobalStore = objectStoreAddress - (2 * sizeof(uint32_t));
-        uint64_t lastGlobalStore = searchStart + (2 * sizeof(uint32_t));
-        if (firstGlobalStore < lastGlobalStore)
-            continue;
-        size_t globalStoreCount = (size_t)((firstGlobalStore - lastGlobalStore) / sizeof(uint32_t)) + 1;
-        for (size_t globalIndex = 0; globalIndex < globalStoreCount; globalIndex++) {
-            uint64_t globalStoreAddress = firstGlobalStore - (globalIndex * sizeof(uint32_t));
-            arm64_register storedIdentifier = {0};
-            arm64_register globalBase = {0};
-            uint64_t globalOffset = 0;
-            char globalStoreType = 0;
-            arm64_ldr_str_type globalStoreKind = LDR_STR_TYPE_ANY;
-            if (arm64_dec_str_imm(pfsec_read32(text, globalStoreAddress),
-                                  &storedIdentifier,
-                                  &globalBase,
-                                  &globalOffset,
-                                  &globalStoreType,
-                                  &globalStoreKind)
-                    != 0
-                || !xpf_register_equal(storedIdentifier, identifierRegister) || !ARM64_REG_IS_X(globalBase)
-                || globalStoreType != 0 || globalStoreKind != LDR_STR_TYPE_UNSIGNED) {
-                continue;
-            }
-
-            arm64_register addDestination = {0};
-            arm64_register addSource = {0};
-            uint16_t addImmediate = 0;
-            if (arm64_dec_add_imm(pfsec_read32(text, globalStoreAddress - sizeof(uint32_t)),
-                                  &addDestination,
-                                  &addSource,
-                                  &addImmediate)
-                    != 0
-                || !xpf_register_equal(addDestination, identifierRegister)
-                || !xpf_register_equal(addSource, identifierRegister) || addImmediate != 1) {
-                continue;
-            }
-
-            arm64_register loadedIdentifier = {0};
-            arm64_register loadedGlobalBase = {0};
-            uint64_t loadedGlobalOffset = 0;
-            char globalLoadType = 0;
-            arm64_ldr_str_type globalLoadKind = LDR_STR_TYPE_ANY;
-            uint64_t globalLoadAddress = globalStoreAddress - (2 * sizeof(uint32_t));
-            if (arm64_dec_ldr_imm(pfsec_read32(text, globalLoadAddress),
-                                  &loadedIdentifier,
-                                  &loadedGlobalBase,
-                                  &loadedGlobalOffset,
-                                  &globalLoadType,
-                                  &globalLoadKind)
-                    != 0
-                || !xpf_register_equal(loadedIdentifier, identifierRegister)
-                || !xpf_register_equal(loadedGlobalBase, globalBase) || loadedGlobalOffset != globalOffset
-                || globalLoadType != 0 || globalLoadKind != LDR_STR_TYPE_UNSIGNED) {
-                continue;
-            }
-
-            uint64_t candidate = pfsec_arm64_resolve_adrp_ldr_str_add_reference_auto(text, globalStoreAddress);
-            if (candidate && pfsec_contains_vmaddr(gXPF.kernelDataSection, candidate)
-                && pfsec_read64(gXPF.kernelDataSection, candidate) == UINT64_C(0x1000000ff)) {
-                return candidate;
-            }
-        }
-    }
-    return 0;
-}
-
-static uint64_t xpf_find_gIORegistryLastID(void) {
-    PFStringMetric *stringMetric = pfmetric_string_init("IORegistryEntryID");
-    if (!stringMetric) {
-        xpf_set_error("gIORegistryLastID: failed to create string metric");
-        return 0;
-    }
-
-    __block uint64_t candidate = 0;
-    __block uint32_t candidateCount = 0;
-    __block uint32_t exactStringCount = 0;
-    pfmetric_run(gXPF.kernelStringSection, stringMetric, ^(uint64_t stringAddress, bool *stop) {
-        (void)stop;
-        char *value = NULL;
-        if (pfsec_read_string(gXPF.kernelStringSection, stringAddress, &value) != 0)
-            return;
-        bool exact = value && strcmp(value, "IORegistryEntryID") == 0;
-        free(value);
-        if (!exact)
-            return;
-        exactStringCount++;
-
-        PFXrefMetric *xrefMetric = pfmetric_xref_init(stringAddress, XREF_TYPE_MASK_REFERENCE);
-        if (!xrefMetric)
-            return;
-        pfmetric_run(gXPF.kernelTextSection, xrefMetric, ^(uint64_t xrefAddress, bool *xrefStop) {
-            (void)xrefStop;
-            uint64_t resolved = xpf_find_ioregistry_last_id_from_xref(xrefAddress);
-            if (!resolved)
-                return;
-            if (!candidate) {
-                candidate = resolved;
-                candidateCount = 1;
-            } else if (candidate != resolved) {
-                candidateCount++;
-            }
-        });
-        pfmetric_free(xrefMetric);
-    });
-    pfmetric_free(stringMetric);
-
-    if (exactStringCount != 1 || candidateCount != 1) {
-        xpf_set_error(
-            "gIORegistryLastID: expected one exact string and one semantic candidate, got strings=%u candidates=%u",
-            exactStringCount,
-            candidateCount);
-        return 0;
-    }
-    return candidate;
 }
 
 static bool xpf_decode_boot_tc_gate(uint64_t compareAddress, uint16_t expectedType, uint64_t *gateAddressOut) {
@@ -1009,44 +674,6 @@ static uint64_t xpf_find_task_security_config(void) {
     return securityConfig;
 }
 
-static uint64_t xpf_find_vm_reference(uint32_t idx) {
-    uint32_t inst = 0x120a6d28; // and w8, w9, #0xffc3ffff
-    PFPatternMetric *patternMetric = pfmetric_pattern_init(&inst, NULL, sizeof(inst), sizeof(uint32_t));
-
-    __block uint64_t andAddr = 0;
-    pfmetric_run(gXPF.kernelTextSection, patternMetric, ^(uint64_t vmaddr, bool *stop) {
-        andAddr = vmaddr;
-        *stop = true;
-    });
-    pfmetric_free(patternMetric);
-
-    if (!andAddr) {
-        inst = 0x120a6d08; // and w8, w8, #0xffc3ffff (iOS 17)
-        patternMetric = pfmetric_pattern_init(&inst, NULL, sizeof(inst), sizeof(uint32_t));
-        pfmetric_run(gXPF.kernelTextSection, patternMetric, ^(uint64_t vmaddr, bool *stop) {
-            andAddr = vmaddr;
-            *stop = true;
-        });
-        pfmetric_free(patternMetric);
-    }
-
-    XPF_ASSERT(andAddr);
-
-    uint32_t ldrAny = 0, ldrAnyMask = 0;
-    arm64_gen_ldr_imm(0, LDR_STR_TYPE_UNSIGNED, ARM64_REG_ANY, ARM64_REG_ANY, OPT_UINT64_NONE, &ldrAny, &ldrAnyMask);
-    uint64_t toCheck = andAddr;
-    uint64_t ldrAddr = 0;
-    for (int i = 0; i < idx; i++) {
-        ldrAddr = pfsec_find_next_inst(gXPF.kernelTextSection, toCheck, 20, ldrAny, ldrAnyMask);
-        toCheck = ldrAddr + 4;
-    }
-
-    XPF_ASSERT(ldrAddr);
-
-    return pfsec_arm64_resolve_adrp_ldr_str_add_reference_auto(gXPF.kernelTextSection, ldrAddr);
-    ;
-}
-
 static uint64_t xpf_find_vm_map_pmap(void) {
     PFStringMetric *stringMetric = pfmetric_string_init(
         "userspace has control access to a kernel map %p through task %p @%s:%d");
@@ -1185,104 +812,6 @@ static uint64_t xpf_find_proc_struct_size(void) {
 
         return proc_struct_size;
     }
-}
-
-static uint64_t xpf_find_perfmon_dev_open(void) {
-    PFStringMetric *perfmonMetric = pfmetric_string_init("perfmon: attempt to open unsupported source: 0x%x @%s:%d");
-    __block uint64_t perfmonString = 0;
-    pfmetric_run(gXPF.kernelStringSection, perfmonMetric, ^(uint64_t vmaddr, bool *stop) {
-        perfmonString = vmaddr;
-        *stop = true;
-    });
-    pfmetric_free(perfmonMetric);
-    XPF_ASSERT(perfmonString);
-
-    PFXrefMetric *perfmonXrefMetric = pfmetric_xref_init(perfmonString, XREF_TYPE_MASK_REFERENCE);
-    __block uint64_t perfmonXref = 0;
-    pfmetric_run(gXPF.kernelTextSection, perfmonXrefMetric, ^(uint64_t vmaddr, bool *stop) {
-        perfmonXref = vmaddr;
-        *stop = true;
-    });
-    pfmetric_free(perfmonXrefMetric);
-    XPF_ASSERT(perfmonXref);
-
-    return pfsec_find_function_start(gXPF.kernelTextSection, perfmonXref);
-}
-
-static uint64_t xpf_find_perfmon_devices(void) {
-    uint64_t perfmon_dev_open = xpf_item_resolve("kernelSymbol.perfmon_dev_open");
-    XPF_ASSERT(perfmon_dev_open);
-
-    uint32_t movWAny_0x28Inst = 0, movWAny_0x28Mask = 0;
-    arm64_gen_mov_imm('z', ARM64_REG_ANY, OPT_UINT64(0x28), OPT_UINT64_NONE, &movWAny_0x28Inst, &movWAny_0x28Mask);
-
-    // The "add" of the "adrp, add" we want is either one instruction before this or three after it
-    uint64_t movAddr = pfsec_find_next_inst(gXPF.kernelTextSection,
-                                            perfmon_dev_open,
-                                            0,
-                                            movWAny_0x28Inst,
-                                            movWAny_0x28Mask);
-    XPF_ASSERT(movAddr);
-
-    uint64_t perfmon_devices = pfsec_arm64_resolve_adrp_ldr_str_add_reference_auto(gXPF.kernelTextSection, movAddr - 4);
-    if (!perfmon_devices) {
-        perfmon_devices = pfsec_arm64_resolve_adrp_ldr_str_add_reference_auto(gXPF.kernelTextSection, movAddr + 12);
-    }
-
-    return perfmon_devices;
-}
-
-static uint64_t xpf_find_vn_kqfilter(void) {
-    PFStringMetric *invalidKnoteMetric = pfmetric_string_init("Invalid knote filter on a vnode! @%s:%d");
-    __block uint64_t invalidKnoteString = 0;
-    pfmetric_run(gXPF.kernelStringSection, invalidKnoteMetric, ^(uint64_t vmaddr, bool *stop) {
-        invalidKnoteString = vmaddr;
-        *stop = true;
-    });
-    pfmetric_free(invalidKnoteMetric);
-    XPF_ASSERT(invalidKnoteString);
-
-    PFXrefMetric *invalidKnoteXrefMetric = pfmetric_xref_init(invalidKnoteString, XREF_TYPE_MASK_REFERENCE);
-    __block uint64_t invalidKnoteXref = 0;
-    pfmetric_run(gXPF.kernelTextSection, invalidKnoteXrefMetric, ^(uint64_t vmaddr, bool *stop) {
-        invalidKnoteXref = vmaddr;
-        *stop = true;
-    });
-    pfmetric_free(invalidKnoteXrefMetric);
-    XPF_ASSERT(invalidKnoteXref);
-
-    uint64_t ref_start = pfsec_find_function_start(gXPF.kernelTextSection, invalidKnoteXref);
-    XPF_ASSERT(ref_start);
-
-    return pfsec_find_function_start(gXPF.kernelTextSection, ref_start - 0x4);
-}
-
-static uint64_t xpf_find_cdevsw(void) {
-    uint64_t vn_kqfilter = xpf_item_resolve("kernelSymbol.vn_kqfilter");
-    XPF_ASSERT(vn_kqfilter);
-
-    uint32_t movW2Inst = 0, movW2Mask = 0;
-    arm64_gen_mov_imm('z', ARM64_REG_W(2), OPT_UINT64(0x20), OPT_UINT64(0), &movW2Inst, &movW2Mask);
-    uint64_t before_bl_spec_kqfilterAddr = pfsec_find_next_inst(gXPF.kernelTextSection,
-                                                                vn_kqfilter,
-                                                                100,
-                                                                movW2Inst,
-                                                                movW2Mask);
-    XPF_ASSERT(before_bl_spec_kqfilterAddr);
-    uint64_t bl_spec_kqfilterAddr = before_bl_spec_kqfilterAddr + 4;
-
-    uint64_t spec_kqfilter = 0;
-    arm64_dec_b_l(pfsec_read32(gXPF.kernelTextSection, bl_spec_kqfilterAddr),
-                  bl_spec_kqfilterAddr,
-                  &spec_kqfilter,
-                  NULL);
-
-    uint32_t movW10_0x70 = 0, mov10_0x70Mask = 0;
-    arm64_gen_mov_imm('z', ARM64_REG_W(10), OPT_UINT64(0x70), OPT_UINT64(0), &movW10_0x70, &mov10_0x70Mask);
-    uint64_t movAddr = pfsec_find_next_inst(gXPF.kernelTextSection, spec_kqfilter, 0, movW10_0x70, mov10_0x70Mask);
-    XPF_ASSERT(movAddr);
-
-    return pfsec_arm64_resolve_adrp_ldr_str_add_reference_auto(gXPF.kernelTextSection, movAddr + 0x8);
 }
 
 static uint64_t xpf_find_proc_get_syscall_filter_mask_size(void) {
@@ -1521,38 +1050,6 @@ static uint64_t xpf_find_developer_mode_enabled(void) {
     return developer_mode_enabled;
 }
 
-static uint64_t xpf_find_flush_mmu_tlb_region_asid_async(void) {
-    uint32_t inst[] = {
-        0x34000000, // cbz w?, ...
-        0x39400040, // ldrb w?, [x2, #?]
-        0x71000c1f, // cmp w?, #3
-        0x54000001, // b.ne ...
-        0xd508831f, // tlbi vmalle1is
-        0xd65f03c0, // ret
-    };
-    uint32_t mask[] = {
-        0x7f000000,
-        0xffc003e0,
-        0xfffffc1f,
-        0xff00001f,
-        0xffffffff,
-        0xffffffff,
-    };
-    PFPatternMetric *metric = pfmetric_pattern_init(inst, mask, sizeof(inst), sizeof(uint32_t));
-    __block uint64_t function = 0;
-    pfmetric_run(gXPF.kernelTextSection, metric, ^(uint64_t vmaddr, bool *stop) {
-        /* This helper is a leaf entered through BTI. Function-start heuristics can
-		 * merge it with the preceding pmap routine, so anchor on the nearest BTI. */
-        uint64_t candidate = pfsec_find_prev_inst(gXPF.kernelTextSection, vmaddr, 0x40, 0xd503245f, 0xffffffff);
-        if (candidate && vmaddr - candidate <= 0x40) {
-            function = candidate;
-            *stop = true;
-        }
-    });
-    pfmetric_free(metric);
-    return function;
-}
-
 static uint64_t xpf_find_IOMemoryDescriptor_withAddressRanges_ref(void) {
     PFSection *stringSections[] = {
         gXPF.kernelIOSurfaceOSLogSection,
@@ -1774,60 +1271,12 @@ static uint64_t xpf_find_namecache(uint32_t index) {
     return index == 1 ? nchashtbl : nchashmask;
 }
 
-static uint64_t xpf_find_amfi_oid(int index) {
-    const char *oidName = index == 1 ? "launch_env_logging" : "developer_mode_status";
-    const char *oidDescription = index == 1 ? "launch environment logging" : "developer mode status";
-    assert(index == 1 || index == 2);
-
-    PFSection *dataSection = gXPF.kernelAMFIDataSection ?: gXPF.kernelDataSection;
-    PFSection *stringSection = gXPF.kernelAMFIStringSection ?: gXPF.kernelStringSection;
-    if (!gXPF.kernelIsArm64e && !gXPF.kernelIsFileset) {
-        dataSection = gXPF.kernelPrelinkDataSection;
-        stringSection = gXPF.kernelPrelinkTextSection;
-    }
-
-    __block uint64_t descriptionAddress = 0;
-    PFStringMetric *descriptionMetric = pfmetric_string_init(oidDescription);
-    pfmetric_run(stringSection, descriptionMetric, ^(uint64_t vmaddr, bool *stop) {
-        descriptionAddress = vmaddr;
-        *stop = true;
-    });
-    pfmetric_free(descriptionMetric);
-    XPF_ASSERT(descriptionAddress);
-
-    __block uint64_t descriptionPointer = 0;
-    PFXrefMetric *pointerMetric = pfmetric_xref_init(descriptionAddress, XREF_TYPE_MASK_POINTER);
-    pfmetric_run(dataSection, pointerMetric, ^(uint64_t vmaddr, bool *stop) {
-        descriptionPointer = vmaddr;
-        *stop = true;
-    });
-    pfmetric_free(pointerMetric);
-    XPF_ASSERT(descriptionPointer);
-
-    uint64_t namePointer = descriptionPointer - 0x18;
-    uint64_t nameAddress = pfsec_read_pointer(dataSection, namePointer);
-    XPF_ASSERT(nameAddress);
-    char *resolvedName = NULL;
-    XPF_ASSERT(pfsec_read_string(stringSection, nameAddress, &resolvedName) == 0);
-    bool nameMatches = resolvedName && strcmp(resolvedName, oidName) == 0;
-    free(resolvedName);
-    XPF_ASSERT(nameMatches);
-    return namePointer;
-}
-
 void xpf_common_init(void) {
-    xpf_item_register("kernelSymbol.launch_env_logging", xpf_find_amfi_oid, (void *)(uintptr_t)1);
-    xpf_item_register("kernelSymbol.developer_mode_status", xpf_find_amfi_oid, (void *)(uintptr_t)2);
     xpf_item_register("kernelSymbol.nchashtbl", xpf_find_namecache, (void *)(uintptr_t)1);
     xpf_item_register("kernelSymbol.nchashmask", xpf_find_namecache, (void *)(uintptr_t)2);
-    xpf_item_register("kernelSymbol.gIORegistryLastID", xpf_find_gIORegistryLastID, NULL);
 
     xpf_item_register("kernelSymbol.start_first_cpu", xpf_find_start_first_cpu, NULL);
     xpf_item_register("kernelConstant.kernel_el", xpf_find_kernel_el, NULL);
-    xpf_item_register("kernelSymbol.cpu_ttep", xpf_find_cpu_ttep, NULL);
-    xpf_item_register("kernelSymbol.fatal_error_fmt", xpf_find_fatal_error_fmt, NULL);
-    xpf_item_register("kernelSymbol.kalloc_data_external", xpf_find_kalloc_data_external, NULL);
-    xpf_item_register("kernelSymbol.kfree_data_external", xpf_find_kfree_data_external, NULL);
     xpf_item_register("kernelSymbol.allproc", xpf_find_allproc, NULL);
     xpf_item_register("kernelSymbol.boot_os_tc_loaded", xpf_find_boot_tc_loaded, (void *)(uintptr_t)1);
     xpf_item_register("kernelSymbol.boot_app_tc_loaded", xpf_find_boot_tc_loaded, (void *)(uintptr_t)2);
@@ -1848,13 +1297,8 @@ void xpf_common_init(void) {
     xpf_item_register("kernelSymbol.pointer_mask", xpf_find_pointer_mask_symbol, NULL);
     xpf_item_register("kernelConstant.pointer_mask", xpf_find_pointer_mask, NULL);
     xpf_item_register("kernelConstant.T1SZ_BOOT", xpf_find_T1SZ_BOOT, NULL);
-    xpf_item_register("kernelConstant.ARM_TT_L1_INDEX_MASK", xpf_find_ARM_TT_L1_INDEX_MASK, NULL);
 
     xpf_item_register("kernelConstant.PT_INDEX_MAX", xpf_find_PT_INDEX_MAX, NULL);
-
-    xpf_item_register("kernelSymbol.vm_page_array_beginning_addr", xpf_find_vm_reference, (void *)(uint32_t)1);
-    xpf_item_register("kernelSymbol.vm_page_array_ending_addr", xpf_find_vm_reference, (void *)(uint32_t)2);
-    xpf_item_register("kernelSymbol.vm_first_phys_ppnum", xpf_find_vm_reference, (void *)(uint32_t)3);
 
     xpf_item_register("kernelSymbol.task_crashinfo_release_ref", xpf_find_task_crashinfo_release_ref, NULL);
     xpf_item_register("kernelSymbol.task_collect_crash_info", xpf_find_task_collect_crash_info, NULL);
@@ -1864,11 +1308,6 @@ void xpf_common_init(void) {
     xpf_item_register("kernelStruct.vm_map.pmap", xpf_find_vm_map_pmap, NULL);
     xpf_item_register("kernelStruct.proc.struct_size", xpf_find_proc_struct_size, NULL);
 
-    xpf_item_register("kernelSymbol.perfmon_dev_open", xpf_find_perfmon_dev_open, NULL);
-    xpf_item_register("kernelSymbol.perfmon_devices", xpf_find_perfmon_devices, NULL);
-    xpf_item_register("kernelSymbol.vn_kqfilter", xpf_find_vn_kqfilter, NULL);
-    xpf_item_register("kernelSymbol.cdevsw", xpf_find_cdevsw, NULL);
-
     xpf_item_register("kernelSymbol.proc_get_syscall_filter_mask_size",
                       xpf_find_proc_get_syscall_filter_mask_size,
                       NULL);
@@ -1877,8 +1316,6 @@ void xpf_common_init(void) {
     xpf_item_register("kernelSymbol.mach_kobj_count", xpf_find_mach_kobj_count, NULL);
 
     xpf_item_register("kernelSymbol.developer_mode_enabled", xpf_find_developer_mode_enabled, NULL);
-
-    xpf_item_register("kernelSymbol.flush_mmu_tlb_region_asid_async", xpf_find_flush_mmu_tlb_region_asid_async, NULL);
 
     xpf_item_register("kernelStruct.IOSurface.IOMemoryDescriptor_withAddressRanges_ref",
                       xpf_find_IOMemoryDescriptor_withAddressRanges_ref,

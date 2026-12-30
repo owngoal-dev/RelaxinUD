@@ -58,16 +58,12 @@
 		};
 		5BA5E0000000000000000010 = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				KernelAccess/Analysis/RLXXPFSession.m,
-			);
 			publicHeaders = (
 				"Actions/RLXEngine+Actions.h",
 				Engine/RLXEngine.h,
 				Engine/RLXEngineTaskUpdate.h,
 				Engine/RLXRuntimeEnvironment.h,
 				KernelAccess/RLXKernelAccess.h,
-				KernelAccess/RLXKernelLayout.h,
 				Log/RLXEngineLog.h,
 				RelaxinEngine.h,
 			);

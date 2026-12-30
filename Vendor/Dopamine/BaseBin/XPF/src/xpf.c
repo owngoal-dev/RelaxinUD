@@ -177,37 +177,24 @@ bool xpf_txm_trustcache_supported(void) {
 
 XPFSet gBaseSet = {.name = "base",
                    .supported = xpf_supported_always,
-                   .metrics = {"kernelConstant.kernel_el",
-                               "kernelSymbol.allproc",
-                               "kernelSymbol.kalloc_data_external",
-                               "kernelSymbol.kfree_data_external",
-                               NULL}};
+                   .metrics = {"kernelConstant.kernel_el", "kernelSymbol.allproc", NULL}};
 
 XPFSet gTranslationSet = {.name = "translation",
                           .supported = xpf_supported_always,
-                          .metrics = {"kernelSymbol.cpu_ttep",
-                                      "kernelSymbol.gVirtBase",
+                          .metrics = {"kernelSymbol.gVirtBase",
                                       "kernelSymbol.gPhysBase",
                                       "kernelSymbol.gPhysSize",
                                       "kernelSymbol.ptov_table",
-                                      "kernelConstant.pointer_mask",
                                       "kernelConstant.T1SZ_BOOT",
-                                      "kernelConstant.ARM_TT_L1_INDEX_MASK",
                                       NULL}};
 
 XPFSet gPhysmapSet = {.name = "physmap",
                       .supported = xpf_supported_always,
-                      .metrics = {"kernelSymbol.vm_page_array_beginning_addr",
-                                  "kernelSymbol.vm_page_array_ending_addr",
-                                  "kernelSymbol.vm_first_phys_ppnum",
-                                  "kernelSymbol.vm_first_phys",
+                      .metrics = {"kernelSymbol.vm_first_phys",
                                   "kernelSymbol.vm_last_phys",
-                                  "kernelSymbol.pp_attr_table",
                                   "kernelSymbol.pv_head_table",
                                   "kernelSymbol.ptov_table",
                                   "kernelConstant.PT_INDEX_MAX",
-                                  "kernelSymbol.pmap_enter_options_addr",
-                                  "kernelSymbol.pmap_remove_options",
                                   NULL}};
 
 XPFSet gSPTMPhysmapSet = {
@@ -230,10 +217,6 @@ XPFSet gStructSecurityConfigSet = {.name = "struct",
                                                "kernelStruct.task.security_config",
                                                "kernelStruct.vm_map.pmap",
                                                NULL}};
-
-XPFSet gTrustcache15Set = {.name = "trustcache",
-                           .supported = xpf_supported_15down,
-                           {"kernelSymbol.pmap_image4_trust_caches", NULL}};
 
 XPFSet gTrustcache16Set = {.name = "trustcache",
                            xpf_ppl_trustcache_supported,
@@ -264,16 +247,6 @@ XPFSet gPhysRWSet = {.name = "physrw",
                          NULL,
                      }};
 
-XPFSet gPerfKRWSet = {
-    .name = "perfkrw",
-    .supported = xpf_supported_1516,
-    .metrics = {"kernelSymbol.perfmon_dev_open",
-                "kernelSymbol.perfmon_devices",
-                "kernelSymbol.vn_kqfilter",
-                "kernelSymbol.cdevsw",
-                NULL},
-};
-
 XPFSet gDevModeSet = {
     .name = "devmode",
     .supported = xpf_supported_16up,
@@ -292,22 +265,8 @@ XPFSet gNameCacheSet = {
     .metrics = {"kernelSymbol.nchashtbl", "kernelSymbol.nchashmask", NULL},
 };
 
-XPFSet gIORegistrySet = {
-    .name = "ioregistry",
-    .supported = xpf_supported_always,
-    .metrics = {"kernelSymbol.gIORegistryLastID", NULL},
-};
-
-XPFSet gAMFIOidsSet = {
-    .name = "amfi_oids",
-    .supported = xpf_supported_16up,
-    .metrics = {"kernelSymbol.launch_env_logging", "kernelSymbol.developer_mode_status", NULL},
-};
-
 XPFSet *gSets[] = {
     &gNameCacheSet,
-    &gIORegistrySet,
-    &gAMFIOidsSet,
     &gBaseSet,
     &gTranslationSet,
     &gSandboxSet,
@@ -315,11 +274,9 @@ XPFSet *gSets[] = {
     &gSPTMPhysmapSet,
     &gStructLegacySet,
     &gStructSecurityConfigSet,
-    &gTrustcache15Set,
     &gTrustcache16Set,
     &gTrustcacheSPTMSet,
     &gPhysRWSet,
-    &gPerfKRWSet,
     &gDevModeSet,
     &gIOSurfaceSet,
 };

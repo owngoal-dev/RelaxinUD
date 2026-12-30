@@ -8,8 +8,6 @@
 #ifndef RLX_KERNEL_ACCESS_H
 #define RLX_KERNEL_ACCESS_H
 
-#include <RelaxinEngine/RLXKernelLayout.h>
-
 #ifdef __OBJC__
 
 #import <Foundation/Foundation.h>
@@ -17,6 +15,9 @@
 NS_ASSUME_NONNULL_BEGIN
 
 /// Access to the running kernel, for one run of the engine.
+///
+/// What is known about the kernel is in libjailbreak's `gSystemInfo` once the access is open.
+/// There is no other copy.
 @interface RLXKernelAccess : NSObject
 
 /// The kernelcache the run reads its layout from, or nil when the run was
@@ -24,9 +25,6 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, copy, readonly, nullable) NSString *kernelcachePath;
 /// Whether the kernel can be read and written.
 @property(nonatomic, readonly, getter=isActive) BOOL active;
-/// An owned, immutable-by-contract value snapshot. It remains valid after
-/// `active` becomes false during finalization.
-@property(nonatomic, readonly) rlx_kernel_layout layout;
 /// Whether the process has adopted the XNU-owned root bootstrap identity.
 /// The answer is derived from the process IDs; kernel-access finalization does
 /// not edit or restore credential fields.

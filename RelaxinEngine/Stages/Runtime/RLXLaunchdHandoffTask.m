@@ -11,7 +11,6 @@
 #import "Engine/RLXEngine.h"
 #import "Engine/RLXEngineError.h"
 #import "Engine/RLXEngineRunContext.h"
-#import "KernelAccess/Analysis/RLXKernelInfo.h"
 #import "KernelAccess/RLXKernelAccess.h"
 #import "Log/RLXEngineLog.h"
 
@@ -136,7 +135,7 @@ static int rlx_wait_for_process(pid_t pid, int *exitStatusOut) {
 #if defined(__arm64e__)
     BOOL primitivesReady = gPrimitives.kreadbuf && gPrimitives.kwritebuf && gPrimitives.physreadbuf
         && gPrimitives.physwritebuf && gPrimitives.protectedKwrite32 && gPrimitives.kvtophys;
-    const char *protection = self.context.kernelInfo.isSPTMKernel ? "sptm" : "ppl";
+    const char *protection = system_info_uses_sptm() ? "sptm" : "ppl";
 #else
     BOOL primitivesReady = gPrimitives.physreadbuf && gPrimitives.physwritebuf && gPrimitives.physaccess_mapped
         && gPrimitives.vtophys;
@@ -151,7 +150,7 @@ static int rlx_wait_for_process(pid_t pid, int *exitStatusOut) {
                 stringWithFormat:
                     @"protection=%s\nkernel_el=%llu\nroot_path=%s\njbrand=0x%llx\n" "kread=%d\nkwrite=%d\nphysread=%d\nphyswrite=%d\n" "protected_kwrite32=%d\nkvtophys=%d\nvtophys=%d\nmapped_access=%d",
                     protection,
-                    self.context.kernelInfo.kernelExceptionLevel,
+                    kconstant(kernel_el),
                     gSystemInfo.jailbreakInfo.rootPath ?: "(null)",
                     gSystemInfo.jailbreakInfo.jbrand,
                     gPrimitives.kreadbuf != NULL,

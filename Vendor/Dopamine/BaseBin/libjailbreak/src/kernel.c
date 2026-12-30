@@ -308,7 +308,7 @@ int kauth_cred_drop(uint64_t ucred) {
 
 #ifdef __arm64e__
 static bool txm_pointer_is_valid(uint64_t pointer) {
-    uint64_t pointerMask = kconstant(pointer_mask);
+    uint64_t pointerMask = kernel_pointer_mask();
     return pointer != 0 && pointerMask != 0 && (pointer & pointerMask) == pointerMask;
 }
 

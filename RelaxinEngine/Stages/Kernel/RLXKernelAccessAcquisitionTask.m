@@ -13,11 +13,12 @@
 #import "Engine/RLXEngineRunContext.h"
 #import "KernelAccess/Access/RLXKernelAccessFailure.h"
 #import "KernelAccess/Access/RLXKernelAccessInternal.h"
-#import "KernelAccess/Analysis/RLXKernelInfo.h"
 #import "KernelAccess/Analysis/RLXKernelOffsetTable.h"
 #import "KernelAccess/RLXKernelAccess.h"
 #import "Log/RLXEngineLog.h"
 #import "RLXKernelAccessFailureError.h"
+
+#include <libjailbreak/info.h>
 
 @implementation RLXKernelAccessAcquisitionTask
 
@@ -63,20 +64,7 @@
                                   diagnostic:diagnostic];
     }
 
-    RLXKernelInfo *runtimeKernelInfo = kernelAccess.kernelInfo;
-    if (!runtimeKernelInfo) {
-        RLXEngineDiagnostic *diagnostic = [RLXEngineDiagnostic diagnosticWithStage:@"acquire_kernel_access"];
-        [diagnostic appendKey:@"runtime_layout" boolValue:NO];
-        [diagnostic appendKernelStateMayBeDirty:YES];
-        return [RLXEngineError errorWithCode:RLXEngineErrorCodeKernelAccessUnavailable
-                                 description:@"Kernel access published an invalid runtime layout."
-                               failureReason:nil
-                          recoverySuggestion:@"Reboot the device before trying again."
-                                  diagnostic:diagnostic];
-    }
-    self.context.kernelInfo = runtimeKernelInfo;
-    NSString *kernelBaseMessage = [NSString
-        stringWithFormat:@"kbase=0x%llx", (unsigned long long)kernelAccess.layout.kernel_base];
+    NSString *kernelBaseMessage = [NSString stringWithFormat:@"kbase=0x%llx", kernel_base()];
     rlx_engine_log(RLX_ENGINE_LOG_INFO, "RLXEngine", kernelBaseMessage.UTF8String);
     rlx_engine_log(RLX_ENGINE_LOG_INFO, "RLXEngine", "kernel access ready");
     return nil;

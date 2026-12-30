@@ -9,7 +9,7 @@
 
 #define BIT(b)    (1ULL << (b))
 #define ONES(x)          (BIT((x))-1)
-#define PAC_MASK kconstant(pointer_mask)
+#define PAC_MASK kernel_pointer_mask()
 #define SIGN(p)          ((p) & BIT(55))
 #define UNSIGN_PTR(p)    (SIGN(p) ? ((p) | PAC_MASK) : ((p) & ~PAC_MASK))
 

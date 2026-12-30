@@ -11,6 +11,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <libjailbreak/info.h>
 #include <libjailbreak/primitives_external.h>
 #include <mach-o/loader.h>
 #include <stdint.h>
@@ -107,13 +108,6 @@ static int rlx_runtime_read(uint64_t address, void *output, size_t size) {
     if (!address || !output || !size || !gPrimitives.kreadbuf)
         return EINVAL;
     return gPrimitives.kreadbuf(address, output, size);
-}
-
-static int rlx_runtime_read_u64(uint64_t address, uint64_t *valueOut) {
-    if (!valueOut)
-        return EINVAL;
-    *valueOut = 0;
-    return rlx_runtime_read(address, valueOut, sizeof(*valueOut));
 }
 
 static NSData *rlx_runtime_macho(uint64_t liveAddress,
@@ -261,7 +255,6 @@ static NSString *rlx_store_runtime_image(NSData *image,
 }
 
 RLXRuntimeFirmwareImages *rlx_extract_runtime_firmware_images(uint64_t SPTMArgumentsStaticAddress,
-                                                              uint64_t kernelSlide,
                                                               NSURL *dataDirectoryURL,
                                                               NSString **failureOperation,
                                                               int *failureStatus) {
@@ -312,7 +305,7 @@ RLXRuntimeFirmwareImages *rlx_extract_runtime_firmware_images(uint64_t SPTMArgum
         return [[RLXRuntimeFirmwareImages alloc] initWithSPTMPath:SPTMPath TXMPath:TXMPath];
     }
 
-    if (!SPTMArgumentsStaticAddress || SPTMArgumentsStaticAddress > UINT64_MAX - kernelSlide) {
+    if (!SPTMArgumentsStaticAddress) {
         if (failureOperation)
             *failureOperation = @"locate_sptm_arguments";
         if (failureStatus)
@@ -320,28 +313,10 @@ RLXRuntimeFirmwareImages *rlx_extract_runtime_firmware_images(uint64_t SPTMArgum
         return nil;
     }
 
-    uint64_t SPTMArguments = 0;
-    uint64_t debugHeader = 0;
     uint64_t SPTMLoadAddress = 0;
     uint64_t TXMLoadAddress = 0;
-    int status = rlx_runtime_read_u64(SPTMArgumentsStaticAddress + kernelSlide, &SPTMArguments);
-    if (status == 0 && SPTMArguments) {
-        status = SPTMArguments <= UINT64_MAX - 0x60 ? rlx_runtime_read_u64(SPTMArguments + 0x60, &debugHeader)
-                                                    : EOVERFLOW;
-    }
-    if (status == 0 && debugHeader) {
-        uint64_t lastImageOffset = needsTXM ? 0x20 : 0x10;
-        if (debugHeader > UINT64_MAX - lastImageOffset) {
-            status = EOVERFLOW;
-        } else {
-            if (needsSPTM)
-                status = rlx_runtime_read_u64(debugHeader + 0x10, &SPTMLoadAddress);
-            if (status == 0 && needsTXM)
-                status = rlx_runtime_read_u64(debugHeader + 0x20, &TXMLoadAddress);
-        }
-    }
-    if (status != 0 || !SPTMArguments || !debugHeader || (needsSPTM && !SPTMLoadAddress)
-        || (needsTXM && !TXMLoadAddress)) {
+    int status = jbinfo_read_firmware_bases(SPTMArgumentsStaticAddress, &SPTMLoadAddress, &TXMLoadAddress);
+    if (status != 0 || (needsSPTM && !SPTMLoadAddress) || (needsTXM && !TXMLoadAddress)) {
         if (failureOperation)
             *failureOperation = @"read_sptm_debug_header";
         if (failureStatus)

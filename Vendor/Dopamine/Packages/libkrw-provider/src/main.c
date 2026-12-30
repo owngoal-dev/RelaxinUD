@@ -1,8 +1,8 @@
+#include <dispatch/dispatch.h>
+#include <errno.h>
 #include <libjailbreak/libjailbreak.h>
 #include <libjailbreak/primitives_IOSurface.h>
 #include <libkrw/libkrw_plugin.h>
-#include <dispatch/dispatch.h>
-#include <errno.h>
 
 static int load_kernel_access_once(void) {
     static dispatch_once_t onceToken;
@@ -52,7 +52,7 @@ static int physwritebuf_wrapper(void *from, uint64_t to, size_t len, uint8_t gra
 }
 
 static int kbase_wrapper(uint64_t *kbase) {
-    *kbase = kconstant(base);
+    *kbase = kernel_base();
     return 0;
 }
 
