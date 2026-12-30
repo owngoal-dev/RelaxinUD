@@ -959,7 +959,7 @@ static uint64_t xpf_proc_struct_size_from_zone_checks(uint64_t elementSize) {
 }
 
 static uint64_t xpf_find_proc_struct_size(void) {
-    if (strcmp(gXPF.darwinVersion, "22.0.0") >= 0) {
+    if (xpf_darwin_version_at_least(22, 0, 0)) {
         // iOS >=16
         PFStringMetric *procTaskStringMetric = pfmetric_string_init("proc_task");
         __block uint64_t procTaskStringAddr = 0;

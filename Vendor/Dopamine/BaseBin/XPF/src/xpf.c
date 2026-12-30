@@ -6,6 +6,7 @@
 #include <choma/MachO.h>
 #include <choma/MachOByteOrder.h>
 #include <choma/PatchFinder.h>
+#include <errno.h>
 #include <mach/machine.h>
 
 #include "common.h"
@@ -120,38 +121,84 @@ static char *xpf_platform_version_from_info_plist(const char *plist) {
     return result;
 }
 
+static bool xpf_parse_decimal_component(const char *cursor, uint64_t *valueOut, const char **nextOut) {
+    if (!cursor || !valueOut || !nextOut || *cursor < '0' || *cursor > '9')
+        return false;
+
+    errno = 0;
+    char *end = NULL;
+    unsigned long long value = strtoull(cursor, &end, 10);
+    if (errno != 0 || end == cursor)
+        return false;
+
+    *valueOut = (uint64_t)value;
+    *nextOut = end;
+    return true;
+}
+
+bool xpf_darwin_version_at_least(uint64_t major, uint64_t minor, uint64_t patch) {
+    if (!gXPF.darwinVersion)
+        return false;
+
+    uint64_t parsedMajor = 0;
+    uint64_t parsedMinor = 0;
+    uint64_t parsedPatch = 0;
+    const char *cursor = gXPF.darwinVersion;
+    if (!xpf_parse_decimal_component(cursor, &parsedMajor, &cursor) || *cursor != '.')
+        return false;
+    cursor++;
+
+    if (!xpf_parse_decimal_component(cursor, &parsedMinor, &cursor))
+        return false;
+
+    if (*cursor == '.') {
+        cursor++;
+        if (!xpf_parse_decimal_component(cursor, &parsedPatch, &cursor))
+            return false;
+    }
+
+    if (*cursor != '\0')
+        return false;
+
+    if (parsedMajor != major)
+        return parsedMajor > major;
+    if (parsedMinor != minor)
+        return parsedMinor > minor;
+    return parsedPatch >= patch;
+}
+
 bool xpf_supported_always(void) {
     return true;
 }
 
 // iOS 15 and above
 bool xpf_supported_15up(void) {
-    return strcmp(gXPF.darwinVersion, "21.0.0") >= 0;
+    return xpf_darwin_version_at_least(21, 0, 0);
 }
 
 // iOS 15 and below
 bool xpf_supported_15down(void) {
-    return strcmp(gXPF.darwinVersion, "22.0.0") < 0;
+    return !xpf_darwin_version_at_least(22, 0, 0);
 }
 
 // iOS 16 and above
 bool xpf_supported_16up(void) {
-    return strcmp(gXPF.darwinVersion, "22.0.0") >= 0;
+    return xpf_darwin_version_at_least(22, 0, 0);
 }
 
 // iOS 16 and below
 bool xpf_supported_16down(void) {
-    return strcmp(gXPF.darwinVersion, "23.0.0") < 0;
+    return !xpf_darwin_version_at_least(23, 0, 0);
 }
 
 // iOS 17 and above
 bool xpf_supported_17up(void) {
-    return strcmp(gXPF.darwinVersion, "24.0.0") >= 0;
+    return xpf_darwin_version_at_least(24, 0, 0);
 }
 
 static bool xpf_task_uses_legacy_layout(void) {
     return (gXPF.xnuBuild && strcmp(gXPF.xnuBuild, "12377.0.81.0.3~311") == 0)
-        || strcmp(gXPF.darwinVersion, "25.0.0") < 0;
+        || !xpf_darwin_version_at_least(25, 0, 0);
 }
 
 static bool xpf_task_has_security_config(void) {
@@ -530,14 +577,18 @@ int xpf_start_with_image_paths(const char *kernelPath, const char *optSptmPath, 
         xpf_set_error("Failed to find kernel version");
         return -1;
     } else {
-        char darwinVersion[100];
-        char xnuBuild[100];
-        char xnuPlatform[100];
-        sscanf(gXPF.kernelVersionString,
-               "Darwin Kernel Version %[^:]: %*[^;]; root:xnu-%[^/]/%s",
-               darwinVersion,
-               xnuBuild,
-               xnuPlatform);
+        char darwinVersion[100] = {0};
+        char xnuBuild[100] = {0};
+        char xnuPlatform[100] = {0};
+        if (sscanf(gXPF.kernelVersionString,
+                   "Darwin Kernel Version %99[^:]: %*[^;]; root:xnu-%99[^/]/%99s",
+                   darwinVersion,
+                   xnuBuild,
+                   xnuPlatform)
+            != 3) {
+            xpf_set_error("Failed to parse kernel version");
+            return -1;
+        }
         gXPF.darwinVersion = strdup(darwinVersion);
         gXPF.xnuBuild = strdup(xnuBuild);
         gXPF.xnuPlatform = strdup(xnuPlatform);
