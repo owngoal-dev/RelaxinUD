@@ -33,7 +33,6 @@ To set a password, install `base`, `dash`, `sed`, `system-cmds` and `uikittools`
 
 ## What is still missing
 
-- iOS 18.0 to 18.6 on a kernel with SPTM. XPF does not find `kernelSymbol.libsptm_frame_table` there, so a run ends at stage 4.
 - A run in a virtual machine. So far kernel access was only tested against mock physical memory, and the analysis against kernelcaches. Privilege escalation and bootstrap identity were built, but never run.
 
 ## How kernel access plugs in

@@ -404,37 +404,108 @@ static uint64_t xpf_sptm_find_frame_table(void) {
     uint64_t getRefcount = xpf_item_resolve("kernelSymbol.sptm_get_page_table_refcnt");
     XPF_ASSERT(getRefcount);
 
-    uint32_t instructions[] = {
+    /*
+     * libsptm indexes its 16-byte frame table as &frame_table[(pa - first_phys) >> 14].
+     * iOS 17 and 26+ emit:
+     *   lsr xIdx, xDiff, #0xa
+     *   and xOff, xIdx, #0x3ffffffffffff0
+     *   add xOut, xBase, xOff
+     * iOS 18 emits:
+     *   lsr xIdx, xDiff, #0xe
+     *   add xOut, xBase, xIdx, lsl #0x4
+     */
+    uint32_t maskedInstructions[] = {
         0xd34afc00, // lsr x?, x?, #0xa
         0x927cc400, // and x?, x?, #0x3ffffffffffff0
         0x8b000000, // add x?, x?, x?
     };
-    uint32_t masks[] = {
+    uint32_t maskedMasks[] = {
         0xfffffc00,
         0xfffffc00,
         0xffe0fc00,
     };
 
-    PFPatternMetric *pattern = pfmetric_pattern_init(instructions, masks, sizeof(instructions), sizeof(uint32_t));
-    XPF_ASSERT(pattern);
     __block uint64_t calculationAddress = 0;
+    __block uint8_t baseRegNum = 0xff;
+    PFPatternMetric *pattern = pfmetric_pattern_init(maskedInstructions,
+                                                     maskedMasks,
+                                                     sizeof(maskedInstructions),
+                                                     sizeof(uint32_t));
+    XPF_ASSERT(pattern);
     pfmetric_run_in_range(gXPF.kernelTextSection,
                           getRefcount,
-                          getRefcount + 0x100,
+                          getRefcount + 0x120,
                           pattern,
                           ^(uint64_t vmaddr, bool *stop) {
+                              uint32_t lsrInst = pfsec_read32(gXPF.kernelTextSection, vmaddr);
+                              uint32_t andInst = pfsec_read32(gXPF.kernelTextSection, vmaddr + 4);
+                              uint32_t addInst = pfsec_read32(gXPF.kernelTextSection, vmaddr + 8);
+                              uint8_t lsrRd = lsrInst & 0x1f;
+                              uint8_t andRn = (andInst >> 5) & 0x1f;
+                              uint8_t andRd = andInst & 0x1f;
+                              uint8_t addRn = (addInst >> 5) & 0x1f;
+                              uint8_t addRm = (addInst >> 16) & 0x1f;
+                              if (andRn != lsrRd || (addRn == andRd) == (addRm == andRd)) {
+                                  return;
+                              }
                               calculationAddress = vmaddr;
+                              baseRegNum = (addRn == andRd) ? addRm : addRn;
                               *stop = true;
                           });
     pfmetric_free(pattern);
-    XPF_ASSERT(calculationAddress);
+
+    if (!calculationAddress) {
+        uint32_t shiftedInstructions[] = {
+            0xd34efc00, // lsr x?, x?, #0xe
+            0x8b001000, // add x?, x?, x?, lsl #0x4
+        };
+        uint32_t shiftedMasks[] = {
+            0xfffffc00,
+            0xffe0fc00,
+        };
+
+        PFPatternMetric *shiftedPattern = pfmetric_pattern_init(shiftedInstructions,
+                                                                shiftedMasks,
+                                                                sizeof(shiftedInstructions),
+                                                                sizeof(uint32_t));
+        XPF_ASSERT(shiftedPattern);
+        pfmetric_run_in_range(gXPF.kernelTextSection,
+                              getRefcount,
+                              getRefcount + 0x120,
+                              shiftedPattern,
+                              ^(uint64_t vmaddr, bool *stop) {
+                                  uint32_t lsrInst = pfsec_read32(gXPF.kernelTextSection, vmaddr);
+                                  uint32_t addInst = pfsec_read32(gXPF.kernelTextSection, vmaddr + 4);
+                                  uint8_t lsrRd = lsrInst & 0x1f;
+                                  uint8_t addRn = (addInst >> 5) & 0x1f;
+                                  uint8_t addRm = (addInst >> 16) & 0x1f;
+                                  if (addRm != lsrRd || addRn == lsrRd) {
+                                      return;
+                                  }
+                                  calculationAddress = vmaddr;
+                                  baseRegNum = addRn;
+                                  *stop = true;
+                              });
+        pfmetric_free(shiftedPattern);
+    }
+
+    XPF_ASSERT(calculationAddress && baseRegNum < ARM64_REG_NUM_ZR);
 
     uint32_t load = 0;
     uint32_t loadMask = 0;
-    arm64_gen_ldr_imm(0, LDR_STR_TYPE_UNSIGNED, ARM64_REG_ANY, ARM64_REG_ANY, OPT_UINT64_NONE, &load, &loadMask);
+    XPF_ASSERT(arm64_gen_ldr_imm(0,
+                                 LDR_STR_TYPE_UNSIGNED,
+                                 ARM64_REG_X(baseRegNum),
+                                 ARM64_REG_ANY,
+                                 OPT_UINT64_NONE,
+                                 &load,
+                                 &loadMask)
+               == 0);
     uint64_t loadAddress = pfsec_find_prev_inst(gXPF.kernelTextSection, calculationAddress, 10, load, loadMask);
     XPF_ASSERT(loadAddress);
-    return pfsec_arm64_resolve_adrp_ldr_str_add_reference_auto(gXPF.kernelTextSection, loadAddress);
+    uint64_t frameTable = pfsec_arm64_resolve_adrp_ldr_str_add_reference_auto(gXPF.kernelTextSection, loadAddress);
+    XPF_ASSERT(frameTable && (frameTable & 7) == 0);
+    return frameTable;
 }
 
 static uint64_t xpf_sptm_find_pv_head_table(void) {
