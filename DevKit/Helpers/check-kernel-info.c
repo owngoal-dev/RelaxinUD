@@ -1,5 +1,6 @@
 /* Runs libjailbreak's info.c and info_profile.c against a made-up kernel. See check-kernel-info.py. */
 #include "info_internal.h"
+#include "machine_info.h"
 #include "primitives.h"
 
 #include <errno.h>
@@ -20,6 +21,7 @@ struct kernel_primitives gPrimitives;
 static bool gKernelIsDead;
 static int gFailures;
 static int gUnameStatus;
+static uint32_t gCpuFamily;
 static const char *gUnameRelease = "23.2.0";
 static const char *gUnameVersion = "Darwin Kernel Version 23.2.0: root:xnu-10002.62.3~1/RELEASE_ARM64_T8120";
 
@@ -49,8 +51,10 @@ int uname(struct utsname *name) {
 }
 
 int sysctlbyname(const char *name, void *value, size_t *size, void *newValue, size_t newSize) {
-    (void)name, (void)newValue, (void)newSize;
+    (void)newValue, (void)newSize;
     memset(value, 0, *size);
+    if (strcmp(name, "hw.cpufamily") == 0 && *size == sizeof(gCpuFamily))
+        memcpy(value, &gCpuFamily, sizeof(gCpuFamily));
     return 0;
 }
 
@@ -195,6 +199,66 @@ static void test_fixed_fields(void) {
         if (strcmp(fields[index].origin, "FIXED") != 0)
             expect(!changed, "set in info.c, but not FIXED", 0, fields[index].name);
     }
+}
+
+/*
+ * Read from the kernelcaches of iPad8,9 (A12Z), iPhone12,1 (A13) and iPhone14,4 (A15), on both sides
+ * of each version where one of these fields moves.
+ */
+static void test_measured_layouts(void) {
+    static const struct {
+        const char *release;
+        const char *version;
+        uint32_t ucred, syscallFilter, machTrapFilter, machKobjFilter, taskFlags;
+        uint32_t procFlag, textvp, memstatState;
+        uint32_t memoryOwnership, memoryOwnershipWithJitbox;
+    } layouts[] = {
+        {"24.3.0", "xnu-11215.82.4~20", 0x20, 0x28, 0x68, 0x70, 0x78, 0x454, 0x548, 0x6B4, 0x568, 0x580},
+        {"24.4.0", "xnu-11417.102.9~20", 0x28, 0x30, 0x70, 0x78, 0x80, 0x454, 0x548, 0x6B4, 0x588, 0x5A8},
+        {"25.4.0", "xnu-12377.102.10~3", 0x28, 0x30, 0x70, 0x78, 0x80, 0x454, 0x548, 0x6BC, 0x560, 0x580},
+        {"25.5.0", "xnu-12377.122.8~1", 0x28, 0x30, 0x48, 0x50, 0x58, 0x454, 0x548, 0x6C4, 0x568, 0x588},
+        {"25.6.0", "xnu-12377.162.14~4", 0x28, 0x30, 0x48, 0x50, 0x58, 0x454, 0x548, 0x6C4, 0x568, 0x588},
+        {"27.0.0", "xnu-13432.2.10~2", 0x30, 0x38, 0x50, 0x58, 0x60, 0x444, 0x538, 0x6D0, 0x578, 0x598},
+        {"27.3.0", "xnu-13432.62.1~10", 0x30, 0x38, 0x50, 0x58, 0x60, 0x444, 0x538, 0x6D0, 0x578, 0x598},
+    };
+
+    static const uint32_t families[] = {
+        CPUFAMILY_ARM_VORTEX_TEMPEST,
+        CPUFAMILY_ARM_LIGHTNING_THUNDER,
+        CPUFAMILY_ARM_BLIZZARD_AVALANCHE,
+    };
+
+    const char *savedRelease = gUnameRelease;
+    const char *savedVersion = gUnameVersion;
+    for (size_t index = 0; index < sizeof(layouts) / sizeof(layouts[0]); index++) {
+        for (size_t family = 0; family < sizeof(families) / sizeof(families[0]); family++) {
+            struct system_info info = {0};
+            gUnameRelease = layouts[index].release;
+            gUnameVersion = layouts[index].version;
+            gCpuFamily = families[family];
+            jbinfo_set_fixed_fields(&info);
+
+#define EXPECT_OFFSET(field, wanted) \
+    expect(info.kernelStruct.field == (wanted), layouts[index].release, (int)info.kernelStruct.field, #field)
+            EXPECT_OFFSET(proc_ro.ucred, layouts[index].ucred);
+            EXPECT_OFFSET(proc_ro.syscall_filter_mask, layouts[index].syscallFilter);
+            EXPECT_OFFSET(proc_ro.mach_trap_filter_mask, layouts[index].machTrapFilter);
+            EXPECT_OFFSET(proc_ro.mach_kobj_filter_mask, layouts[index].machKobjFilter);
+            EXPECT_OFFSET(proc_ro.t_flags_ro, layouts[index].taskFlags);
+            EXPECT_OFFSET(proc.flag, layouts[index].procFlag);
+            EXPECT_OFFSET(proc.textvp, layouts[index].textvp);
+            EXPECT_OFFSET(proc.memstat_state, layouts[index].memstatState);
+#ifdef __arm64e__
+            EXPECT_OFFSET(task.task_can_transfer_memory_ownership,
+                          gCpuFamily == CPUFAMILY_ARM_BLIZZARD_AVALANCHE ? layouts[index].memoryOwnershipWithJitbox
+                                                                         : layouts[index].memoryOwnership);
+#endif
+#undef EXPECT_OFFSET
+        }
+    }
+    gUnameRelease = savedRelease;
+    gUnameVersion = savedVersion;
+    gCpuFamily = 0;
 }
 
 static void expect_darwin_parse(const char *input, bool wantValid, uint64_t major, uint64_t minor, uint64_t patch) {
@@ -343,6 +407,7 @@ int main(int argc, char *argv[]) {
     test_missing_fields(true);
     test_wrong_values();
     test_fixed_fields();
+    test_measured_layouts();
     test_darwin_version_handling();
     test_hand_over(requirements, requirementsSize);
     return gFailures != 0;

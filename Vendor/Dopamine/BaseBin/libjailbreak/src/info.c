@@ -514,6 +514,10 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     info->kernelConstant.PVH_HIGH_FLAGS = 0x7F90000000000000LL;
 
     // task
+    if (hasJitbox) {
+        // The jitbox part of task grew by another 0x8
+        taskJitboxAdjust = 0x20;
+    }
 #ifdef __arm64e__
     info->kernelStruct.task.task_can_transfer_memory_ownership = 0x588 + taskJitboxAdjust;
 #else
@@ -566,6 +570,31 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     info->kernelStruct.proc_ro.mach_trap_filter_mask -= 0x28;
     info->kernelStruct.proc_ro.mach_kobj_filter_mask -= 0x28;
     info->kernelStruct.proc_ro.t_flags_ro -= 0x28;
+
+    // proc
+    info->kernelStruct.proc.memstat_state = 0x6C4;
+
+    // task
+    info->kernelStruct.task.task_can_transfer_memory_ownership = 0x568 + taskJitboxAdjust;
+
+    if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 27, 0, 0))
+        return;
+
+    // iOS 27.0+ (Darwin 27.0.0+, xnu-13432.2.10+)
+    // proc
+    info->kernelStruct.proc.flag = 0x444;
+    info->kernelStruct.proc.textvp = 0x538;
+    info->kernelStruct.proc.memstat_state = 0x6D0;
+
+    // A new 32-bit field was added right after csflags, so everything after it shifted by 0x8
+    info->kernelStruct.proc_ro.ucred += 0x8;
+    info->kernelStruct.proc_ro.syscall_filter_mask += 0x8;
+    info->kernelStruct.proc_ro.mach_trap_filter_mask += 0x8;
+    info->kernelStruct.proc_ro.mach_kobj_filter_mask += 0x8;
+    info->kernelStruct.proc_ro.t_flags_ro += 0x8;
+
+    // task
+    info->kernelStruct.task.task_can_transfer_memory_ownership = 0x578 + taskJitboxAdjust;
 }
 
 uint64_t get_vm_real_kernel_page_size(void) {
