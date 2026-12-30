@@ -214,7 +214,7 @@ sequenceDiagram
 
 | 维度 | Full PhysRW 映射模式（`singlePTE = false`） | Single-PTE 窗口模式（`singlePTE = true`） |
 | :--- | :--- | :--- |
-| **启用条件** | 非首载（`usePTETransport == false`）且 `physrw_full_handoff_enabled() == true`（A10–A14/M1，或 `RELAXIN_DISABLE_A15_PLUS_FULL_PHYSRW == 0`） | 首次活体注入（`firstLoad == true`），或 A15+ 禁用全映射策略时强制启用 |
+| **启用条件** | 非首载（`usePTETransport == false`）且 `physrw_full_handoff_enabled() == true`（仅 PPL 内核：A10–A14/M1，或 PPL 下 `RELAXIN_DISABLE_A15_PLUS_FULL_PHYSRW == 0`） | 首次活体注入（`firstLoad == true`）、任意 SPTM 内核（含 iOS 27+ 上的 A13/A14/M1），或 PPL A15+ 默认禁用全映射时强制启用 |
 | **交接动作** | 服务端 `physrw_handoff(pid)` 通过 `pmap_map_in` 将整段 `[physBase, physBase + physSize)` 映射到目标进程 `PPLRW_USER_MAPPING_OFFSET` | 客户端先调 `physrw_pte_preseed()` 分配对齐的 32MB L2 区域并在末尾写入 `PRESEED_SENTINEL`；服务端 `physrw_pte_handoff()` 校验哨兵后在 L3 表槽 0/1 安装表页自身与 `pmap::sw_asid` 的用户态读写映射，返回 `swAsidPtr` |
 | **PPL vs SPTM 差异** | 仅用于 PPL 架构；SPTM 架构由 `physrw_full_handoff_enabled()` 拒绝全映射，服务端返回 `ENOTSUP` | **PPL 模式**：按固定槽位分组循环复用，通过 `vm_protect` 保护页组触发 TLB 回收（常规 `ppl-65+63`，A12 因非 range-TLBI 使用 `ppl-a12-257+63`）；<br>**SPTM 模式**：`gUsesSPTMGenerations = true`，采用代际轮转且绝不复用单代内叶槽位，用完后清除手动项并释放末尾哨兵槽位让 XNU 回收整张 L3 表并广播 32MB range TLBI；初始化后必须调用 `physrw_pte_prepare_standby_generation()` 预备下一代 |
 

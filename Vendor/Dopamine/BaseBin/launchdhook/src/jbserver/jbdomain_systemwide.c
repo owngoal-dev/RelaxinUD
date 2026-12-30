@@ -1,4 +1,5 @@
 #include "jbdomain_systemwide.h"
+#include "fork_fix_reprotect.h"
 #include "jbserver_global.h"
 #include "jbsettings.h"
 #include "process_custom_trust.h"
@@ -981,7 +982,10 @@ int systemwide_fork_fix_restore(audit_token_t *parentToken) {
     return status;
 }
 
-static int fork_fix_pass(struct fork_fix_attempt *attempt, uint64_t parentProc, uint64_t childProc) {
+static int fork_fix_pass(struct fork_fix_attempt *attempt,
+                         uint64_t parentProc,
+                         uint64_t childProc,
+                         struct fork_fix_reprotect_list *reprotectList) {
     int status = 0;
     uint32_t childNentries = 0;
     uint64_t childEntry = 0;
@@ -1097,12 +1101,29 @@ static int fork_fix_pass(struct fork_fix_attempt *attempt, uint64_t parentProc, 
                 return status;
             }
             desiredChildFlags = fork_fix_copy_flags(parentInfo.flags, childInfo.flags);
+            sourceFlags = parentInfo.flags;
             status = fork_fix_write_changed_flag_bytes(attempt,
                                                        childEntry + koffsetof(vm_map_entry, flags),
                                                        childInfo.flags,
                                                        desiredChildFlags);
             if (status != 0)
                 return status;
+        }
+
+        if (reprotectList != NULL) {
+            uint8_t effectiveProt = VM_FLAGS_GET_PROT(sourceFlags);
+            uint8_t effectiveMaxProt = VM_FLAGS_GET_MAXPROT(sourceFlags);
+            status = fork_fix_reprotect_collect_entry(reprotectList,
+                                                      childInfo.start,
+                                                      childInfo.end,
+                                                      effectiveProt,
+                                                      effectiveMaxProt,
+                                                      VM_FLAGS_GET_XNU_USER_DEBUG(sourceFlags));
+            if (status != 0) {
+                attempt->failureAddress = childInfo.start;
+                attempt->failureSize = (size_t)(childInfo.end - childInfo.start);
+                return fork_fix_note_failure(attempt, "child-reprotect-alloc", status);
+            }
         }
 
         parentEntry = scanParentEntry;
@@ -1125,22 +1146,42 @@ static int fork_fix_original(pid_t parentPid, pid_t childPid, uint64_t parentPro
         return status;
     }
 
+    bool needsExecReprotect = fork_fix_needs_exec_reprotect();
+    struct fork_fix_reprotect_list reprotectList = {0};
+
     for (unsigned retry = 0; retry <= 3; retry++) {
         struct fork_fix_attempt attempt = {
             .attemptNumber = retry + 1,
         };
-        status = fork_fix_pass(&attempt, parentProc, childProc);
-        if (status == 0)
-            return 0;
+        fork_fix_reprotect_list_reset(&reprotectList);
+        status = fork_fix_pass(&attempt, parentProc, childProc, needsExecReprotect ? &reprotectList : NULL);
+        if (status == 0) {
+            if (needsExecReprotect && reprotectList.count > 0) {
+                struct fork_fix_reprotect_error reprotectError = {0};
+                status = fork_fix_reprotect_child(childPid, &reprotectList, &reprotectError);
+                if (status != 0) {
+                    attempt.failureAddress = reprotectError.address;
+                    attempt.failureSize = reprotectError.size;
+                    fork_fix_note_failure(&attempt,
+                                          reprotectError.stage ?: "child-reprotect",
+                                          reprotectError.status ?: status);
+                    fork_fix_log_failure(&attempt, parentPid, childPid);
+                }
+            }
+            fork_fix_reprotect_list_free(&reprotectList);
+            return status;
+        }
         if (!attempt.retryable || retry == 3) {
             if (!attempt.failureStage) {
                 attempt.failureStage = "unknown";
                 attempt.failureStatus = status;
             }
             fork_fix_log_failure(&attempt, parentPid, childPid);
+            fork_fix_reprotect_list_free(&reprotectList);
             return status;
         }
     }
+    fork_fix_reprotect_list_free(&reprotectList);
     return status;
 }
 

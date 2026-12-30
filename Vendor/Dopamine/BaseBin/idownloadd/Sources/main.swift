@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 import iDownload
 
@@ -14,6 +15,14 @@ guard primitiveStatus == 0 else {
     exit(primitiveStatus)
 }
 
+signal(SIGTERM, SIG_IGN)
+let terminationSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+terminationSource.setEventHandler {
+    physrw_pte_prepare_for_process_exit()
+    exit(0)
+}
+terminationSource.resume()
+
 guard chdir("/") == 0 else {
     NSLog("idownloadd: failed to enter the RootHide virtual root: %d", errno)
     exit(errno)
@@ -29,4 +38,6 @@ do {
     exit(1)
 }
 
-RunLoop.main.run()
+withExtendedLifetime(terminationSource) {
+    RunLoop.main.run()
+}

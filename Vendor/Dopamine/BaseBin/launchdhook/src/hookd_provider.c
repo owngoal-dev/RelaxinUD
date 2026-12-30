@@ -190,6 +190,13 @@ int hookd_provider_init(void) {
     return status;
 }
 
+bool hookd_provider_is_active(void) {
+    pthread_mutex_lock(&gHookdProvider.lock);
+    bool active = MACH_PORT_VALID(gHookdProvider.reply_port) && hookd_send_msg == launchd_hookd_send_msg;
+    pthread_mutex_unlock(&gHookdProvider.lock);
+    return active;
+}
+
 void hookd_provider_teardown(void) {
     pthread_mutex_lock(&gHookdProvider.lock);
     hookd_stop(gHookdProvider.pid);

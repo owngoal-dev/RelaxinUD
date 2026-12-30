@@ -81,6 +81,41 @@ def test_passes():
             compile_c(access_test, *access_flags, *architecture, *access_code)
             if subprocess.run([access_test]).returncode != 0:
                 return False
+
+        physrw_test = Path(directory) / "physrw-test"
+        physrw_code = [
+            ROOT / "DevKit/Helpers/check-physrw.c",
+            SOURCES / "info.c",
+            SOURCES / "info_profile.c",
+            SOURCES / "physrw.c",
+        ]
+        for architecture in ([], ["-D__arm64e__=1"]):
+            for disable_a15 in ("1", "0"):
+                physrw_flags = [
+                    *access_flags,
+                    f"-DRELAXIN_DISABLE_A15_PLUS_FULL_PHYSRW={disable_a15}",
+                ]
+                compile_c(physrw_test, *physrw_flags, *architecture, *physrw_code)
+                if subprocess.run([physrw_test]).returncode != 0:
+                    return False
+
+        (include_dir / "libjailbreak").symlink_to(SOURCES)
+        forkfix_test = Path(directory) / "forkfix-test"
+        launchdhook_src = ROOT / "Vendor/Dopamine/BaseBin/launchdhook/src"
+        forkfix_code = [
+            ROOT / "DevKit/Helpers/check-forkfix.c",
+            launchdhook_src / "jbserver/fork_fix_reprotect.c",
+        ]
+        forkfix_flags = [
+            "-fsanitize=address,undefined",
+            f"-I{include_dir}",
+            f"-I{launchdhook_src}",
+            f"-I{launchdhook_src / 'jbserver'}",
+        ]
+        for architecture in ([], ["-D__arm64e__=1"]):
+            compile_c(forkfix_test, *forkfix_flags, *architecture, *forkfix_code)
+            if subprocess.run([forkfix_test]).returncode != 0:
+                return False
     return True
 
 
