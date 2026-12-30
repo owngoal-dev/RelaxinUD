@@ -321,23 +321,19 @@ int jbctl_handle_internal(const char *command, int argc, char *argv[]) {
 
         /************************* RootHide specific ***************************/
         //only bootstrap after launchdhook and systemhook available
-        exec_cmd(JBROOT_PATH("/usr/bin/launchctl"), "bootstrap", "system", "/Library/LaunchDaemons", NULL);
+        exec_cmd(JBROOT_PATH("/basebin/icli"), "svc", "bootstrap", JBROOT_PATH("/Library/LaunchDaemons"), NULL);
 
         if (access(JBROOT_PATH("/.disable_auto_uicache"), F_OK) == 0) {
             return 0;
         }
         /************************* RootHide specific ***************************/
 
-        exec_cmd(JBROOT_PATH("/usr/bin/uicache"), "-a", NULL);
+        exec_cmd(JBROOT_PATH("/basebin/icli"), "sb", "uicache", NULL);
         fix_app_network(@[ @"wiki.qaq.irisin" ]);
-    } else if (!strcmp(command, "install_pkg")) {
-        if (argc > 1) {
-            extern char **environ;
-            const char *dpkg = JBROOT_PATH("/usr/bin/dpkg");
-            int r = execve(dpkg, (char *const *)(const char *[]){dpkg, "-i", argv[1], NULL}, environ);
-            return r;
-        }
-        return -1;
+    } else if (!strcmp(command, "prep_bootstrap")) {
+        // The script needs UID 0, which jbctl has and the app does not. The app asks for the password itself.
+        setenv("NO_PASSWORD_PROMPT", "1", 1);
+        return exec_cmd(JBROOT_PATH("/usr/bin/dash"), "/prep_bootstrap.sh", NULL);
     }
     return -1;
 }

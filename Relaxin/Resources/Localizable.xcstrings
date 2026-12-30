@@ -6243,6 +6243,89 @@
         }
       }
     },
+    "To set a password, first install base, dash, sed, system-cmds and uikittools in Irisin." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لتعيين كلمة مرور، ثبّت أولًا الحزم base وdash وsed وsystem-cmds وuikittools في Irisin."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um ein Passwort festzulegen, installiere zuerst base, dash, sed, system-cmds und uikittools in Irisin."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To set a password, first install base, dash, sed, system-cmds and uikittools in Irisin."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para establecer una contraseña, instala primero base, dash, sed, system-cmds y uikittools en Irisin."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour définir un mot de passe, installez d’abord base, dash, sed, system-cmds et uikittools dans Irisin."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per impostare una password, installa prima base, dash, sed, system-cmds e uikittools in Irisin."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パスワードを設定するには、先にIrisinでbase、dash、sed、system-cmds、uikittoolsをインストールしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "암호를 설정하려면 먼저 Irisin에서 base, dash, sed, system-cmds, uikittools를 설치하십시오."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para definir uma senha, instale primeiro base, dash, sed, system-cmds e uikittools no Irisin."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы задать пароль, сначала установите base, dash, sed, system-cmds и uikittools в Irisin."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Để đặt mật khẩu, trước tiên hãy cài đặt base, dash, sed, system-cmds và uikittools trong Irisin."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要设置密码，请先在 Irisin 中安装 base、dash、sed、system-cmds 和 uikittools。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要設定密碼，請先在 Irisin 中安裝 base、dash、sed、system-cmds 和 uikittools。"
+          }
+        }
+      }
+    },
     "Tweak Injection" : {
       "localizations" : {
         "ar" : {

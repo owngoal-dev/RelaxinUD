@@ -1,4 +1,6 @@
-# Files that go into the app as they are: name, SHA-256, URL.
-bootstrap-iphoneos-arm64e.tar.zst 217da066280cd2d0d1350fb4aeeea1e117f195e25ef8bf6154c4c20f03febe24 https://stripe.owngoal.dev/bootstraps/1900/bootstrap-iphoneos-arm64e.tar.zst?sha256=217da066280cd2d0d1350fb4aeeea1e117f195e25ef8bf6154c4c20f03febe24
-irisin.deb eba8d013d061220ea406134e8d0aa3f60020d0d2cde9c4ddb6ca8641b8c034a1 https://github.com/Lakr233/Irisin/releases/download/v5.1.4/wiki.qaq.irisin_5.1.4_iphoneos-arm64e.deb
-umbra.deb f06936f6ce5c5dc9246473225523ccb5f5ecb12279c58dbdac73771c530ccb37 https://github.com/owngoal-dev/Umbra/releases/download/v2.2.2/wiki.qaq.umbra_2.2.2_iphoneos-arm64e.deb
+# Packages to download: name, SHA-256, URL.
+# With "latest" in place of the SHA-256: a GitHub repository and how the file's name ends.
+# Every build then takes that file from the newest release.
+roothide.deb 9fc405e6fb1de6b2105bf5b5c481e9c18839f7dd92d64936922726ba4b52d6cf https://stripe.owngoal.dev/pool/main/iphoneos-arm64-roothide/1900/roothide/roothide_0.1.0-5_iphoneos-arm64e.deb
+icli.deb c7e8a63295581047598f11dca5af88045b73838632fd79daf4ef78c4889c762a https://github.com/owngoal-dev/icli/releases/download/1.2.1/com.icli.icli_1.2.1_iphoneos-arm64e.deb
+irisin.deb latest https://github.com/Lakr233/Irisin _iphoneos-arm64e.deb

@@ -33,11 +33,11 @@ int new_LSServer_RebuildApplicationDatabases() {
 
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         // Ensure jailbreak apps are re-added to the icon cache after the system reloads it.
-        char *const arguments[] = {"/usr/bin/uicache", "-a", NULL};
-        const char *uicachePath = jbroot(arguments[0]);
-        if (access(uicachePath, F_OK) == 0) {
+        char *const arguments[] = {"icli", "sb", "uicache", NULL};
+        const char *icliPath = jbroot("/basebin/icli");
+        if (access(icliPath, F_OK) == 0) {
             pid_t pid = 0;
-            int spawnError = posix_spawn(&pid, uicachePath, NULL, NULL, arguments, environ);
+            int spawnError = posix_spawn(&pid, icliPath, NULL, NULL, arguments, environ);
             if (spawnError == 0) {
                 cmd_wait_for_exit(pid);
             }

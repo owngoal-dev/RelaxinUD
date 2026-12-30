@@ -10,9 +10,12 @@
 #import <RelaxinPostJailbreak/RLXPostJailbreakExecution.h>
 
 #import "Bootstrap/RLXBootstrapFinalizer.h"
+#import "Engine/RLXCommand.h"
 #import "RLXActionRunner.h"
 
 #include <errno.h>
+
+#include <libjailbreak/jbroot.h>
 
 NSError *_Nullable RLXReinstallPackageManager(RLXEngineAction action,
                                               NSBundle *resourceBundle,
@@ -38,7 +41,15 @@ NSError *_Nullable RLXReinstallPackageManager(RLXEngineAction action,
                         }
                         return EIO;
                     }
-                    return 0;
+
+                    // The package's own script would do this, but icli does not run scripts.
+                    NSString *daemon = JBROOT_PATH(@"/Library/LaunchDaemons/wiki.qaq.irisind.plist");
+                    (void)rlx_run_icli(@[ @"svc", @"unload", daemon ], NULL);
+                    int loadStatus = rlx_run_icli(@[ @"svc", @"load", daemon ], NULL);
+                    if (loadStatus != 0 && failurePhase) {
+                        *failurePhase = @"load_irisind";
+                    }
+                    return loadStatus;
                 },
                 failurePhase);
         },

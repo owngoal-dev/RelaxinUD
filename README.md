@@ -9,17 +9,24 @@ The jailbreak environment of Relaxin, without any exploit.
 ## What it contains
 
 - **Relaxin**: the app, with the interface of the original.
-- **RelaxinEngine**: gets the kernelcache that fits the device, then prepares the bootstrap, starts BaseBin and restarts userspace.
+- **RelaxinEngine**: gets the kernelcache that fits the device, then prepares the jailbreak root, starts BaseBin and restarts userspace.
 - **RelaxinPostJailbreak**: the actions of an active environment, such as a userspace restart.
 - **BaseBin**: tweak injection, the list of apps without injection, the cleaning of `/var`, and the services that packages rely on.
-- The Procursus bootstrap, the package manager Irisin, and Umbra. `make resources` downloads them and checks their SHA-256.
+- **Irisin**: the package manager, always the newest release. It is the only app in a new jailbreak.
+- **icli**: a command-line tool in BaseBin that installs packages, starts services and registers apps, so that none of it needs a shell.
+
+## A new jailbreak
+
+A new jailbreak root has the `roothide` runtime, BaseBin and Irisin, and nothing else: no shell, no `dpkg`, no `sudo`. Choose the other packages in Irisin and install them with Bootstrap Install.
+
+To set a password, install `base`, `dash`, `sed`, `system-cmds` and `uikittools`, then use Reset Mobile Password in Relaxin.
 
 ## What was removed from Relaxin
 
 - Every kernel exploit, the PAC bypass, and the tables and tools that served them
 - Everything that hid the jailbreak from apps
 - tvOS, visionOS and Relaxin Lite
-- Sileo
+- Sileo, Umbra and the Procursus bootstrap archive
 - Installing Relaxin with TrollStore. BaseBin still knows apps from TrollStore Lite, which needs no exploit
 
 ## What is still missing
@@ -47,7 +54,7 @@ Relaxin builds for devices only, not for the simulator. You need Xcode 26 or lat
 | `make app` | `build/Relaxin.ipa`, signed ad hoc. The only product |
 | `make basebin` | Only BaseBin, which `make app` builds as well |
 | `make check` | Looks for exploit code and other platforms, for values that do not match `info_fields.h`, and for mixed error codes. `PRODUCTS=<path>` includes built files |
-| `make check-bootstrap` | Checks the bootstrap: signatures, setuid programs, sudo and libraries |
+| `make check-bootstrap` | Checks what a new jailbreak root starts from: permissions, signatures and libraries |
 
 An ad hoc signature works only where the kernel accepts it. iOS on an iPhone does not.
 
@@ -64,7 +71,7 @@ Put `autorun.json` into the data container of the app, or into `Relaxin.app` bef
 }
 ```
 
-The password is stored as plain text.
+The password is stored as plain text. It is set on the first run after the packages for it are installed.
 
 ## Credits
 

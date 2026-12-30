@@ -24,21 +24,21 @@ int RLXPostJailbreakRestartSpringBoard(NSString *_Nullable __strong *_Nullable f
             __block int resumeStatus = 0;
             int scopeStatus = RLXPostJailbreakRunUnsandboxed(
                 ^int {
-                    const char *sbreloadPath = JBROOT_PATH("/usr/bin/sbreload");
-                    if (!sbreloadPath) {
-                        RLXPostJailbreakSetFailurePhase(failurePhase, @"sbreload_path");
+                    const char *icliPath = JBROOT_PATH("/basebin/icli");
+                    if (!icliPath) {
+                        RLXPostJailbreakSetFailurePhase(failurePhase, @"icli_path");
                         spawnStatus = ENOENT;
                     } else {
                         errno = 0;
-                        spawnStatus = exec_cmd_suspended(&pid, sbreloadPath, NULL);
+                        spawnStatus = exec_cmd_suspended(&pid, icliPath, "sb", "respring", NULL);
                         if (spawnStatus != 0) {
-                            RLXPostJailbreakSetFailurePhase(failurePhase, @"sbreload_spawn");
+                            RLXPostJailbreakSetFailurePhase(failurePhase, @"respring_spawn");
                         }
                     }
 
                     if (spawnStatus == 0 && kill(pid, SIGCONT) != 0) {
                         resumeStatus = errno ?: EIO;
-                        RLXPostJailbreakSetFailurePhase(failurePhase, @"sbreload_resume");
+                        RLXPostJailbreakSetFailurePhase(failurePhase, @"respring_resume");
                     }
                     return spawnStatus;
                 },

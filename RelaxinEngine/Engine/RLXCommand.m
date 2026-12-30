@@ -12,6 +12,7 @@
 #include <spawn.h>
 #include <unistd.h>
 
+#include <libjailbreak/jbroot.h>
 #include <libjailbreak/roothider/common.h>
 #include <libjailbreak/util.h>
 
@@ -94,4 +95,18 @@ int rlx_run_command(char *const arguments[], NSString **output) {
     }
     close(descriptors[0]);
     return status;
+}
+
+int rlx_run_icli(NSArray<NSString *> *arguments, NSString **output) {
+    const char *path = JBROOT_PATH("/basebin/icli");
+    if (!path) {
+        return ENOENT;
+    }
+    char *command[arguments.count + 2];
+    command[0] = (char *)path;
+    for (NSUInteger index = 0; index < arguments.count; index++) {
+        command[index + 1] = (char *)arguments[index].fileSystemRepresentation;
+    }
+    command[arguments.count + 1] = NULL;
+    return rlx_run_command(command, output);
 }

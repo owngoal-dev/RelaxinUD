@@ -41,6 +41,7 @@ VENDOR_VMAPPLEPHYRW="$VENDOR_DIRECTORY/libvmapplephyrw"
 WORK_DIRECTORY="$ROOT_DIR/build/BaseBinWork"
 CACHE_DIRECTORY="$ROOT_DIR/build/BaseBinCaches"
 OUTPUT_DIRECTORY="$ROOT_DIR/build/BaseBinResources"
+ICLI_PACKAGE="$ROOT_DIR/build/BootstrapResources/icli.deb"
 LOCK_PATH="$ROOT_DIR/build/.BaseBinResources.lock"
 PLATFORM_SDK=iphoneos
 STAMP_PATH="$OUTPUT_DIRECTORY/.input-sha256"
@@ -67,6 +68,7 @@ if ! (cd "$VENDOR_ELLEKIT" && shasum -a 256 -c SHA256SUMS >/dev/null); then
     exit 65
 fi
 "$TOOL_CHECKER" xcode make gtar trustcache dpkg-deb git ldid rsync shasum
+"$ROOT_DIR/DevKit/Helpers/fetch-resources.sh" icli.deb
 
 if command -v gmake >/dev/null 2>&1; then
     GNU_MAKE="$(command -v gmake)"
@@ -177,6 +179,7 @@ calculate_basebin_input_fingerprint() {
         gtar --version | sed -n '1p'
         ldid 2>&1 | sed -n '1p'
         shasum -a 256 "$(command -v trustcache)"
+        shasum -a 256 <"$ICLI_PACKAGE"
     } | shasum -a 256 | awk '{print $1}'
 }
 
@@ -404,6 +407,7 @@ validate_build() {
         require_minimum_ios "$binary" arm64 arm64e
     done
 
+    require_architectures "$staged_root/icli" arm64
     require_architectures "$staged_root/forkfix.dylib" arm64e
     require_minimum_ios "$staged_root/forkfix.dylib" arm64e
 
@@ -490,6 +494,9 @@ IDOWNLOAD_VROOT_IMPORTS
         "$staged_root/idownloadd" \
         "$basebin_root/idownloadd/entitlements.plist"
     require_entitlements \
+        "$staged_root/icli" \
+        "$basebin_root/icli.entitlements"
+    require_entitlements \
         "$staged_root/jailbreakd" \
         "$basebin_root/jailbreakd/entitlements.plist"
     require_entitlements \
@@ -528,6 +535,7 @@ IDOWNLOAD_VROOT_IMPORTS
             basebin/fallback/CydiaSubstrate.framework/CydiaSubstrate \
             basebin/forkfix.dylib \
             basebin/hookd \
+            basebin/icli \
             basebin/idownloadd \
             basebin/jailbreakd \
             basebin/jbctl \
@@ -747,6 +755,12 @@ cp -p \
 cp -p \
     "$VENDOR_ELLEKIT/CydiaSubstrate.framework/.this_is_ellekit_not_substrate" \
     "$FALLBACK_FRAMEWORK/.this_is_ellekit_not_substrate"
+
+# icli comes from its release. It gets a signature that codesign accepts, with the same entitlements.
+dpkg-deb -x "$ICLI_PACKAGE" "$WORK_DIRECTORY/icli"
+ICLI_BINARY="$WORK_DIRECTORY/icli/usr/bin/icli"
+cp -p "$ICLI_BINARY" "$WORK_DIRECTORY/Vendor/Dopamine/BaseBin/_external/basebin/icli"
+ldid -e "$ICLI_BINARY" >"$WORK_DIRECTORY/Vendor/Dopamine/BaseBin/icli.entitlements"
 
 CLANG_DIRECTORY="$(dirname "$(xcrun --find clang)")"
 export PATH="$CLANG_DIRECTORY:$PATH"

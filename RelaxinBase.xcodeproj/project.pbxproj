@@ -98,14 +98,6 @@
 			);
 			target = 5BA5E0000000000000000015;
 		};
-		5BA5E0000000000000000014 = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				LICENSE,
-				README.md,
-			);
-			target = 5BA5E0000000000000000015;
-		};
 		5BA5E0000000000000000009 /* Configuration */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Configuration;
@@ -175,14 +167,6 @@
 			path = partial;
 			sourceTree = "<group>";
 		};
-		5BA5E000000000000000000F /* zstd */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				5BA5E0000000000000000014,
-			);
-			path = zstd;
-			sourceTree = "<group>";
-		};
 		5BA5E0000000000000000002 = {
 			isa = PBXGroup;
 			children = (
@@ -204,7 +188,6 @@
 				5BA5E000000000000000003F,
 				5BA5E000000000000000000D,
 				5BA5E000000000000000000E,
-				5BA5E000000000000000000F,
 			);
 			path = Vendor;
 			sourceTree = "<group>";
@@ -264,7 +247,6 @@
 				5BA5E000000000000000000A,
 				5BA5E000000000000000000D,
 				5BA5E000000000000000000E,
-				5BA5E000000000000000000F,
 			);
 			name = RelaxinEngine;
 			productName = RelaxinEngine;

@@ -19,14 +19,14 @@ int RLXPostJailbreakRefreshApps(NSString *_Nullable __strong *_Nullable failureP
         ^int {
             return RLXPostJailbreakRunUnsandboxed(
                 ^int {
-                    const char *uicachePath = JBROOT_PATH("/usr/bin/uicache");
-                    if (!uicachePath) {
-                        RLXPostJailbreakSetFailurePhase(failurePhase, @"uicache_path");
+                    const char *icliPath = JBROOT_PATH("/basebin/icli");
+                    if (!icliPath) {
+                        RLXPostJailbreakSetFailurePhase(failurePhase, @"icli_path");
                         return ENOENT;
                     }
 
                     errno = 0;
-                    int status = exec_cmd(uicachePath, "-a", NULL);
+                    int status = exec_cmd(icliPath, "sb", "uicache", NULL);
                     if (status != 0) {
                         RLXPostJailbreakSetFailurePhase(failurePhase, @"uicache");
                     }
