@@ -11,7 +11,7 @@ all: app
 
 help:
 	@echo "make app          Build, sign and pack build/Relaxin.ipa"
-	@echo "make resources    Download Irisin, icli and the roothide package"
+	@echo "make resources    Download Irisin, icli, the roothide package and trustcache"
 	@echo "make basebin      Build BaseBin and its packages into build/BaseBinResources"
 	@echo "                  CONFIGURATION=Debug for a debug build"
 	@echo "make check        Fail if exploit code or another platform is back, or if"

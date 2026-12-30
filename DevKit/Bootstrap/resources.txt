@@ -1,6 +1,8 @@
-# Packages to download: name, SHA-256, URL.
+# Files to download: name, SHA-256, URL.
 # With "latest" in place of the SHA-256: a GitHub repository and how the file's name ends.
 # Every build then takes that file from the newest release.
 roothide.deb 9fc405e6fb1de6b2105bf5b5c481e9c18839f7dd92d64936922726ba4b52d6cf https://stripe.owngoal.dev/pool/main/iphoneos-arm64-roothide/1900/roothide/roothide_0.1.0-5_iphoneos-arm64e.deb
 icli.deb c7e8a63295581047598f11dca5af88045b73838632fd79daf4ef78c4889c762a https://github.com/owngoal-dev/icli/releases/download/1.2.1/com.icli.icli_1.2.1_iphoneos-arm64e.deb
 irisin.deb latest https://github.com/Lakr233/Irisin _iphoneos-arm64e.deb
+# A tool of the build, for Macs with Apple silicon. It is not part of the app.
+trustcache 1e3a1272b08eb86cd5e7354fb63091ba5bce8baa4fdab09b31e4330dc3531e45 https://github.com/CRKatri/trustcache/releases/download/v2.0/trustcache_macos_arm64

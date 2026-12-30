@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Download the packages in DevKit/Bootstrap/resources.txt into build/BootstrapResources.
+# Download the files in DevKit/Bootstrap/resources.txt into build/BootstrapResources.
 # A file that already matches its SHA-256 is left alone.
 #
 # usage: fetch-resources.sh [name...]
