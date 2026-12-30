@@ -4,7 +4,7 @@ CC = clang
 RELAXIN_LEGACY_FRIDA_HOOKS ?= 0
 RELAXIN_APP_NAME ?= Relaxin
 
-CFLAGS = -framework Foundation -framework CoreServices -framework Security $(IOKIT_LDFLAGS) -I../.include -I../_external/modules/litehook/src -I../systemhook/src/roothider -Isrc -isysroot $(shell xcrun --sdk $(PLATFORM_SDK) --show-sdk-path) $(ARCH_FLAGS) $(MIN_VERSION_FLAG) -Wno-deprecated-declarations -fobjc-arc -O2 -DDEBUG=$(DEBUG) -DRELAXIN_LEGACY_FRIDA_HOOKS=$(RELAXIN_LEGACY_FRIDA_HOOKS) -DRELAXIN_APP_NAME='"$(RELAXIN_APP_NAME)"'
+CFLAGS = -Wall -framework Foundation -framework CoreServices -framework Security $(IOKIT_LDFLAGS) -I../.include -I../_external/modules/litehook/src -I../systemhook/src/roothider -Isrc -isysroot $(shell xcrun --sdk $(PLATFORM_SDK) --show-sdk-path) $(ARCH_FLAGS) $(MIN_VERSION_FLAG) -Wno-deprecated-declarations -fobjc-arc -O2 -DDEBUG=$(DEBUG) -DRELAXIN_LEGACY_FRIDA_HOOKS=$(RELAXIN_LEGACY_FRIDA_HOOKS) -DRELAXIN_APP_NAME='"$(RELAXIN_APP_NAME)"'
 LDFLAGS = -dynamiclib -rpath @loader_path/present -rpath @loader_path/fallback -L../.build -L../_external/lib -ljailbreak -lellekit -lbsm
 
 sign: $(TARGET)

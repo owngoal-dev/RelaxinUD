@@ -180,12 +180,13 @@ bool macho_is_mappable(MachO *macho) {
 
     cpu_type_t cputype = header->cputype;
     cpu_subtype_t cpusubtype = header->cpusubtype;
-    bool isLibrary = (header->filetype == MH_EXECUTE);
 
     if (cputype != CPU_TYPE_ARM64)
         return false;
 
 #ifdef __arm64e__
+
+    bool isLibrary = (header->filetype == MH_EXECUTE);
 
     if (cpusubtype == (CPU_SUBTYPE_ARM64E | CPU_SUBTYPE_ARM64E_ABI_V2)) {
         // New arm64e ABI always mappable on arm64e

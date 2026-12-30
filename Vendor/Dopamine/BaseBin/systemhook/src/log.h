@@ -12,7 +12,12 @@ void systemhook_log_error(const char *format, ...) __attribute__((format(printf,
 #if DEBUG
 #define SYSTEMHOOK_LOG_DEBUG(...) systemhook_log_debug(__VA_ARGS__)
 #else
-#define SYSTEMHOOK_LOG_DEBUG(...) do { } while (0)
+#define SYSTEMHOOK_LOG_DEBUG(...) \
+    do { \
+        if (0) { \
+            systemhook_log_debug(__VA_ARGS__); \
+        } \
+    } while (0)
 #endif
 
 #endif

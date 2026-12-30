@@ -42,6 +42,7 @@ static NSData *makeSynchronousRequest(NSString *url, NSError **error) {
 
     NSURLSessionDataTask *task = [session dataTaskWithURL:[NSURL URLWithString:url]
                                         completionHandler:^(NSData *taskData, NSURLResponse *response, NSError *error) {
+                                            (void)response;
                                             data = taskData;
                                             taskError = error;
                                             dispatch_semaphore_signal(semaphore);

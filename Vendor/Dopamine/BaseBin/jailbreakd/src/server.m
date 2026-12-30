@@ -61,7 +61,6 @@ void jailbreakd_received_message(mach_port_t port) {
         if (xpc_get_type(message) == XPC_TYPE_DICTIONARY) {
             audit_token_t auditToken = {0};
             xpc_dictionary_get_audit_token(message, &auditToken);
-            uid_t clientUID = audit_token_to_euid(auditToken);
             pid_t clientPID = audit_token_to_pid(auditToken);
 
             switch (messageID) {
@@ -166,6 +165,7 @@ void jailbreakd_received_message(mach_port_t port) {
 #if DEBUG
                 case JBD_MSG_TEST_CALL: {
                     int64_t result = EPERM;
+                    uid_t clientUID = audit_token_to_euid(auditToken);
                     if (clientUID == 0) {
                         JBD_TEST_ACTION action = (JBD_TEST_ACTION)xpc_dictionary_get_int64(message, "value");
                         switch (action) {

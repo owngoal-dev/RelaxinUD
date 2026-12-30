@@ -13,7 +13,12 @@ void JBLogErrorFunction(const char *format, ...) __attribute__((format(printf, 1
     JBLogDebugFunction(__VA_ARGS__); \
 } while (0)
 #else
-#define JBLogDebug(...) do { } while (0)
+#define JBLogDebug(...) \
+    do { \
+        if (0) { \
+            JBLogDebugFunction(__VA_ARGS__); \
+        } \
+    } while (0)
 #endif
 
 #define JBLogError(...) do { \

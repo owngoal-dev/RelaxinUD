@@ -32,6 +32,7 @@ CFLAGS := \
 	$(MIN_VERSION_FLAG) \
 	-fobjc-arc \
 	-fblocks \
+	-Wall \
 	-Werror \
 	-O2 \
 	-DDEBUG=$(DEBUG)

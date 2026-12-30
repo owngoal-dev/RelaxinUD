@@ -3,7 +3,7 @@ DEBUG ?= 0
 
 CHOMA_DYLIB_PATH ?= 0
 CHOMA_PATH       ?= external/ChOma
-CFLAGS            = -O2 -framework Foundation -I$(CHOMA_PATH)/include -DDEBUG=$(DEBUG)
+CFLAGS            = -Wall -O2 -framework Foundation -I$(CHOMA_PATH)/include -DDEBUG=$(DEBUG)
 CFLAGS_MACOS      = $(CFLAGS)
 CFLAGS_IOS        = $(CFLAGS) -isysroot $(shell xcrun --sdk $(PLATFORM_SDK) --show-sdk-path) $(MIN_VERSION_FLAG) $(ARCH_FLAGS)
 LDFLAGS           = -lcompression

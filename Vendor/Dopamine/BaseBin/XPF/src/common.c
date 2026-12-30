@@ -173,6 +173,7 @@ static uint64_t xpf_find_PT_INDEX_MAX(void) {
 
     arm64_register movReg;
     int r = arm64_dec_mov_imm(pfsec_read32(textSection, movAddr), &movReg, NULL, NULL, NULL);
+    XPF_ASSERT(r == 0);
 
     uint32_t strInst = 0, strMask = 0;
     arm64_gen_str_imm(0, LDR_STR_TYPE_UNSIGNED, movReg, ARM64_REG_ANY, OPT_UINT64_NONE, &strInst, &strMask);
