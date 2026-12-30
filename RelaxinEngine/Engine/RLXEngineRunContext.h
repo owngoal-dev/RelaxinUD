@@ -19,7 +19,6 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property(nonatomic, copy, readonly) NSDictionary<RLXEngineManifestKey, NSString *> *manifest;
 @property(nonatomic, strong, readonly) RLXRuntimeEnvironment *runtimeEnvironment;
-@property(nonatomic, copy, readonly) NSArray<NSString *> *additionalBootstrapPackageResourceNames;
 
 @property(nonatomic, copy, nullable) NSDictionary<RLXEngineManifestKey, NSString *> *confirmedTarget;
 
@@ -49,8 +48,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)discardKernelAccess;
 
 - (instancetype)initWithManifest:(NSDictionary<RLXEngineManifestKey, NSString *> *)manifest
-                         runtimeEnvironment:(RLXRuntimeEnvironment *)runtimeEnvironment
-    additionalBootstrapPackageResourceNames:(NSArray<NSString *> *)packageResourceNames NS_DESIGNATED_INITIALIZER;
+              runtimeEnvironment:(RLXRuntimeEnvironment *)runtimeEnvironment NS_DESIGNATED_INITIALIZER;
 - (instancetype)init NS_UNAVAILABLE;
 
 @end

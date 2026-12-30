@@ -1,6 +1,5 @@
 #include "common.h"
 #include "envbuf.h"
-#include "launchd.h"
 #include "private.h"
 #include "roothider.h"
 
@@ -458,6 +457,7 @@ int execve_hook_shared(const char *path,
     return r;
 }
 
+#if RELAXIN_LEGACY_FRIDA_HOOKS
 kern_return_t vm_allocate_nearby(vm_map_t targetTask,
                                  vm_address_t fromArea,
                                  vm_size_t fromAreaSize,
@@ -538,6 +538,7 @@ __attribute__((noinline, naked)) volatile void *get_tpidrr0_el0(void) {
     __asm("mrs x0, tpidrro_el0");
     __asm("ret");
 }
+#endif
 
 kern_return_t litehook_hook_memory_hookd(void *target, void *source, size_t sourceSize) {
     kern_return_t status = hookd_hook(mach_task_self_, (uint64_t)target, source, sourceSize);

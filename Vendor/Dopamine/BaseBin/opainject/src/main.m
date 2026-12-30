@@ -11,7 +11,6 @@
 #import <mach-o/nlist.h>
 #import <mach-o/reloc.h>
 #import <mach/mach.h>
-#import <sandbox.h>
 #import <spawn.h>
 #import <stdio.h>
 #import <stdlib.h>

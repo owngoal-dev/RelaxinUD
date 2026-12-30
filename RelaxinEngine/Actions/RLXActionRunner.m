@@ -15,34 +15,14 @@
 
 NSString *_Nullable RLXEngineActionName(RLXEngineAction action) {
     switch (action) {
-        case RLXEngineActionRestartSpringBoard:
-            return @"Restart SpringBoard";
-        case RLXEngineActionRestartUserspace:
-            return @"Restart Userspace";
-        case RLXEngineActionRefreshJailbreakApps:
-            return @"Refresh Jailbreak Apps";
-        case RLXEngineActionResetJailbreakPassword:
-            return @"Reset Mobile Password";
-        case RLXEngineActionRemoveJailbreak:
-            return @"Remove Jailbreak";
         case RLXEngineActionReinstallIrisin:
             return @"Reinstall Irisin";
     }
     return nil;
 }
 
-NSString *_Nullable RLXEngineActionIdentifier(RLXEngineAction action) {
+static NSString *_Nullable RLXEngineActionIdentifier(RLXEngineAction action) {
     switch (action) {
-        case RLXEngineActionRestartSpringBoard:
-            return @"restart_springboard";
-        case RLXEngineActionRestartUserspace:
-            return @"restart_userspace";
-        case RLXEngineActionRefreshJailbreakApps:
-            return @"refresh_jailbreak_apps";
-        case RLXEngineActionResetJailbreakPassword:
-            return @"reset_mobile_password";
-        case RLXEngineActionRemoveJailbreak:
-            return @"remove_jailbreak";
         case RLXEngineActionReinstallIrisin:
             return @"reinstall_irisin";
     }

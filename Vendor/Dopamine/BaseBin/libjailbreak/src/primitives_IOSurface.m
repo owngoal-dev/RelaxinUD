@@ -25,46 +25,13 @@ static bool iosurface_read_pointer_field(uint64_t object,
         return false;
     }
 
-    size_t readSize = max(gPrimitives.krwMinSafeReadSize, sizeof(uint64_t));
-    if (readSize > objectSize) {
-        return false;
-    }
-
-    uint32_t readOffset = fieldOffset;
-    size_t valueOffset = 0;
-    if (readSize > sizeof(uint64_t)) {
-        readOffset = objectSize - (uint32_t)readSize;
-        if (fieldOffset < readOffset || fieldOffset + sizeof(uint64_t) > readOffset + readSize) {
-            return false;
-        }
-        valueOffset = fieldOffset - readOffset;
-    }
-
-    uint8_t *buffer = calloc(1, readSize);
-    if (!buffer) {
-        return false;
-    }
-    int status = kreadbuf(object + readOffset, buffer, readSize);
     uint64_t rawPointer = 0;
-    if (status == 0) {
-        memcpy(&rawPointer, buffer + valueOffset, sizeof(rawPointer));
-    }
-    free(buffer);
-    if (status != 0) {
+    if (kreadbuf(object + fieldOffset, &rawPointer, sizeof(rawPointer)) != 0) {
         return false;
     }
 
     *pointerOut = UNSIGN_PTR(rawPointer);
     return true;
-}
-
-uint64_t IOSurfaceRootUserClient_get_surfaceClientById(uint64_t rootUserClient, uint32_t surfaceId) {
-    uint64_t surfaceClientsArray = kread_ptr(rootUserClient + 0x118);
-    return kread_ptr(surfaceClientsArray + (sizeof(uint64_t) * surfaceId));
-}
-
-uint64_t IOSurfaceClient_get_surface(uint64_t surfaceClient) {
-    return kread_ptr(surfaceClient + 0x40);
 }
 
 uint64_t IOSurfaceSendRight_get_surface(uint64_t surfaceSendRight) {
@@ -78,13 +45,6 @@ uint64_t IOSurface_get_ranges(uint64_t surface) {
     }
     uint64_t ranges = 0;
     return kreadbuf(surface + koffsetof(IOSurface, ranges), &ranges, sizeof(ranges)) == 0 ? UNSIGN_PTR(ranges) : 0;
-}
-
-int IOSurface_set_ranges(uint64_t surface, uint64_t ranges) {
-    if (!iosurface_kernel_pointer_is_valid(surface) || !koffsetof(IOSurface, ranges)) {
-        return EINVAL;
-    }
-    return kwrite64(surface + koffsetof(IOSurface, ranges), ranges);
 }
 
 uint64_t IOSurface_get_memoryDescriptor(uint64_t surface) {
@@ -102,14 +62,6 @@ uint64_t IOMemoryDescriptor_get_ranges(uint64_t memoryDescriptor) {
         return 0;
     }
     return kread_ptr(memoryDescriptor + 0x60);
-}
-
-int IOMemoryDescriptor_set_ranges(uint64_t memoryDescriptor, uint64_t ranges) {
-    return kwrite64(memoryDescriptor + 0x60, ranges);
-}
-
-uint64_t IOMemoryDescriptor_get_size(uint64_t memoryDescriptor) {
-    return kread64(memoryDescriptor + 0x50);
 }
 
 void IOMemoryDescriptor_set_size(uint64_t memoryDescriptor, uint64_t size) {
@@ -138,13 +90,6 @@ uint32_t IOSurface_get_rangeCount(uint64_t surface) {
     }
     uint32_t rangeCount = 0;
     return kreadbuf(surface + koffsetof(IOSurface, rangeCount), &rangeCount, sizeof(rangeCount)) == 0 ? rangeCount : 0;
-}
-
-int IOSurface_set_rangeCount(uint64_t surface, uint32_t rangeCount) {
-    if (!iosurface_kernel_pointer_is_valid(surface) || !koffsetof(IOSurface, rangeCount)) {
-        return EINVAL;
-    }
-    return kwrite32(surface + koffsetof(IOSurface, rangeCount), rangeCount);
 }
 
 static uint64_t iosurface_port_get_send_right(mach_port_t surfaceMachPort) {
@@ -184,15 +129,6 @@ static mach_port_t iosurface_map_get_surface_port(uint64_t magic, uint32_t cache
     return port;
 }
 
-struct IOSurface_toCleanup {
-    uint64_t descriptor;
-    uint64_t origRanges;
-    uint64_t *fakeRangesUA;
-};
-
-struct IOSurface_toCleanup *cleanups = NULL;
-unsigned cleanupsCount = 0;
-
 int IOSurface_map_withCacheMode(uint64_t pa, uint64_t size, void **uaddr, uint32_t cacheMode) {
     if (!uaddr || !size) {
         return EINVAL;
@@ -214,22 +150,8 @@ int IOSurface_map_withCacheMode(uint64_t pa, uint64_t size, void **uaddr, uint32
         return EIO;
     }
 
-    if (gPrimitives.krwMinSafeReadSize > 0x10) {
-        // If the primitive we have cannot read <=0x10 bytes at a time, we need to create our own struct
-        // And later clean it up when we have a better primitive in IOSurface_map_cleanup
-        uint64_t *fakeRanges = malloc(2 * sizeof(uint64_t));
-        fakeRanges[0] = pa;
-        fakeRanges[1] = size;
-
-        IOMemoryDescriptor_set_ranges(desc, phystokv(vtophys(ttep_self(), (uint64_t)fakeRanges)));
-        cleanups = realloc(cleanups, ++cleanupsCount * sizeof(struct IOSurface_toCleanup));
-        cleanups[cleanupsCount - 1].descriptor = desc;
-        cleanups[cleanupsCount - 1].origRanges = ranges;
-        cleanups[cleanupsCount - 1].fakeRangesUA = fakeRanges;
-    } else {
-        kwrite64(ranges, pa);
-        kwrite64(ranges + 8, size);
-    }
+    kwrite64(ranges, pa);
+    kwrite64(ranges + 8, size);
 
     IOMemoryDescriptor_set_size(desc, size);
 
@@ -270,24 +192,6 @@ int IOSurface_map_withCacheMode(uint64_t pa, uint64_t size, void **uaddr, uint32
 
 int IOSurface_map(uint64_t pa, uint64_t size, void **uaddr) {
     return IOSurface_map_withCacheMode(pa, size, uaddr, 0);
-}
-
-void IOSurface_map_cleanup(void) {
-    if (cleanupsCount == 0)
-        return;
-
-    for (unsigned i = 0; i < cleanupsCount; i++) {
-        uint64_t desc = cleanups[i].descriptor;
-        uint64_t origRanges = cleanups[i].origRanges;
-        uint64_t *fakeRangesUA = cleanups[i].fakeRangesUA;
-
-        IOMemoryDescriptor_set_ranges(desc, origRanges);
-        free(fakeRangesUA);
-    }
-
-    free(cleanups);
-    cleanups = NULL;
-    cleanupsCount = 0;
 }
 
 #define IOSURFACE_KALLOC_GRANULE 0x10ULL
@@ -405,11 +309,6 @@ static int iosurface_kalloc_allocate(uint64_t *addressOut, uint64_t size, bool g
 
     JBLogError("IOSurface kalloc failed phase=resolve attempts=%u size=0x%llx", IOSURFACE_KALLOC_ATTEMPTS, size);
     return EIO;
-}
-
-uint64_t IOSurface_kalloc(uint64_t size, bool global) {
-    uint64_t address = 0;
-    return iosurface_kalloc_allocate(&address, size, global) == 0 ? address : 0;
 }
 
 int IOSurface_kalloc_global(uint64_t *addressOut, uint64_t size) {

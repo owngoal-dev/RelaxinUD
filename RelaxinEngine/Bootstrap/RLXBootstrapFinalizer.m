@@ -66,7 +66,6 @@ static NSError *rlx_finalization_error(NSString *phase,
 @implementation RLXBootstrapFinalizer {
     NSBundle *_resourceBundle;
     NSURL *_temporaryDirectoryURL;
-    NSArray<NSString *> *_additionalPackageResourceNames;
     BOOL _skipsInitialPrompts;
     NSString *_defaultPassword;
 }
@@ -111,14 +110,12 @@ static NSError *rlx_finalization_error(NSString *phase,
 
 - (instancetype)initWithResourceBundle:(NSBundle *)resourceBundle
                  temporaryDirectoryURL:(NSURL *)temporaryDirectoryURL
-        additionalPackageResourceNames:(NSArray<NSString *> *)packageResourceNames
                    skipsInitialPrompts:(BOOL)skipsInitialPrompts
                        defaultPassword:(NSString *)defaultPassword {
     self = [super init];
     if (self) {
         _resourceBundle = resourceBundle;
         _temporaryDirectoryURL = [temporaryDirectoryURL copy];
-        _additionalPackageResourceNames = [packageResourceNames copy];
         _skipsInitialPrompts = skipsInitialPrompts;
         NSCharacterSet *controlCharacters = NSCharacterSet.controlCharacterSet;
         BOOL validPassword = defaultPassword.length > 0 &&
@@ -155,11 +152,6 @@ static NSError *rlx_finalization_error(NSString *phase,
     [self prepareAccounts];
 
     error = [self updateBundledPackages];
-    if (error) {
-        return error;
-    }
-
-    error = [self installAdditionalPackages];
     if (error) {
         return error;
     }
@@ -337,23 +329,6 @@ static NSError *rlx_finalization_error(NSString *phase,
         if (error) {
             return error;
         }
-    }
-    return nil;
-}
-
-- (nullable NSError *)installAdditionalPackages {
-    rlx_log_finalization([NSString
-        stringWithFormat:@"phase=additional_packages count=%lu", (unsigned long)_additionalPackageResourceNames.count]);
-    for (NSString *packageResourceName in _additionalPackageResourceNames) {
-        rlx_log_finalization(
-            [NSString stringWithFormat:@"phase=install_additional_package begin package=%@", packageResourceName]);
-        NSError *error = [RLXBootstrapFinalizer installBundledPackageNamed:packageResourceName
-                                                            resourceBundle:_resourceBundle];
-        if (error) {
-            return error;
-        }
-        rlx_log_finalization(
-            [NSString stringWithFormat:@"phase=install_additional_package completed package=%@", packageResourceName]);
     }
     return nil;
 }

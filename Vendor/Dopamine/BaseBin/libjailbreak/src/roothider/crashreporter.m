@@ -97,7 +97,6 @@ static crash_reporter_state gCrashReporterState = kCrashReporterStateNotActive;
 // Keep the exception port detached until every overlapping spawn has finished.
 static unsigned int gCrashReporterPauseCount = 0;
 mach_port_t gExceptionPort = MACH_PORT_NULL;
-dispatch_queue_t gExceptionQueue = NULL;
 pthread_t gExceptionThread = 0;
 
 static kern_return_t crashreporter_install_exception_port(exception_behavior_t behavior);

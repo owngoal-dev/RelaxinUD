@@ -176,24 +176,9 @@ bool xpf_supported_15up(void) {
     return xpf_darwin_version_at_least(21, 0, 0);
 }
 
-// iOS 15 and below
-bool xpf_supported_15down(void) {
-    return !xpf_darwin_version_at_least(22, 0, 0);
-}
-
 // iOS 16 and above
 bool xpf_supported_16up(void) {
     return xpf_darwin_version_at_least(22, 0, 0);
-}
-
-// iOS 16 and below
-bool xpf_supported_16down(void) {
-    return !xpf_darwin_version_at_least(23, 0, 0);
-}
-
-// iOS 17 and above
-bool xpf_supported_17up(void) {
-    return xpf_darwin_version_at_least(24, 0, 0);
 }
 
 static bool xpf_task_uses_legacy_layout(void) {
@@ -203,11 +188,6 @@ static bool xpf_task_uses_legacy_layout(void) {
 
 static bool xpf_task_has_security_config(void) {
     return !xpf_task_uses_legacy_layout();
-}
-
-// iOS 15.x and 16.x
-bool xpf_supported_1516(void) {
-    return xpf_supported_15up() && xpf_supported_16down();
 }
 
 bool xpf_sptm_supported(void) {
@@ -294,12 +274,6 @@ XPFSet gSandboxSet = {.name = "sandbox",
                           NULL,
                       }};
 
-XPFSet gPhysRWSet = {.name = "physrw",
-                     .supported = xpf_supported_always,
-                     .metrics = {
-                         NULL,
-                     }};
-
 XPFSet gDevModeSet = {
     .name = "devmode",
     .supported = xpf_supported_16up,
@@ -330,7 +304,6 @@ XPFSet *gSets[] = {
     &gStructSecurityConfigSet,
     &gTrustcache16Set,
     &gTrustcacheSPTMSet,
-    &gPhysRWSet,
     &gDevModeSet,
     &gIOSurfaceSet,
 };
@@ -473,7 +446,6 @@ int xpf_start_with_image_paths(const char *kernelPath, const char *optSptmPath, 
     gXPF.kernelIsFileset = macho_get_filetype(gXPF.kernel) == MH_FILESET;
 
     gXPF.kernelTextSection = xpf_pfsec_init("com.apple.kernel", "__TEXT_EXEC", "__text");
-    gXPF.kernelPinstSection = xpf_pfsec_init("com.apple.kernel", "__LAST", "__pinst");
 
     // check if SPTM devices or not
     gXPF.kernelPPLTextSection = xpf_pfsec_init("com.apple.kernel", "__PPLTEXT", "__text");
@@ -488,25 +460,15 @@ int xpf_start_with_image_paths(const char *kernelPath, const char *optSptmPath, 
     gXPF.kernelBootdataInit = xpf_pfsec_init("com.apple.kernel", "__BOOTDATA", "__init");
 
     if (gXPF.kernelIsFileset) {
-        gXPF.kernelAMFITextSection = xpf_pfsec_init("com.apple.driver.AppleMobileFileIntegrity",
-                                                    "__TEXT_EXEC",
-                                                    "__text");
-        gXPF.kernelAMFIStringSection = xpf_pfsec_init("com.apple.driver.AppleMobileFileIntegrity",
-                                                      "__TEXT",
-                                                      "__cstring");
-        gXPF.kernelAMFIDataSection = xpf_pfsec_init("com.apple.driver.AppleMobileFileIntegrity", "__DATA", "__data");
         gXPF.kernelSandboxTextSection = xpf_pfsec_init("com.apple.security.sandbox", "__TEXT_EXEC", "__text");
         gXPF.kernelSandboxStringSection = xpf_pfsec_init("com.apple.security.sandbox", "__TEXT", "__cstring");
-        gXPF.kernelSandboxOSLogSection = xpf_pfsec_init("com.apple.security.sandbox", "__TEXT", "__os_log");
         gXPF.kernelIOSurfaceTextSection = xpf_pfsec_init("com.apple.iokit.IOSurface", "__TEXT_EXEC", "__text");
         gXPF.kernelIOSurfaceStringSection = xpf_pfsec_init("com.apple.iokit.IOSurface", "__TEXT", "__cstring");
         gXPF.kernelIOSurfaceOSLogSection = xpf_pfsec_init("com.apple.iokit.IOSurface", "__TEXT", "__os_log");
         gXPF.kernelInfoPlistSection = xpf_pfsec_init("com.apple.security.AppleImage4", "__TEXT", "__info_plist");
     } else {
-        gXPF.kernelPrelinkDataSection = xpf_pfsec_init(NULL, "__PRELINK_DATA", "__data");
         gXPF.kernelPrelinkTextSection = xpf_pfsec_init(NULL, "__PRELINK_TEXT", "__text");
         gXPF.kernelPLKTextSection = xpf_pfsec_init(NULL, "__PLK_TEXT_EXEC", "__text");
-        gXPF.kernelKmodInfoSection = xpf_pfsec_init(NULL, "__PRELINK_INFO", "__kmod_info");
         gXPF.kernelPrelinkInfoSection = xpf_pfsec_init(NULL, "__PRELINK_INFO", "__info");
     }
 
@@ -682,14 +644,6 @@ uint64_t xpf_item_resolve(const char *name) {
     return 0;
 }
 
-void xpf_print_all_items(void) {
-    XPFItem *item = gXPF.firstItem;
-    while (item) {
-        printf("0x%016llx <- %s\n", xpf_item_resolve(item->name), item->name);
-        item = item->nextItem;
-    }
-}
-
 uint64_t xpfsec_decode_pointer(PFSection *section, uint64_t vmaddr, uint64_t value) {
     if ((value & 0xffff000000000000) != 0xffff000000000000) {
         // Chained fixups, other stuff
@@ -712,11 +666,6 @@ XPFSet *xpf_find_set(const char *name, bool *foundUnsupported) {
         }
     }
     return false;
-}
-
-bool xpf_set_is_supported(const char *name) {
-    XPFSet *set = xpf_find_set(name, NULL);
-    return set != NULL;
 }
 
 int xpf_offset_dictionary_add_set(xpc_object_t xdict, XPFSet *set) {
@@ -833,18 +782,10 @@ void xpf_stop(void) {
         pfsec_free(gXPF.kernelDataSection);
     if (gXPF.kernelOSLogSection)
         pfsec_free(gXPF.kernelOSLogSection);
-    if (gXPF.kernelAMFITextSection)
-        pfsec_free(gXPF.kernelAMFITextSection);
-    if (gXPF.kernelAMFIStringSection)
-        pfsec_free(gXPF.kernelAMFIStringSection);
-    if (gXPF.kernelAMFIDataSection)
-        pfsec_free(gXPF.kernelAMFIDataSection);
     if (gXPF.kernelSandboxTextSection)
         pfsec_free(gXPF.kernelSandboxTextSection);
     if (gXPF.kernelSandboxStringSection)
         pfsec_free(gXPF.kernelSandboxStringSection);
-    if (gXPF.kernelSandboxOSLogSection)
-        pfsec_free(gXPF.kernelSandboxOSLogSection);
     if (gXPF.kernelIOSurfaceTextSection)
         pfsec_free(gXPF.kernelIOSurfaceTextSection);
     if (gXPF.kernelIOSurfaceStringSection)
@@ -853,8 +794,8 @@ void xpf_stop(void) {
         pfsec_free(gXPF.kernelIOSurfaceOSLogSection);
     if (gXPF.kernelPrelinkTextSection)
         pfsec_free(gXPF.kernelPrelinkTextSection);
-    if (gXPF.kernelPrelinkDataSection)
-        pfsec_free(gXPF.kernelPrelinkDataSection);
+    if (gXPF.kernelPrelinkInfoSection)
+        pfsec_free(gXPF.kernelPrelinkInfoSection);
     if (gXPF.kernelBootdataInit)
         pfsec_free(gXPF.kernelBootdataInit);
     if (gXPF.kernelPLKTextSection)

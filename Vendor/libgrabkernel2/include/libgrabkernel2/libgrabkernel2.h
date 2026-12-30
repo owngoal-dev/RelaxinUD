@@ -18,22 +18,6 @@ bool grab_kernelcache_for_with_error(NSString *osStr,
                                      NSString *boardconfig,
                                      NSString *outPath,
                                      NSError **error);
-bool grab_kernelcache_for_hardware_with_error(NSString *osStr,
-                                              NSString *build,
-                                              NSNumber *chipID,
-                                              NSNumber *boardID,
-                                              NSString *outPath,
-                                              NSError **error);
-bool grab_kernelcache_for_with_digest(NSString *osStr,
-                                      NSString *build,
-                                      NSString *modelIdentifier,
-                                      NSString *boardconfig,
-                                      NSString *outPath,
-                                      NSData **expectedDigest,
-                                      NSError **error);
-bool verify_kernelcache_digest(NSString *path,
-                               NSData *expectedDigest,
-                               NSError **error);
 
 // Uses details of the current device
 bool download_kernelcache(NSString *zipURL, bool isOTA, NSString *outPath);

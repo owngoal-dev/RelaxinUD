@@ -12,13 +12,11 @@
 @implementation RLXEngineRunContext
 
 - (instancetype)initWithManifest:(NSDictionary<RLXEngineManifestKey, NSString *> *)manifest
-                         runtimeEnvironment:(RLXRuntimeEnvironment *)runtimeEnvironment
-    additionalBootstrapPackageResourceNames:(NSArray<NSString *> *)packageResourceNames {
+              runtimeEnvironment:(RLXRuntimeEnvironment *)runtimeEnvironment {
     self = [super init];
     if (self) {
         _manifest = [manifest copy];
         _runtimeEnvironment = runtimeEnvironment;
-        _additionalBootstrapPackageResourceNames = [packageResourceNames copy];
     }
     return self;
 }

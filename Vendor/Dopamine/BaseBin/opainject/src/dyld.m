@@ -205,44 +205,6 @@ vm_address_t remoteDlSym(task_t task, vm_address_t imageAddress, const char *sym
     return outAddr;
 }
 
-vm_address_t remoteDlSymFindImage(task_t task, vm_address_t allImageInfoAddr, const char *symbolName, char **imageOut) {
-    __block vm_address_t outAddr = 0;
-    __block BOOL *stop1_b;
-
-    iterateImages(task, allImageInfoAddr, ^(char *imageFilePath, struct dyld_image_info *imageInfo, BOOL *stop1) {
-        stop1_b = stop1;
-        iterateSymbols(task,
-                       (vm_address_t)imageInfo->imageLoadAddress,
-                       ^(const char *iterSymbolName, const char *type, vm_address_t value, BOOL *stop2) {
-                           if (strcmp(type, "N_SECT") == 0) {
-                               if (strcmp(iterSymbolName, symbolName) == 0) {
-                                   outAddr = value;
-                                   if (imageOut) {
-                                       *imageOut = strdup(imageFilePath);
-                                   }
-                                   *stop2 = YES;
-                                   *stop1_b = YES;
-                               }
-                           }
-                       });
-    });
-    return outAddr;
-}
-
-void printImages(task_t task, vm_address_t imageStartPtr) {
-    iterateImages(task, imageStartPtr, ^(char *imageFilePath, struct dyld_image_info *imageInfo, BOOL *stop) {
-        printf("Image %s - %llX\n", imageFilePath, (uint64_t)imageInfo->imageLoadAddress);
-    });
-}
-
-void printSymbols(task_t task, vm_address_t imageAddress) {
-    iterateSymbols(task, imageAddress, ^(const char *iterSymbolName, const char *type, vm_address_t value, BOOL *stop) {
-        if (strcmp(type, "N_SECT") == 0) {
-            printf("Symbol %s - %llX\n", iterSymbolName, (uint64_t)value);
-        }
-    });
-}
-
 vm_address_t scanMemory(task_t task, vm_address_t begin, size_t size, char *memory, size_t memorySize, int alignment) {
     //printf("scanMemory(%llX, %ld)\n", (uint64_t)begin, size);
 

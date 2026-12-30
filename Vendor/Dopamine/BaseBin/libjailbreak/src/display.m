@@ -6,10 +6,8 @@
 #import <IOMobileFramebuffer/IOMobileFramebuffer.h>
 #import <IOSurface/IOSurfaceRef.h>
 #import <ImageIO/ImageIO.h>
-#import <UIKit/UIKit.h>
 #import <dlfcn.h>
 #import <errno.h>
-#import <sys/stat.h>
 
 #define RADIANS(degrees) ( degrees * M_PI / 180 )
 
@@ -55,7 +53,7 @@ static int drawctx_update(struct drawctx *context) {
     return beginStatus ?: layerStatus ?: endStatus;
 }
 
-IOMobileFramebufferReturn find_target_display(IOMobileFramebufferRef *pointer) {
+static IOMobileFramebufferReturn find_target_display(IOMobileFramebufferRef *pointer) {
     if (!pointer)
         return -1;
 
@@ -67,7 +65,7 @@ IOMobileFramebufferReturn find_target_display(IOMobileFramebufferRef *pointer) {
     return r;
 }
 
-CGSize find_display_size(void) {
+static CGSize find_display_size(void) {
     CGSize displaySize = CGSizeMake(0, 0);
 
     IOMobileFramebufferRef targetDisplay;
@@ -93,7 +91,7 @@ CGSize find_display_size(void) {
     return displaySize;
 }
 
-IOSurfaceRef create_iosurface_for_display(IOMobileFramebufferDisplaySize size, uint32_t cacheMode) {
+static IOSurfaceRef create_iosurface_for_display(IOMobileFramebufferDisplaySize size, uint32_t cacheMode) {
     size_t bytesPerRow = IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, 4 * size.width);
 
     NSDictionary *properties = @{
@@ -194,11 +192,11 @@ void drawctx_free(struct drawctx *context) {
     free(context);
 }
 
-int draw_image_to_buf(CGImageRef cgImage,
-                      IOMobileFramebufferDisplaySize size,
-                      CGFloat rotation,
-                      void **bufOut,
-                      size_t *bufSizeOut) {
+static int render_image_to_buffer(CGImageRef cgImage,
+                                  IOMobileFramebufferDisplaySize size,
+                                  CGFloat rotation,
+                                  void **bufOut,
+                                  size_t *bufSizeOut) {
     size_t bytesPerRow = IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, 4 * size.width);
 
     int retval = -1;
@@ -269,7 +267,7 @@ finish:
     return retval;
 }
 
-BOOL is_ipad(void) {
+static BOOL is_ipad(void) {
     CFStringRef deviceClass = MGCopyAnswer(CFSTR("DeviceClass"));
     if (!deviceClass)
         return NO;
@@ -278,7 +276,7 @@ BOOL is_ipad(void) {
     return result;
 }
 
-CGFloat get_main_screen_rotation(void) {
+static CGFloat get_main_screen_rotation(void) {
     if (is_ipad()) {
         CFNumberRef mainScreenOrientationNum = MGCopyAnswer(CFSTR("main-screen-orientation"));
         if (mainScreenOrientationNum) {
@@ -320,32 +318,6 @@ CGFloat get_main_screen_rotation(void) {
     return 0;
 }
 
-int draw_image_to_buf_for_main_screen(CGImageRef image, void **bufOut, size_t *bufSizeOut) {
-    return draw_image_to_buf(image, find_display_size(), get_main_screen_rotation(), bufOut, bufSizeOut);
-}
-
-int drawctx_draw_raw_path(struct drawctx *context, const char *path) {
-    if (!context || !context->base || !path)
-        return EINVAL;
-    bool worked = false;
-    int fd = open(path, O_RDONLY);
-    if (fd >= 0) {
-        struct stat s;
-        if (fstat(fd, &s) == 0) {
-            size_t displayBufSize = context->size.height * context->bytesPerRow;
-            if (displayBufSize == s.st_size) {
-                worked = read(fd, context->base, s.st_size) == s.st_size;
-            }
-        }
-        close(fd);
-    }
-
-    if (!worked)
-        return -1;
-
-    return drawctx_update(context);
-}
-
 static CGImageRef load_image(const char *image_path) {
     CFURLRef imageURL = NULL;
     CGImageSourceRef cgImageSource = NULL;
@@ -376,97 +348,7 @@ finish:
     return cgImage;
 }
 
-int save_image_bitmap_to_plist(CGImageRef imageRef, const char *outPath) {
-    if (!imageRef)
-        return -1;
-
-    CGDataProviderRef dataProvider = CGImageGetDataProvider(imageRef);
-    if (!dataProvider)
-        return -1;
-    CFDataRef data = CGDataProviderCopyData(dataProvider);
-    if (!data)
-        return -1;
-
-    NSDictionary *imagePlist = @{
-        @"width" : @(CGImageGetWidth(imageRef)),
-        @"height" : @(CGImageGetHeight(imageRef)),
-        @"bitsPerComponent" : @(CGImageGetBitsPerComponent(imageRef)),
-        @"bitsPerPixel" : @(CGImageGetBitsPerPixel(imageRef)),
-        @"bytesPerRow" : @(CGImageGetBytesPerRow(imageRef)),
-        @"bitmapData" : (__bridge id)data,
-    };
-
-    CFRelease(data);
-
-    return [imagePlist writeToURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:outPath]] error:nil] != true;
-}
-
-CGImageRef load_image_from_bitmap_plist(const char *bitmapPlistPath) {
-    NSDictionary *imagePlist = [NSDictionary
-        dictionaryWithContentsOfURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:bitmapPlistPath]]
-                              error:nil];
-    if (!imagePlist)
-        return NULL;
-
-    size_t width = ((NSNumber *)imagePlist[@"width"]).unsignedLongLongValue;
-    size_t height = ((NSNumber *)imagePlist[@"height"]).unsignedLongLongValue;
-    size_t bitsPerComponent = ((NSNumber *)imagePlist[@"bitsPerComponent"]).unsignedLongLongValue;
-    size_t bitsPerPixel = ((NSNumber *)imagePlist[@"bitsPerPixel"]).unsignedLongLongValue;
-    size_t bytesPerRow = ((NSNumber *)imagePlist[@"bytesPerRow"]).unsignedLongLongValue;
-    NSData *bitmapData = imagePlist[@"bitmapData"];
-    const void *bitmapBuffer = bitmapData.bytes;
-
-    if ((height * bytesPerRow) != bitmapData.length) {
-        return NULL;
-    }
-
-    CGDataProviderRef provider = CGDataProviderCreateWithData(NULL, bitmapBuffer, height * bytesPerRow, NULL);
-
-    CGColorSpaceRef colorSpaceRef = CGColorSpaceCreateDeviceRGB();
-    CGBitmapInfo bitmapInfo = kCGBitmapByteOrderDefault;
-    CGColorRenderingIntent renderingIntent = kCGRenderingIntentDefault;
-
-    CGImageRef imageRef = CGImageCreate(width,
-                                        height,
-                                        bitsPerComponent,
-                                        bitsPerPixel,
-                                        bytesPerRow,
-                                        colorSpaceRef,
-                                        bitmapInfo,
-                                        provider,
-                                        NULL,
-                                        NO,
-                                        renderingIntent);
-
-    CGDataProviderRelease(provider);
-    CGColorSpaceRelease(colorSpaceRef);
-
-    return imageRef;
-}
-
-int draw_image_path_to_buf(const char *image_path,
-                           IOMobileFramebufferDisplaySize size,
-                           CGFloat rotation,
-                           void **bufOut,
-                           size_t *bufSizeOut) {
-    CGImageRef cgImage = load_image(image_path);
-    if (!cgImage)
-        return -1;
-    int r = draw_image_to_buf(cgImage, size, rotation, bufOut, bufSizeOut);
-    CGImageRelease(cgImage);
-    return r;
-}
-
-int draw_image_path_to_buf_for_main_screen(const char *image_path, void **bufOut, size_t *bufSizeOut) {
-    CGImageRef cgImage = load_image(image_path);
-    if (!cgImage)
-        return -1;
-    int r = draw_image_to_buf_for_main_screen(cgImage, bufOut, bufSizeOut);
-    CGImageRelease(cgImage);
-    return r;
-}
-
-int drawctx_draw_raw(struct drawctx *context, const void *rawBuffer, size_t rawBufferSize) {
+static int drawctx_draw_raw(struct drawctx *context, const void *rawBuffer, size_t rawBufferSize) {
     if (!context || !context->base || !rawBuffer)
         return EINVAL;
 
@@ -482,52 +364,16 @@ int drawctx_draw_image_path(struct drawctx *context, const char *imagePath) {
     if (!context || !imagePath)
         return EINVAL;
 
+    CGImageRef cgImage = load_image(imagePath);
+    if (!cgImage)
+        return -1;
+
     void *buffer = NULL;
     size_t bufferSize = 0;
-    int status = draw_image_path_to_buf(imagePath, context->size, get_main_screen_rotation(), &buffer, &bufferSize);
+    int status = render_image_to_buffer(cgImage, context->size, get_main_screen_rotation(), &buffer, &bufferSize);
+    CGImageRelease(cgImage);
     if (status == 0)
         status = drawctx_draw_raw(context, buffer, bufferSize);
     free(buffer);
     return status;
-}
-
-int drawctx_draw_image(struct drawctx *context, CGImageRef image) {
-    if (!context || !image)
-        return EINVAL;
-
-    void *buffer = NULL;
-    size_t bufferSize = 0;
-    int status = draw_image_to_buf(image, context->size, get_main_screen_rotation(), &buffer, &bufferSize);
-    if (status == 0)
-        status = drawctx_draw_raw(context, buffer, bufferSize);
-    free(buffer);
-    return status;
-}
-
-static struct drawctx *gCompatibilityContext;
-
-static int display_recreate_compatibility_context(void) {
-    drawctx_free(gCompatibilityContext);
-    gCompatibilityContext = NULL;
-    return drawctx_create(&gCompatibilityContext);
-}
-
-int display_draw_raw_path(const char *path) {
-    int status = display_recreate_compatibility_context();
-    return status == 0 ? drawctx_draw_raw_path(gCompatibilityContext, path) : status;
-}
-
-int display_draw_raw(void *rawBuffer, size_t rawBufferSize) {
-    int status = display_recreate_compatibility_context();
-    return status == 0 ? drawctx_draw_raw(gCompatibilityContext, rawBuffer, rawBufferSize) : status;
-}
-
-int display_draw_image_path(const char *imagePath) {
-    int status = display_recreate_compatibility_context();
-    return status == 0 ? drawctx_draw_image_path(gCompatibilityContext, imagePath) : status;
-}
-
-int display_draw_image(CGImageRef image) {
-    int status = display_recreate_compatibility_context();
-    return status == 0 ? drawctx_draw_image(gCompatibilityContext, image) : status;
 }

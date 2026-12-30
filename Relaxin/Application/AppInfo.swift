@@ -33,7 +33,6 @@ enum AppInfo {
         let subtype = header.pointee.cpusubtype & ~Int32(bitPattern: CPU_SUBTYPE_MASK)
         switch (header.pointee.cputype, subtype) {
         case (CPU_TYPE_ARM64, CPU_SUBTYPE_ARM64E): return "arm64e"
-        case (CPU_TYPE_ARM64, _): return "arm64"
         default: return "unknown"
         }
     }()

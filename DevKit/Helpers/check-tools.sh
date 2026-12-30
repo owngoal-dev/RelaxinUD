@@ -57,12 +57,6 @@ print_install_hint() {
         gtar)
             echo "note: gtar: brew install gnu-tar" >&2
             ;;
-        swiftformat)
-            echo "note: swiftformat: brew install swiftformat" >&2
-            ;;
-        clang-format)
-            echo "note: clang-format: brew install clang-format" >&2
-            ;;
         *)
             echo "note: $1: install it and ensure it is available in PATH" >&2
             ;;

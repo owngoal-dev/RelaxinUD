@@ -973,24 +973,6 @@ int __posix_spawn_hook(pid_t *restrict pid,
                                                      jbclient_jbsettings_get_double("jetsamMultiplier"));
 }
 
-int __posix_spawn_hook_with_filter(pid_t *restrict pid,
-                                   const char *restrict path,
-                                   char *const argv[restrict],
-                                   char *const envp[restrict],
-                                   struct _posix_spawn_args_desc *desc,
-                                   int *ret) {
-    *ret = roothide_systemhook___posix_spawn_prehook(pid,
-                                                     path,
-                                                     desc,
-                                                     argv,
-                                                     envp,
-                                                     (void *)roothide_systemhook___posix_spawn_posthook,
-                                                     jbclient_trust_file_by_path,
-                                                     jbclient_platform_set_process_debugged,
-                                                     jbclient_jbsettings_get_double("jetsamMultiplier"));
-    return 1;
-}
-
 int __execve_hook(const char *path, char *const argv[], char *const envp[]) {
     return roothide_systemhook___execve_prehook(path,
                                                 argv,
@@ -1077,21 +1059,8 @@ __attribute__((constructor)) static void initializer(void) {
     }
 
     // Apply posix_spawn / execve hooks
-    if (__builtin_available(iOS 16.0, *)) {
-        litehook_hook_function(__posix_spawn, __posix_spawn_hook);
-        litehook_hook_function(__execve, __execve_hook);
-    } else {
-        // On iOS 15 there is a way to hook posix_spawn and execve without doing instruction replacements
-        // Unfortunately Apple decided to remove these in iOS 16 :(
-
-        void **posix_spawn_with_filter = litehook_find_dsc_symbol("/usr/lib/system/libsystem_kernel.dylib",
-                                                                  "_posix_spawn_with_filter");
-        void **execve_with_filter = litehook_find_dsc_symbol("/usr/lib/system/libsystem_kernel.dylib",
-                                                             "_execve_with_filter");
-
-        *posix_spawn_with_filter = __posix_spawn_hook_with_filter;
-        *execve_with_filter = __execve_hook;
-    }
+    litehook_hook_function(__posix_spawn, __posix_spawn_hook);
+    litehook_hook_function(__execve, __execve_hook);
 
     // Hook the dyld_shared_cache __fcntl to jump to the dyld __fcntl instead
     // This makes it so that library validation is also bypassed if someone calls fcntl in userspace to attach a signature manually

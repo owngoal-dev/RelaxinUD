@@ -31,15 +31,9 @@ RLXEngineManifestKey const RLXEngineManifestBootLogoDarkAppearanceKey = @"bootLo
 }
 
 - (instancetype)initWithRuntimeEnvironment:(RLXRuntimeEnvironment *)runtimeEnvironment {
-    return [self initWithRuntimeEnvironment:runtimeEnvironment additionalBootstrapPackageResourceNames:@[]];
-}
-
-- (instancetype)initWithRuntimeEnvironment:(RLXRuntimeEnvironment *)runtimeEnvironment
-    additionalBootstrapPackageResourceNames:(NSArray<NSString *> *)packageResourceNames {
     self = [super init];
     if (self) {
         _runtimeEnvironment = runtimeEnvironment;
-        _additionalBootstrapPackageResourceNames = [packageResourceNames copy];
         _postJailbreakController = [[RLXPostJailbreakController alloc]
             initWithResourceBundle:runtimeEnvironment.resourceBundle];
         _taskQueue = [[RLXEngineTaskQueue alloc] init];
@@ -50,10 +44,8 @@ RLXEngineManifestKey const RLXEngineManifestBootLogoDarkAppearanceKey = @"bootLo
 - (void)runWithManifest:(NSDictionary<RLXEngineManifestKey, NSString *> *)manifest
           updateHandler:(RLXEngineTaskUpdateHandler)updateHandler
              completion:(RLXEngineCompletionHandler)completion {
-    RLXEngineRunContext *context = [[RLXEngineRunContext alloc]
-                               initWithManifest:manifest
-                             runtimeEnvironment:self.runtimeEnvironment
-        additionalBootstrapPackageResourceNames:self.additionalBootstrapPackageResourceNames];
+    RLXEngineRunContext *context = [[RLXEngineRunContext alloc] initWithManifest:manifest
+                                                              runtimeEnvironment:self.runtimeEnvironment];
     NSArray<RLXEngineTask *> *tasks = [RLXEngineStageRegistry tasksForContext:context];
 
     [_taskQueue enqueueTasks:tasks updateHandler:updateHandler completion:completion];

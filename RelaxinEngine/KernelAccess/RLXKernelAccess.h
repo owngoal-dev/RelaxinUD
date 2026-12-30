@@ -5,11 +5,6 @@
 //  Copyright © 2026 Relaxin contributors. All rights reserved.
 //
 
-#ifndef RLX_KERNEL_ACCESS_H
-#define RLX_KERNEL_ACCESS_H
-
-#ifdef __OBJC__
-
 #import <Foundation/Foundation.h>
 
 NS_ASSUME_NONNULL_BEGIN
@@ -20,9 +15,6 @@ NS_ASSUME_NONNULL_BEGIN
 /// There is no other copy.
 @interface RLXKernelAccess : NSObject
 
-/// The kernelcache the run reads its layout from, or nil when the run was
-/// given a bundled offset profile instead. Exactly one of the two is set.
-@property(nonatomic, copy, readonly, nullable) NSString *kernelcachePath;
 /// Whether the kernel can be read and written.
 @property(nonatomic, readonly, getter=isActive) BOOL active;
 /// Whether the process has adopted the XNU-owned root bootstrap identity.
@@ -48,7 +40,3 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 NS_ASSUME_NONNULL_END
-
-#endif /* __OBJC__ */
-
-#endif /* RLX_KERNEL_ACCESS_H */

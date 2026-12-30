@@ -1,6 +1,5 @@
-// Identity and platform
+// Identity
 PRODUCT_BUNDLE_IDENTIFIER = com.aapl.relaxin.post-jailbreak
-SUPPORTED_PLATFORMS = iphoneos
 
-// Engine and BaseBin headers
+// Post-jailbreak and BaseBin headers
 HEADER_SEARCH_PATHS = $(inherited) "$(SRCROOT)/RelaxinPostJailbreak" "$(RELAXIN_BASEBIN_INCLUDE_DIR)"

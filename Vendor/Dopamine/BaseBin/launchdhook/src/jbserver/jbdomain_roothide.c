@@ -9,11 +9,6 @@
 #include <libjailbreak/log.h>
 #include <libjailbreak/roothider.h>
 
-int roothide_unsupported_request() {
-    JBLogError("**************************** Unsupported request ****************************");
-    return -1;
-}
-
 void recurse_collect_untrusted_cdhashes(const char *path,
                                         const char *callerImagePath,
                                         const char *callerExecutablePath,

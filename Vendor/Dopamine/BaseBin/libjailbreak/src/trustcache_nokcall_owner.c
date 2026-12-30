@@ -118,21 +118,6 @@ int tcno_copy_info(tcnc_info *infoOut) {
     return status;
 }
 
-int tcno_signed_sources_present(bool *osPresentOut, bool *appPresentOut) {
-    if (osPresentOut)
-        *osPresentOut = false;
-    if (appPresentOut)
-        *appPresentOut = false;
-    if (!osPresentOut || !appPresentOut)
-        return EINVAL;
-    int status = tcno_lock();
-    if (status != 0)
-        return status;
-    status = tcno_status_value(tcnc_signed_sources_present(gOwner.controller, osPresentOut, appPresentOut));
-    pthread_mutex_unlock(&gOwner.lock);
-    return status;
-}
-
 int tcno_status(void) {
     if (getpid() != 1)
         return EPERM;

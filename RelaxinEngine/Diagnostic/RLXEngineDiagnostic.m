@@ -98,15 +98,6 @@ __attribute__((visibility("hidden")))
 
 #pragma mark - Revision
 
-- (BOOL)containsKey:(NSString *)key {
-    for (RLXEngineDiagnosticEntry *entry in _entries) {
-        if ([entry.key isEqualToString:key]) {
-            return YES;
-        }
-    }
-    return NO;
-}
-
 - (void)setBoolValue:(BOOL)value forEveryKey:(NSString *)key {
     for (RLXEngineDiagnosticEntry *entry in _entries) {
         if ([entry.key isEqualToString:key]) {

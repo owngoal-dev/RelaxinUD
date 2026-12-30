@@ -1,5 +1,5 @@
-#import "ppl.h"
-#import "xpf.h"
+#include "ppl.h"
+#include "xpf.h"
 
 #include <choma/PatchFinder.h>
 #include <choma/arm64.h>
@@ -150,59 +150,6 @@ static uint64_t xpf_find_ppl_trust_cache_rt(void) {
     return pfsec_arm64_resolve_adrp_ldr_str_add_reference_auto(gXPF.kernelPPLTextSection, ppl_trust_cache_rt_refAddr);
 }
 
-static uint64_t xpf_find_load_static_trust_cache(void) {
-    PFStringMetric *trustcacheSegmentIsZeroMetric = pfmetric_string_init(
-        "trust cache segment is zero length but trust caches are available: %u @%s:%d");
-    __block uint64_t trustcacheSegmentIsZeroAddr = 0;
-    pfmetric_run(gXPF.kernelStringSection, trustcacheSegmentIsZeroMetric, ^(uint64_t vmaddr, bool *stop) {
-        trustcacheSegmentIsZeroAddr = vmaddr;
-        *stop = true;
-    });
-    pfmetric_free(trustcacheSegmentIsZeroMetric);
-    XPF_ASSERT(trustcacheSegmentIsZeroAddr);
-
-    __block uint64_t load_static_trust_cache_mid = 0;
-    PFXrefMetric *trustcacheSegmentIsZeroXrefMetric = pfmetric_xref_init(trustcacheSegmentIsZeroAddr,
-                                                                         XREF_TYPE_MASK_REFERENCE);
-    pfmetric_run(gXPF.kernelTextSection, trustcacheSegmentIsZeroXrefMetric, ^(uint64_t vmaddr, bool *stop) {
-        load_static_trust_cache_mid = vmaddr;
-        *stop = true;
-    });
-    pfmetric_free(trustcacheSegmentIsZeroXrefMetric);
-    XPF_ASSERT(load_static_trust_cache_mid);
-
-    uint64_t ret = pfsec_find_function_start(gXPF.kernelTextSection, load_static_trust_cache_mid);
-    return ret;
-}
-
-static uint64_t xpf_find_sptm_trust_cache_rt(void) {
-    uint64_t load_static_trust_cache = xpf_item_resolve("kernelSymbol.load_static_trust_cache");
-    XPF_ASSERT(load_static_trust_cache);
-
-    // search ADRP xN, #_trust_cache_rt@PAGE;
-    uint32_t inst[] = {
-        0x90000000, // adrp xN, #0x...
-        0xf9400000, // ldr xN, [xN, #0x...]
-        0xB4000000, // cbz xN, loc_...
-    };
-    uint32_t mask[] = {
-        0x9F000000,
-        0xFFC00000,
-        0xFF000000,
-    };
-
-    PFPatternMetric *metric = pfmetric_pattern_init(inst, mask, sizeof(inst), sizeof(uint32_t));
-    __block uint64_t adrpAddr = 0;
-    pfmetric_run_in_range(gXPF.kernelTextSection, load_static_trust_cache, -1, metric, ^(uint64_t vmaddr, bool *stop) {
-        adrpAddr = vmaddr;
-        *stop = true;
-    });
-    pfmetric_free(metric);
-
-    uint64_t ret = pfsec_arm64_resolve_adrp_ldr_str_add_reference_auto(gXPF.kernelTextSection, adrpAddr + 4);
-    return ret;
-}
-
 static uint64_t xpf_find_pmap_pin_kernel_pages(void) {
     PFStringMetric *stringMetric = pfmetric_string_init("pmap_pin_kernel_pages");
     __block uint64_t pmap_pin_kernel_pages_stringAddr = 0;
@@ -316,15 +263,6 @@ static uint64_t xpf_find_phys_attribute_clear_with_flush_range_reference(uint32_
         *stop = true;
     });
     if (idx == 1) {
-        ret = pfsec_arm64_resolve_adrp_ldr_str_add_reference_auto(gXPF.kernelTextSection, adrpAddr + 4);
-    }
-
-    // find pp_attr_table from 3rd adrp
-    pfmetric_run_in_range(gXPF.kernelTextSection, adrpAddr + 8, -1, metric, ^(uint64_t vmaddr, bool *stop) {
-        adrpAddr = vmaddr;
-        *stop = true;
-    });
-    if (idx == 2) {
         ret = pfsec_arm64_resolve_adrp_ldr_str_add_reference_auto(gXPF.kernelTextSection, adrpAddr + 4);
     }
 
@@ -670,17 +608,10 @@ void xpf_ppl_init(void) {
             xpf_item_register("kernelSymbol.pv_head_table", xpf_find_pv_head_table, NULL);
         }
 
-        if (xpf_darwin_version_at_least(22, 0, 0)) {
+        if (!gXPF.isSPTMDevice && xpf_darwin_version_at_least(22, 0, 0)) {
             // iOS >=16
-            if (gXPF.isSPTMDevice) {
-                xpf_item_register("kernelSymbol.load_static_trust_cache", xpf_find_load_static_trust_cache, NULL);
-                xpf_item_register("kernelSymbol.ppl_trust_cache_rt", xpf_find_sptm_trust_cache_rt, NULL);
-            } else {
-                xpf_item_register("kernelSymbol.pmap_query_trust_cache_safe",
-                                  xpf_find_pmap_query_trust_cache_safe,
-                                  NULL);
-                xpf_item_register("kernelSymbol.ppl_trust_cache_rt", xpf_find_ppl_trust_cache_rt, NULL);
-            }
+            xpf_item_register("kernelSymbol.pmap_query_trust_cache_safe", xpf_find_pmap_query_trust_cache_safe, NULL);
+            xpf_item_register("kernelSymbol.ppl_trust_cache_rt", xpf_find_ppl_trust_cache_rt, NULL);
         }
     }
 }
