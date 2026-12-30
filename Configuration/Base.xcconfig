@@ -1,0 +1,4 @@
+// Shared project defaults.
+
+PRODUCT_BUNDLE_IDENTIFIER = com.aapl.relaxin
+RELAXIN_BASEBIN_DEPLOYMENT_TARGET = 16.0

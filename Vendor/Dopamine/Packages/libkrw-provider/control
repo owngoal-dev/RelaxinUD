@@ -1,0 +1,14 @@
+Package: libkrw0-dopamine
+Name: libkrw Plug-in (Relaxin)
+Author: OwnGoal Studio
+Maintainer: OWNGOAL STUDIO
+Architecture: iphoneos-arm64e
+Version: 0:2.0.6:compat
+Provides: libkrw0-plugin
+Conflicts: libkrw0-relaxin
+Replaces: libkrw0-relaxin
+Depends: libiosexec1 (>= 1.3.1)
+Section: Libraries
+Priority: standard
+Homepage: https://github.com/owngoal-dev/RelaxinBase
+Description: libkrw Plug-in for Relaxin (Shared Library)

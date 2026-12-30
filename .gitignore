@@ -86,18 +86,6 @@ DerivedData/
 /.wrangler/
 PLAN.md
 
-# Binary build inputs fetched by `make vendor-assets`
-/Vendor/Sileo/sileo.deb
-/Vendor/Irisin/irisin.deb
-/Vendor/Irisin/tvOS/irisin.deb
-/Vendor/Umbra/umbra.deb
-/Relaxin/Resources/umbra.deb
-/Relaxin/Resources/KernelOffsets.plist
-/Vendor/ElleKit/CydiaSubstrate.framework/CydiaSubstrate
-/Vendor/ElleKit/CydiaSubstrate.tvos.framework/CydiaSubstrate
-/Vendor/ElleKit/CydiaSubstrate.xros.framework/CydiaSubstrate
-/Vendor/ElleKit/CydiaSubstrate.xros-compat.framework/CydiaSubstrate
-
 # Python
 __pycache__/
 *.py[cod]

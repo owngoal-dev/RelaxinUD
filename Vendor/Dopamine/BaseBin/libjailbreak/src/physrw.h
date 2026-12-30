@@ -1,0 +1,28 @@
+#ifndef PHYSRW_H
+#define PHYSRW_H
+
+#include "primitives.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <sys/types.h>
+
+// A12/A13/A14/M1 always use Full after the first launchd retrieval.
+// A15/M2 and later use PTE-only by default; set this switch to 0 for Full.
+#ifndef RELAXIN_DISABLE_A15_PLUS_FULL_PHYSRW
+#define RELAXIN_DISABLE_A15_PLUS_FULL_PHYSRW 1
+#endif
+
+#define PPLRW_USER_MAPPING_OFFSET ((L1_BLOCK_SIZE * L1_BLOCK_COUNT) - 0x1000000000ULL)
+
+bool physrw_full_handoff_enabled(void);
+int physrw_handoff(pid_t pid);
+int libjailbreak_physrw_init(bool receivedHandoff);
+void *physrw_phystouaddr(uint64_t pa);
+void *physrw_kvtouaddr(uint64_t va);
+int physrw_physreadbuf(uint64_t pa, void *output, size_t size);
+int physrw_physwritebuf(uint64_t pa, const void *input, size_t size);
+int physrw_physaccess_mapped(uint64_t pa, uint64_t size, kernel_map_accessor accessorBlock);
+
+#endif
