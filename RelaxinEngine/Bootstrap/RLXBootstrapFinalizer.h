@@ -13,6 +13,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 + (nullable NSError *)installBundledPackageNamed:(NSString *)name resourceBundle:(NSBundle *)resourceBundle;
 + (nullable NSError *)writeIrisinRecommendationsWithResourceBundle:(NSBundle *)resourceBundle;
++ (nullable NSError *)writeIrisinBootstrapListWithResourceBundle:(NSBundle *)resourceBundle;
 
 - (instancetype)initWithResourceBundle:(NSBundle *)resourceBundle
                  temporaryDirectoryURL:(NSURL *)temporaryDirectoryURL

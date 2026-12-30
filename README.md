@@ -19,9 +19,9 @@ An iPhone gives no such access. There the app stops at the stage that needs it, 
 
 ## A new jailbreak
 
-A new jailbreak root has the `roothide` runtime, BaseBin and Irisin, and nothing else: no shell, no `dpkg`, no `sudo`. Choose the other packages in Irisin and install them with Bootstrap Install.
+A new jailbreak root has the `roothide` runtime, BaseBin and Irisin, and nothing else: no shell, no `dpkg`, no `sudo`. Relaxin writes both the managed repository list (`default-list-managed.plist`) and a minimal shell bootstrap list (`bootstrap-list-managed.plist`, without OpenSSH, `apt` or extra apps) into Irisin (5.3.0 or later), so opening Irisin offers **Install Base System** to install the minimal shell environment (`base`, `darwintools`, `dpkg`, shells, core command-line tools, `uikittools` and `launchctl`) in one tap.
 
-To set a password, install `base`, `dash`, `sed`, `system-cmds` and `uikittools`, then use Reset Mobile Password in Relaxin.
+Once those packages are installed, use Reset Mobile Password in Relaxin (or `autorun.json` on the next run) to set the `mobile` password.
 
 ## What was removed from Relaxin
 
