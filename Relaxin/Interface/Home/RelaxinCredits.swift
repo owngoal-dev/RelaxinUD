@@ -1,5 +1,5 @@
 //
-//  HomeView+Credits.swift
+//  RelaxinCredits.swift
 //  Relaxin
 //
 //  Copyright © 2026 Relaxin contributors. All rights reserved.

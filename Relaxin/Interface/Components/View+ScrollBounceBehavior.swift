@@ -1,5 +1,5 @@
 //
-//  ScrollBounceBehavior.swift
+//  View+ScrollBounceBehavior.swift
 //  Relaxin
 //
 //  Copyright © 2026 Relaxin contributors. All rights reserved.

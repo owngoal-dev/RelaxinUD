@@ -1,5 +1,5 @@
 //
-//  HomeView+TerminalContent.swift
+//  RelaxinTerminalContent.swift
 //  Relaxin
 //
 //  Copyright © 2026 Relaxin contributors. All rights reserved.
