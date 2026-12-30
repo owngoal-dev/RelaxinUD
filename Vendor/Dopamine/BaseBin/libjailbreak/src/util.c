@@ -1527,11 +1527,55 @@ static int setid_start_donor(const char *procPath,
     return 0;
 }
 
+// From iOS 26.5 these fields are not in read-only memory any more, and the kernel builds the audit token from them.
+struct task_token_data {
+    uint32_t euid;
+    uint32_t ruid;
+    uint32_t egid;
+    uint32_t rgid;
+    uint32_t auid;
+    uint32_t asid;
+    uint32_t pid;
+    uint32_t pidversion;
+};
+
 struct proc_audit_token_snapshot {
-    uint64_t address;
+    uint64_t address; // of a task_token_data if the task has one, otherwise of the audit token in proc_ro
     pid_t pid;
     audit_token_t token;
 };
+
+static int audit_token_read(uint64_t address, audit_token_t *tokenOut) {
+    if (!koffsetof(task, task_tokens))
+        return kreadbuf_protected(address, tokenOut, sizeof(*tokenOut));
+
+    struct task_token_data data = {0};
+    int status = kreadbuf(address, &data, sizeof(data));
+    if (status != 0)
+        return status;
+    *tokenOut = (audit_token_t){
+        .val = {data.auid, data.euid, data.egid, data.ruid, data.rgid, data.pid, data.asid, data.pidversion},
+    };
+    return 0;
+}
+
+static int audit_token_write_identity(uint64_t address, const struct proc_ucred_identity *identity) {
+    if (!koffsetof(task, task_tokens)) {
+        uint32_t fields[4] = {identity->euid, identity->egid, identity->ruid, identity->rgid};
+        return kwritebuf_protected(address + offsetof(audit_token_t, val[1]), fields, sizeof(fields));
+    }
+
+    uint32_t fields[4] = {identity->euid, identity->ruid, identity->egid, identity->rgid};
+    return kwritebuf(address + offsetof(struct task_token_data, euid), fields, sizeof(fields));
+}
+
+static uint64_t proc_audit_token_address(uint64_t proc) {
+    if (koffsetof(task, task_tokens))
+        return kread_ptr(proc_task(proc) + koffsetof(task, task_tokens));
+
+    uint64_t procRo = kread_ptr(proc + koffsetof(proc, proc_ro));
+    return procRo ? procRo + koffsetof(proc_ro, task_tokens) + koffsetof(task_token_ro_data, audit_token) : 0;
+}
 
 static int proc_read_audit_token_snapshot(uint64_t proc,
                                           const char *procPath,
@@ -1539,25 +1583,18 @@ static int proc_read_audit_token_snapshot(uint64_t proc,
     if (!proc || !procPath || !snapshotOut)
         return EINVAL;
 
-    uint32_t taskTokensOffset = koffsetof(proc_ro, task_tokens);
-    uint32_t auditTokenOffset = koffsetof(task_token_ro_data, audit_token);
-    if (!gSystemInfo.kernelStruct.proc_ro.exists || taskTokensOffset == 0 || auditTokenOffset == 0) {
-        JBLogError(
-            "libjailbreak: setid audit-read failed path=%s " "status=%d task-tokens-offset=0x%x " "audit-token-offset=0x%x",
-            procPath,
-            ENOTSUP,
-            taskTokensOffset,
-            auditTokenOffset);
+    if (!koffsetof(task, task_tokens)
+        && (!gSystemInfo.kernelStruct.proc_ro.exists || !koffsetof(proc_ro, task_tokens)
+            || !koffsetof(task_token_ro_data, audit_token))) {
+        JBLogError("libjailbreak: setid audit-read failed path=%s status=%d phase=offsets", procPath, ENOTSUP);
         return ENOTSUP;
     }
 
-    uint64_t procRo = kread_ptr(proc + koffsetof(proc, proc_ro));
-    if (!procRo) {
+    errno = 0;
+    uint64_t auditTokenAddress = proc_audit_token_address(proc);
+    if (!auditTokenAddress) {
         int status = errno ? errno : EFAULT;
-        JBLogError("libjailbreak: setid audit-read failed path=%s " "status=%d proc-ro=0x%llx",
-                   procPath,
-                   status,
-                   procRo);
+        JBLogError("libjailbreak: setid audit-read failed path=%s status=%d phase=address", procPath, status);
         return status;
     }
 
@@ -1570,9 +1607,8 @@ static int proc_read_audit_token_snapshot(uint64_t proc,
         return status;
     }
 
-    uint64_t auditTokenAddress = procRo + taskTokensOffset + auditTokenOffset;
     audit_token_t token = {0};
-    status = kreadbuf_protected(auditTokenAddress, &token, sizeof(token));
+    status = audit_token_read(auditTokenAddress, &token);
     if (status != 0) {
         JBLogError("libjailbreak: setid audit-read failed path=%s " "pid=%d address=0x%llx status=%d",
                    procPath,
@@ -1617,9 +1653,7 @@ static int proc_finalize_audit_token(const char *procPath,
             };
             memcpy(&expectedToken.val[1], expectedIdentity, sizeof(expectedIdentity));
             if (memcmp(&snapshot->token.val[1], expectedIdentity, sizeof(expectedIdentity)) != 0) {
-                int status = kwritebuf_protected(snapshot->address + sizeof(snapshot->token.val[0]),
-                                                 expectedIdentity,
-                                                 sizeof(expectedIdentity));
+                int status = audit_token_write_identity(snapshot->address, identity);
                 if (status != 0) {
                     JBLogError("libjailbreak: setid audit-write failed " "path=%s pid=%d address=0x%llx " "status=%d",
                                procPath,
@@ -1636,7 +1670,7 @@ static int proc_finalize_audit_token(const char *procPath,
     }
 
     audit_token_t observedToken = {0};
-    int status = kreadbuf_protected(snapshot->address, &observedToken, sizeof(observedToken));
+    int status = audit_token_read(snapshot->address, &observedToken);
     if (status == 0 && memcmp(&observedToken, &expectedToken, sizeof(observedToken)) != 0) {
         status = EIO;
     }

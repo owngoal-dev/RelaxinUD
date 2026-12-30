@@ -36,7 +36,7 @@ static bool iosurface_read_pointer_field(uint64_t object,
 
 uint64_t IOSurfaceSendRight_get_surface(uint64_t surfaceSendRight) {
     uint64_t surface = 0;
-    return iosurface_read_pointer_field(surfaceSendRight, 0x30, 0x18, &surface) ? surface : 0;
+    return iosurface_read_pointer_field(surfaceSendRight, 0x28, 0x18, &surface) ? surface : 0;
 }
 
 uint64_t IOSurface_get_ranges(uint64_t surface) {

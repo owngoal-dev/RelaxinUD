@@ -214,7 +214,7 @@ RelaxinBase 将所有内核与越狱运行期事实集中于 `struct system_info
 2. **接收端迁移校验（`jbinfo_initialize_migrated_profile`）**：
    - 第一遍扫描：遍历全部 `field->handedOver == true` 的字段（即全部 `FOUND` 与 `LIVE` 字段），调用 `jbinfo_validate_profile_field` 确认该键存在且 XPC 类型严格为 `XPC_TYPE_UINT64`。任一缺失或类型不符立刻返回 `ENOTSUP` 并通过 `invalidFieldOut` 输出精确字段名；
    - 第二遍装载：调用 `field_load` 将全部字段读入本地 `gSystemInfo`（其中 `TYPE_UINT32` 额外校验值不超过 `UINT32_MAX`，否则返回 `ERANGE`；`TYPE_STRING` 深拷贝替换）；
-   - 第三步重算：调用 `jbinfo_set_fixed_fields(&gSystemInfo)`，按 `uname()` 提取的 Darwin/XNU 版本（涵盖 iOS 15.0 至 iOS 26.5，包括 iOS 18.1b5 取消 `trustcache.prevptr`、iOS 18.4 `proc_ro` 偏移后移 `+0x8`、iOS 26.0 `TFRO_PLATFORM` 改为 `0x80`、iOS 26.5 移除 `proc_ro.task_tokens` 等）刷新全部 `FIXED` 字段。
+   - 第三步重算：调用 `jbinfo_set_fixed_fields(&gSystemInfo)`，按 `uname()` 提取的 Darwin/XNU 版本（涵盖 iOS 15.0 至 iOS 26.5，包括 iOS 18.1b5 取消 `trustcache.prevptr`、iOS 18.4 `proc_ro` 偏移后移 `+0x8`、iOS 26.0 `TFRO_PLATFORM` 改为 `0x80`、iOS 26.5 把 `proc_ro.task_tokens` 移到 `task.task_tokens` 等）刷新全部 `FIXED` 字段。
 3. **跨版本 BaseBin 热更新契约校验（`JBINFO_PROFILE_HEADER` + `jbinfo_validate_profile_requirements`）**：
    - BaseBin 更新包内嵌 `basebin/system-info-profile` 清单文件，首行必须精确匹配 `"relaxin-system-info-profile-v3\n"`（`info_profile.h:9`），其后每行格式为 `"uint64 <group>.<name>\n"`。
    - 在 `launchdhook/src/update.m` 的 `jbupdate_stage_basebin`（暂存阶段）与 `jbupdate_basebin`（Userspace Reboot 替换前）两次调用 `jbinfo_validate_profile_requirements`，用旧 PID 1 当前的 `jbinfo_get_serialized()` 逐行比对新包所需的每个字段。只要新 BaseBin 依赖旧 PID 1 尚未采集的 `FOUND`/`LIVE` 字段，就会在替换磁盘文件前以 `ENOTSUP`（格式错误则为 `EPROTO`）干净拒绝更新，避免 Userspace Reboot 后新 `launchdhook` 因缺字段触发 `launchd_panic`。

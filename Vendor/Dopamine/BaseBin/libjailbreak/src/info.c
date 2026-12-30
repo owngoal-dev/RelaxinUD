@@ -627,8 +627,9 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
         return;
 
     // iOS 26.5+ (Darwin 25.5.0+, xnu-12377.121.6+)
-    // proc_ro->task_tokens was removed in 26.5 (still present in 26.4 / Darwin 25.4.0)
+    // The tokens moved from proc_ro to an allocation of their own that the task points to
     info->kernelStruct.proc_ro.task_tokens = 0;
+    info->kernelStruct.task.task_tokens = 0x318;
     info->kernelStruct.proc_ro.mach_trap_filter_mask -= 0x28;
     info->kernelStruct.proc_ro.mach_kobj_filter_mask -= 0x28;
     info->kernelStruct.proc_ro.t_flags_ro -= 0x28;

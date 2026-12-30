@@ -601,20 +601,20 @@ static void test_darwin_version_handling(void) {
     jbinfo_set_fixed_fields(&info);
     expect(info.kernelStruct.proc_ro.task_tokens == 0x48 && info.kernelStruct.proc_ro.mach_trap_filter_mask == 0x70
                && info.kernelStruct.proc_ro.mach_kobj_filter_mask == 0x78
-               && info.kernelStruct.proc_ro.t_flags_ro == 0x80,
+               && info.kernelStruct.proc_ro.t_flags_ro == 0x80 && info.kernelStruct.task.task_tokens == 0,
            "25.4.0 retains task_tokens",
            0,
            NULL);
 
-    /* iOS 26.5 (Darwin 25.5.0) removes proc_ro->task_tokens and shifts subsequent fields by -0x28. */
+    /* iOS 26.5 (Darwin 25.5.0) moves proc_ro->task_tokens to task->task_tokens and shifts what followed it by -0x28. */
     memset(&info, 0, sizeof(info));
     gUnameRelease = "25.5.0";
     gUnameVersion = "Darwin Kernel Version 25.5.0: root:xnu-12377.122.8~1/RELEASE_ARM64_T8132";
     jbinfo_set_fixed_fields(&info);
     expect(info.kernelStruct.proc_ro.task_tokens == 0 && info.kernelStruct.proc_ro.mach_trap_filter_mask == 0x48
                && info.kernelStruct.proc_ro.mach_kobj_filter_mask == 0x50
-               && info.kernelStruct.proc_ro.t_flags_ro == 0x58,
-           "25.5.0 removes task_tokens",
+               && info.kernelStruct.proc_ro.t_flags_ro == 0x58 && info.kernelStruct.task.task_tokens == 0x318,
+           "25.5.0 moves task_tokens",
            0,
            NULL);
 
@@ -624,7 +624,7 @@ static void test_darwin_version_handling(void) {
     gUnameVersion = "Darwin Kernel Version 100.0.0: root:xnu-99999.1.1~1/RELEASE_ARM64_T8150";
     jbinfo_set_fixed_fields(&info);
     expect(info.kernelStruct.proc_ro.exists && info.kernelStruct.proc_ro.task_tokens == 0
-               && info.kernelConstant.TFRO_PLATFORM == 0x80,
+               && info.kernelStruct.task.task_tokens == 0x318 && info.kernelConstant.TFRO_PLATFORM == 0x80,
            "100.0.0 numeric comparison >= 25.5.0",
            0,
            NULL);
