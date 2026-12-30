@@ -107,7 +107,7 @@ static uint64_t xpf_find_vm_last_phys(void) {
 
 void xpf_non_ppl_init(void) {
     if (!gXPF.kernelIsArm64e) {
-        bool iOS14 = strcmp(gXPF.darwinVersion, "21.0.0") < 0;
+        bool iOS14 = !xpf_darwin_version_at_least(21, 0, 0);
         xpf_item_register("kernelSymbol.pmap_tt_deallocate", xpf_find_pmap_tt_deallocate, NULL);
         xpf_item_register("kernelSymbol.vm_first_phys",
                           xpf_find_pmap_tt_deallocate_reference,
@@ -118,7 +118,7 @@ void xpf_non_ppl_init(void) {
 
         xpf_item_register("kernelSymbol.vm_last_phys", xpf_find_vm_last_phys, NULL);
 
-        if (strcmp(gXPF.darwinVersion, "22.0.0") >= 0) {
+        if (xpf_darwin_version_at_least(22, 0, 0)) {
             // iOS >=16
             xpf_item_register("kernelSymbol.ppl_trust_cache_rt", xpf_find_trust_cache_rt, NULL);
         }

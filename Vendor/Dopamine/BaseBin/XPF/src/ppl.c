@@ -670,7 +670,7 @@ void xpf_ppl_init(void) {
             xpf_item_register("kernelSymbol.pv_head_table", xpf_find_pv_head_table, NULL);
         }
 
-        if (strcmp(gXPF.darwinVersion, "22.0.0") >= 0) {
+        if (xpf_darwin_version_at_least(22, 0, 0)) {
             // iOS >=16
             if (gXPF.isSPTMDevice) {
                 xpf_item_register("kernelSymbol.load_static_trust_cache", xpf_find_load_static_trust_cache, NULL);

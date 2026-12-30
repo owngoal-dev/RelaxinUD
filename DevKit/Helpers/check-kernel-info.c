@@ -19,6 +19,9 @@ struct kernel_primitives gPrimitives;
 
 static bool gKernelIsDead;
 static int gFailures;
+static int gUnameStatus;
+static const char *gUnameRelease = "23.2.0";
+static const char *gUnameVersion = "Darwin Kernel Version 23.2.0: root:xnu-10002.62.3~1/RELEASE_ARM64_T8120";
 
 static const struct {
     const char *name;
@@ -38,8 +41,10 @@ static const size_t fieldCount = sizeof(fields) / sizeof(fields[0]);
 
 int uname(struct utsname *name) {
     memset(name, 0, sizeof(*name));
-    strcpy(name->release, "23.2.0");
-    strcpy(name->version, "Darwin Kernel Version 23.2.0: root:xnu-10002.62.3~1/RELEASE_ARM64_T8120");
+    if (gUnameStatus != 0)
+        return gUnameStatus;
+    strcpy(name->release, gUnameRelease);
+    strcpy(name->version, gUnameVersion);
     return 0;
 }
 
@@ -192,6 +197,94 @@ static void test_fixed_fields(void) {
     }
 }
 
+static void expect_darwin_parse(const char *input, bool wantValid, uint64_t major, uint64_t minor, uint64_t patch) {
+    struct darwin_version_info parsed = {0};
+    bool ok = jbinfo_parse_darwin_version(input, &parsed);
+    bool match = ok == wantValid
+        && (!wantValid || (parsed.major == major && parsed.minor == minor && parsed.patch == patch));
+    expect(match, input ?: "(null)", ok ? 1 : 0, NULL);
+}
+
+static void test_darwin_version_handling(void) {
+    expect_darwin_parse("25.4.0", true, 25, 4, 0);
+    expect_darwin_parse("24.10.0", true, 24, 10, 0);
+    expect_darwin_parse("27.3", true, 27, 3, 0);
+    expect_darwin_parse("100.0.0", true, 100, 0, 0);
+    expect_darwin_parse(NULL, false, 0, 0, 0);
+    expect_darwin_parse("", false, 0, 0, 0);
+    expect_darwin_parse("25", false, 0, 0, 0);
+    expect_darwin_parse("25.4.", false, 0, 0, 0);
+    expect_darwin_parse("25.4.0.1", false, 0, 0, 0);
+    expect_darwin_parse("-25.4.0", false, 0, 0, 0);
+    expect_darwin_parse("+25.4.0", false, 0, 0, 0);
+    expect_darwin_parse(" 25.4.0", false, 0, 0, 0);
+    expect_darwin_parse("25.4.0b1", false, 0, 0, 0);
+    expect_darwin_parse("99999999999999999999999999.0.0", false, 0, 0, 0);
+
+    const char *savedRelease = gUnameRelease;
+    const char *savedVersion = gUnameVersion;
+    int savedStatus = gUnameStatus;
+
+    /* Multi-digit minor (24.10.0) must sort after 24.4.0 (iOS 18.4+), not before as strcmp did. */
+    struct system_info info = {0};
+    gUnameRelease = "24.10.0";
+    gUnameVersion = "Darwin Kernel Version 24.10.0: root:xnu-11417.160.1~1/RELEASE_ARM64_T8120";
+    jbinfo_set_fixed_fields(&info);
+    expect(info.kernelStruct.proc_ro.csflags == 0x24 && info.kernelStruct.proc_ro.ucred == 0x28
+               && info.kernelStruct.proc.svuid == 0x38 && info.kernelStruct.trustcache.prevptr == 0,
+           "24.10.0 numeric comparison >= 24.4.0",
+           0,
+           NULL);
+
+    /* iOS 26.4 (Darwin 25.4.0) still carries proc_ro->task_tokens (removed in 26.5 / Darwin 25.5.0). */
+    memset(&info, 0, sizeof(info));
+    gUnameRelease = "25.4.0";
+    gUnameVersion = "Darwin Kernel Version 25.4.0: root:xnu-12377.102.10~3/RELEASE_ARM64_T8110";
+    jbinfo_set_fixed_fields(&info);
+    expect(info.kernelStruct.proc_ro.task_tokens == 0x48 && info.kernelStruct.proc_ro.mach_trap_filter_mask == 0x70
+               && info.kernelStruct.proc_ro.mach_kobj_filter_mask == 0x78
+               && info.kernelStruct.proc_ro.t_flags_ro == 0x80,
+           "25.4.0 retains task_tokens",
+           0,
+           NULL);
+
+    /* iOS 26.5 (Darwin 25.5.0) removes proc_ro->task_tokens and shifts subsequent fields by -0x28. */
+    memset(&info, 0, sizeof(info));
+    gUnameRelease = "25.5.0";
+    gUnameVersion = "Darwin Kernel Version 25.5.0: root:xnu-12377.122.8~1/RELEASE_ARM64_T8132";
+    jbinfo_set_fixed_fields(&info);
+    expect(info.kernelStruct.proc_ro.task_tokens == 0 && info.kernelStruct.proc_ro.mach_trap_filter_mask == 0x48
+               && info.kernelStruct.proc_ro.mach_kobj_filter_mask == 0x50
+               && info.kernelStruct.proc_ro.t_flags_ro == 0x58,
+           "25.5.0 removes task_tokens",
+           0,
+           NULL);
+
+    /* Multi-digit major (100.0.0) must sort after 25.5.0, not before 21.0.0 as strcmp did. */
+    memset(&info, 0, sizeof(info));
+    gUnameRelease = "100.0.0";
+    gUnameVersion = "Darwin Kernel Version 100.0.0: root:xnu-99999.1.1~1/RELEASE_ARM64_T8150";
+    jbinfo_set_fixed_fields(&info);
+    expect(info.kernelStruct.proc_ro.exists && info.kernelStruct.proc_ro.task_tokens == 0
+               && info.kernelConstant.TFRO_PLATFORM == 0x80,
+           "100.0.0 numeric comparison >= 25.5.0",
+           0,
+           NULL);
+
+    /* Failed uname must not apply newer version gates or read uninitialized buffers. */
+    memset(&info, 0, sizeof(info));
+    gUnameStatus = -1;
+    jbinfo_set_fixed_fields(&info);
+    expect(!info.kernelStruct.proc_ro.exists && info.kernelStruct.proc.pid == 0x68,
+           "failed uname stays at baseline",
+           0,
+           NULL);
+
+    gUnameRelease = savedRelease;
+    gUnameVersion = savedVersion;
+    gUnameStatus = savedStatus;
+}
+
 static void test_hand_over(const char *requirements, size_t requirementsSize) {
     const char *field = NULL;
     xpc_object_t found = found_values(true);
@@ -250,6 +343,7 @@ int main(int argc, char *argv[]) {
     test_missing_fields(true);
     test_wrong_values();
     test_fixed_fields();
+    test_darwin_version_handling();
     test_hand_over(requirements, requirementsSize);
     return gFailures != 0;
 }

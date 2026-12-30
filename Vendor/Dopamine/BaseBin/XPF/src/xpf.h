@@ -30,6 +30,7 @@ void xpf_item_register(const char *name, void *finder, void *ctx);
 uint64_t xpf_item_resolve(const char *name);
 uint64_t xpfsec_decode_pointer(PFSection *section, uint64_t vmaddr, uint64_t value);
 bool xpf_set_is_supported(const char *name);
+bool xpf_darwin_version_at_least(uint64_t major, uint64_t minor, uint64_t patch);
 int xpf_offset_dictionary_add_set(xpc_object_t xdict, XPFSet *set);
 xpc_object_t xpf_construct_offset_dictionary(const char *sets[]);
 void xpf_set_error(const char *error, ...);

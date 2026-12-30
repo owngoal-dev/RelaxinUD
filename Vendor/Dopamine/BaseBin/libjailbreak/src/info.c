@@ -1,10 +1,78 @@
 #include "info_internal.h"
 #include "machine_info.h"
 
+#include <errno.h>
 #include <sys/sysctl.h>
 #include <sys/types.h>
 #include <sys/utsname.h>
 #include <xpc/xpc.h>
+
+static bool parse_decimal_component(const char *cursor, uint64_t *valueOut, const char **nextOut) {
+    if (!cursor || !valueOut || !nextOut || *cursor < '0' || *cursor > '9')
+        return false;
+
+    errno = 0;
+    char *end = NULL;
+    unsigned long long value = strtoull(cursor, &end, 10);
+    if (errno != 0 || end == cursor)
+        return false;
+
+    *valueOut = (uint64_t)value;
+    *nextOut = end;
+    return true;
+}
+
+bool jbinfo_parse_darwin_version(const char *release, struct darwin_version_info *versionOut) {
+    if (!release || !versionOut)
+        return false;
+
+    struct darwin_version_info parsed = {0};
+    const char *cursor = release;
+    if (!parse_decimal_component(cursor, &parsed.major, &cursor) || *cursor != '.')
+        return false;
+    cursor++;
+
+    if (!parse_decimal_component(cursor, &parsed.minor, &cursor))
+        return false;
+
+    if (*cursor == '.') {
+        cursor++;
+        if (!parse_decimal_component(cursor, &parsed.patch, &cursor))
+            return false;
+    }
+
+    if (*cursor != '\0')
+        return false;
+
+    *versionOut = parsed;
+    return true;
+}
+
+static int darwin_version_compare(struct darwin_version_info version, uint64_t major, uint64_t minor, uint64_t patch) {
+    if (version.major != major)
+        return version.major < major ? -1 : 1;
+    if (version.minor != minor)
+        return version.minor < minor ? -1 : 1;
+    if (version.patch != patch)
+        return version.patch < patch ? -1 : 1;
+    return 0;
+}
+
+static bool darwin_version_at_least(bool valid,
+                                    struct darwin_version_info version,
+                                    uint64_t major,
+                                    uint64_t minor,
+                                    uint64_t patch) {
+    return valid && darwin_version_compare(version, major, minor, patch) >= 0;
+}
+
+static bool darwin_version_equals(bool valid,
+                                  struct darwin_version_info version,
+                                  uint64_t major,
+                                  uint64_t minor,
+                                  uint64_t patch) {
+    return valid && darwin_version_compare(version, major, minor, patch) == 0;
+}
 
 bool jbinfo_parse_xnu_version(const char *kernelVersion, struct xnu_version_info *versionOut) {
     if (!kernelVersion || !versionOut)
@@ -50,11 +118,14 @@ bool jbinfo_parse_xnu_version(const char *kernelVersion, struct xnu_version_info
 }
 
 void jbinfo_set_fixed_fields(struct system_info *info) {
-    struct utsname name;
-    uname(&name);
-    char *darwinVersion = name.release;
+    struct utsname name = {0};
+    struct darwin_version_info darwinVersion = {0};
+    bool hasDarwinVersion = false;
     struct xnu_version_info xnuVersion = {0};
-    jbinfo_parse_xnu_version(name.version, &xnuVersion);
+    if (uname(&name) == 0) {
+        hasDarwinVersion = jbinfo_parse_darwin_version(name.release, &darwinVersion);
+        jbinfo_parse_xnu_version(name.version, &xnuVersion);
+    }
     info->xnuVersion = xnuVersion;
     uint64_t xnuMajor = xnuVersion.components[0];
     uint64_t xnuMinor = xnuVersion.components[1];
@@ -71,7 +142,7 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     uint32_t taskJitboxAdjust = 0x0;
     if (hasJitbox) {
         taskJitboxAdjust = 0x10;
-        if (strcmp(darwinVersion, "22.0.0") >= 0) {
+        if (darwin_version_at_least(hasDarwinVersion, darwinVersion, 22, 0, 0)) {
             // In iOS 16, there is a new jitbox related attribute
             taskJitboxAdjust = 0x18;
         }
@@ -176,7 +247,7 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     // label
     info->kernelStruct.label.sandbox = 0x10;
 
-    if (strcmp(darwinVersion, "21.0.0") < 0)
+    if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 21, 0, 0))
         return;
 
     // iOS 15+
@@ -207,7 +278,7 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     info->kernelStruct.trustcache.fileptr = 0x8;
     info->kernelStruct.trustcache.struct_size = 0x10;
 
-    if (strcmp(darwinVersion, "21.2.0") < 0)
+    if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 21, 2, 0))
         return;
 
     // iOS 15.2+
@@ -241,7 +312,7 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     info->kernelStruct.task.task_can_transfer_memory_ownership = 0x560;
 #endif
 
-    if (strcmp(darwinVersion, "21.4.0") < 0)
+    if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 21, 4, 0))
         return;
 
     // iOS 15.4+
@@ -254,7 +325,7 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     // ipc_port
     info->kernelStruct.ipc_port.kobject = 0x48;
 
-    if (strcmp(darwinVersion, "22.0.0") < 0)
+    if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 22, 0, 0))
         return;
 
     // iOS 16+
@@ -321,7 +392,7 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     info->kernelStruct.pmap_cs_code_directory.trust = 0x1DC;
 #endif
 
-    bool hasSmrIpcTable = strcmp(darwinVersion, "22.1.0") >= 0
+    bool hasSmrIpcTable = darwin_version_at_least(hasDarwinVersion, darwinVersion, 22, 1, 0)
         && (xnuMajor > 8792 || (xnuMajor == 8792 && xnuMinor >= 42));
     if (!hasSmrIpcTable)
         return;
@@ -332,13 +403,13 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     // proc_ro
     info->kernelStruct.proc_ro.t_flags_ro = 0x78;
 
-    if (strcmp(darwinVersion, "22.3.0") < 0)
+    if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 22, 3, 0))
         return;
 
     // iOS 16.3+
     info->kernelConstant.smrBase = 2;
 
-    if (strcmp(darwinVersion, "22.4.0") < 0)
+    if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 22, 4, 0))
         return;
 
     // iOS 16.4+
@@ -351,12 +422,13 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     info->kernelStruct.pmap_cs_code_directory.trust = 0x1EC;
 #endif
 
-    if (strcmp(darwinVersion, "22.4.0") == 0 && info->kernelStruct.proc.struct_size != 0x730) { // iOS 16.4 beta 1-3
+    if (darwin_version_equals(hasDarwinVersion, darwinVersion, 22, 4, 0)
+        && info->kernelStruct.proc.struct_size != 0x730) { // iOS 16.4 beta 1-3
         info->kernelStruct.proc.flag = 0x25C;
         info->kernelStruct.proc.textvp = 0x350;
     }
 
-    if (strcmp(darwinVersion, "23.0.0") < 0)
+    if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 23, 0, 0))
         return;
 
     // iOS 17+
@@ -400,18 +472,18 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     // ucred_rw
     info->kernelStruct.ucred_rw.weak_ref = 0x0;
 
-    if (strcmp(darwinVersion, "23.1.0") < 0)
+    if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 23, 1, 0))
         return;
 
     // iOS 17.1+
 
-    if (strcmp(darwinVersion, "23.4.0") < 0)
+    if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 23, 4, 0))
         return;
 
     // iOS 17.4+
     info->kernelStruct.IOSurface.memoryDescriptor = 0x30;
 
-    if (strcmp(darwinVersion, "24.0.0") < 0)
+    if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 24, 0, 0))
         return;
 
     // iOS 18+
@@ -429,7 +501,7 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
 
     bool hasNewTrustCacheLayout = xnuMajor > 11215
         || (xnuMajor == 11215 && (xnuMinor > 40 || (xnuMinor == 40 && xnuPatch >= 59)));
-    if (strcmp(darwinVersion, "24.1.0") < 0 || !hasNewTrustCacheLayout)
+    if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 24, 1, 0) || !hasNewTrustCacheLayout)
         return;
 
     // iOS 18.1 beta 5+
@@ -438,7 +510,7 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     info->kernelStruct.trustcache.fileptr = 0x18;
     info->kernelStruct.trustcache.struct_size = 0x28;
 
-    if (strcmp(darwinVersion, "24.4.0") < 0)
+    if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 24, 4, 0))
         return;
 
     // iOS 18.4+
@@ -469,7 +541,7 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     info->kernelStruct.proc_ro.t_flags_ro += 0x8;
     info->kernelStruct.proc_ro.task_tokens += 0x8;
 
-    if (strcmp(darwinVersion, "25.0.0") < 0)
+    if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 25, 0, 0))
         return;
 
     // iOS 26.0+
@@ -488,11 +560,11 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     info->kernelStruct.vm_map_entry.flags_xnu_user_debug = 27;
     info->kernelStruct.IOMachPort.object = 0x20;
 
-    if (strcmp(darwinVersion, "25.4.0") < 0)
+    if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 25, 5, 0))
         return;
 
-    // iOS 26.5+
-    // proc_ro->task_tokens was removed in 26.5
+    // iOS 26.5+ (Darwin 25.5.0+, xnu-12377.121.6+)
+    // proc_ro->task_tokens was removed in 26.5 (still present in 26.4 / Darwin 25.4.0)
     info->kernelStruct.proc_ro.task_tokens = 0;
     info->kernelStruct.proc_ro.mach_trap_filter_mask -= 0x28;
     info->kernelStruct.proc_ro.mach_kobj_filter_mask -= 0x28;
