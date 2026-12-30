@@ -2,6 +2,7 @@
 #define IDOWNLOADD_BRIDGING_HEADER_H
 
 #include <libjailbreak/libjailbreak.h>
+#include <libjailbreak/physrw_pte.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <sys/types.h>

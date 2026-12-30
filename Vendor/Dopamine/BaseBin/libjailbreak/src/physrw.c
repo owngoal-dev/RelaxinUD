@@ -39,6 +39,8 @@ static void physrw_select_full_transport(void) {
 }
 
 bool physrw_full_handoff_enabled(void) {
+    if (system_info_uses_sptm())
+        return false;
     return pthread_once(&gFullTransportOnce, physrw_select_full_transport) == 0 && gFullTransportEnabled;
 }
 

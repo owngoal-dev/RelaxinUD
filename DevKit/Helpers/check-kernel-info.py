@@ -81,6 +81,23 @@ def test_passes():
             compile_c(access_test, *access_flags, *architecture, *access_code)
             if subprocess.run([access_test]).returncode != 0:
                 return False
+
+        physrw_test = Path(directory) / "physrw-test"
+        physrw_code = [
+            ROOT / "DevKit/Helpers/check-physrw.c",
+            SOURCES / "info.c",
+            SOURCES / "info_profile.c",
+            SOURCES / "physrw.c",
+        ]
+        for architecture in ([], ["-D__arm64e__=1"]):
+            for disable_a15 in ("1", "0"):
+                physrw_flags = [
+                    *access_flags,
+                    f"-DRELAXIN_DISABLE_A15_PLUS_FULL_PHYSRW={disable_a15}",
+                ]
+                compile_c(physrw_test, *physrw_flags, *architecture, *physrw_code)
+                if subprocess.run([physrw_test]).returncode != 0:
+                    return False
     return True
 
 

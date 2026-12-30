@@ -2,9 +2,11 @@
 #include <errno.h>
 #include <kern_memorystatus.h>
 #include <libproc.h>
+#include <signal.h>
 
 #include <libjailbreak/libjailbreak.h>
 #include <libjailbreak/log.h>
+#include <libjailbreak/physrw_pte.h>
 #include <libjailbreak/roothider.h>
 
 void jailbreakd_received_message(mach_port_t port);
@@ -49,6 +51,21 @@ int main(int argc, char *argv[]) {
         if (initializationStatus != 0) {
             JBLogError("Failed to initialize jailbreak kernel access: %d", initializationStatus);
             return 3;
+        }
+
+        // Clear synthetic single-PTE entries before teardown on SIGTERM (e.g. userspace reboot).
+        signal(SIGTERM, SIG_IGN);
+        static dispatch_source_t terminationSource = nil;
+        terminationSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL,
+                                                   SIGTERM,
+                                                   0,
+                                                   dispatch_get_main_queue());
+        if (terminationSource) {
+            dispatch_source_set_event_handler(terminationSource, ^{
+                physrw_pte_prepare_for_process_exit();
+                exit(0);
+            });
+            dispatch_resume(terminationSource);
         }
         int memorystatusStatus = proc_set_memorystatus_skip(getpid());
         if (memorystatusStatus != 0) {

@@ -8,8 +8,9 @@
 #include <stdint.h>
 #include <sys/types.h>
 
-// A12/A13/A14/M1 always use Full after the first launchd retrieval.
-// A15/M2 and later use PTE-only by default; set this switch to 0 for Full.
+// SPTM kernels always use PTE-only transport (including A13/A14/M1 on iOS 27+).
+// PPL kernels on A10-A14/M1 use Full after the first launchd retrieval;
+// PPL kernels on A15/M2 and later use PTE-only by default unless this switch is 0.
 #ifndef RELAXIN_DISABLE_A15_PLUS_FULL_PHYSRW
 #define RELAXIN_DISABLE_A15_PLUS_FULL_PHYSRW 1
 #endif
