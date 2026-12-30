@@ -108,9 +108,9 @@ int exec_cmd_suspended(pid_t *pidOut, const char *binary, ...);
 })
 
 #ifdef __arm64e__
-// Kernel vm_map_protect uses UBFX #7,#3; bit 10 is used_for_tpro, not prot.
+// Only 3 bits are prot. The bit right after them is used_for_tpro.
 #define VM_FLAGS_PROT_MASK 0x7ULL
-#define VM_FLAGS_USED_FOR_TPRO_BIT 10
+#define VM_FLAGS_USED_FOR_TPRO_BIT (koffsetof(vm_map_entry, flags_prot) + 3)
 #else
 #define VM_FLAGS_PROT_MASK 0xFULL
 #endif
