@@ -7,6 +7,7 @@ BOOTSTRAP="$SRCROOT/build/BootstrapResources"
 BASEBIN="$RELAXIN_BASEBIN_LIBRARY_DIR"
 
 "$SRCROOT/DevKit/Helpers/fetch-resources.sh" roothide.deb irisin.deb
+"$SRCROOT/DevKit/Helpers/check-irisin-managed.py" "$BOOTSTRAP/irisin.deb"
 "$SRCROOT/DevKit/Helpers/build-root-archive.py" "$BOOTSTRAP/roothide.deb" "$BOOTSTRAP/root.tar"
 for file in \
     "$BOOTSTRAP"/{root.tar,irisin.deb} \

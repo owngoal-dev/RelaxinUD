@@ -35,6 +35,13 @@ NSError *_Nullable RLXReinstallPackageManager(RLXEngineAction action,
                             *failurePhase = @"write_repos";
                         }
                     }
+                    if (!installationError) {
+                        installationError = [RLXBootstrapFinalizer
+                            writeIrisinBootstrapListWithResourceBundle:resourceBundle];
+                        if (installationError && failurePhase) {
+                            *failurePhase = @"write_bootstrap_list";
+                        }
+                    }
                     if (installationError) {
                         return EIO;
                     }

@@ -1,13 +1,27 @@
 #!/bin/sh
 
-/usr/libexec/firmware
+if [ -x /usr/libexec/firmware ]; then
+    /usr/libexec/firmware
+fi
 /usr/sbin/pwd_mkdb -p /etc/master.passwd >/dev/null 2>&1
-/Library/dpkg/info/debianutils.postinst configure 99999
-/Library/dpkg/info/apt.postinst configure 999999
-/Library/dpkg/info/dash.postinst configure 999999
-/Library/dpkg/info/zsh.postinst configure 999999
-/Library/dpkg/info/bash.postinst configure 999999
-/Library/dpkg/info/vi.postinst configure 999999
+if [ -x /Library/dpkg/info/debianutils.postinst ]; then
+    /Library/dpkg/info/debianutils.postinst configure 99999
+fi
+if [ -x /Library/dpkg/info/apt.postinst ]; then
+    /Library/dpkg/info/apt.postinst configure 999999
+fi
+if [ -x /Library/dpkg/info/dash.postinst ]; then
+    /Library/dpkg/info/dash.postinst configure 999999
+fi
+if [ -x /Library/dpkg/info/zsh.postinst ]; then
+    /Library/dpkg/info/zsh.postinst configure 999999
+fi
+if [ -x /Library/dpkg/info/bash.postinst ]; then
+    /Library/dpkg/info/bash.postinst configure 999999
+fi
+if [ -x /Library/dpkg/info/vi.postinst ]; then
+    /Library/dpkg/info/vi.postinst configure 999999
+fi
 
 /usr/sbin/pwd_mkdb -p /etc/master.passwd
 

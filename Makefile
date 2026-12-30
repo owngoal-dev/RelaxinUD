@@ -45,8 +45,10 @@ check:
 	@"$(ROOT_DIR)/DevKit/Helpers/check-kernel-info.py"
 	@"$(ROOT_DIR)/DevKit/Helpers/check-status.sh"
 	@"$(ROOT_DIR)/DevKit/Helpers/check-trustcache-diag.sh"
+	@"$(ROOT_DIR)/DevKit/Helpers/check-irisin-managed.py"
 
 check-bootstrap: resources
+	@"$(ROOT_DIR)/DevKit/Helpers/check-irisin-managed.py" build/BootstrapResources/irisin.deb
 	@"$(ROOT_DIR)/DevKit/Helpers/build-root-archive.py" build/BootstrapResources/roothide.deb build/BootstrapResources/root.tar
 	@"$(ROOT_DIR)/DevKit/Helpers/check-bootstrap.py" build/BootstrapResources/root.tar
 
