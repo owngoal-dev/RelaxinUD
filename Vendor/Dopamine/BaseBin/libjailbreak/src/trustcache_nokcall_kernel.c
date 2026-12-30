@@ -12,6 +12,7 @@
 #include "primitives.h"
 #include "private/internal_scattered_read.h"
 #include "translation.h"
+#include "trustcache_diag.h"
 #include "trustcache_nokcall_word32.h"
 
 #ifndef DEBUG
@@ -58,9 +59,10 @@ static int tcnk_status(int status);
 static uint64_t tcnk_canonical_pointer(uint64_t rawPointer);
 static bool tcnk_pointer(uint64_t rawPointer, size_t alignment, uint64_t *pointerOut);
 static int tcnk_read_kernel(uint64_t address, void *output, size_t size);
-static int tcnk_read_node(const tcnl_layout *layout, uint64_t address, tcnk_node *nodeOut);
-static int tcnk_validate_file(uint64_t moduleAddress, uint64_t declaredSize);
+static int tcnk_read_node(const tcnl_layout *layout, uint64_t address, tcnk_node *nodeOut, uint8_t **rawOut);
+static int tcnk_validate_file(const char *role, uint64_t nodeAddress, uint64_t moduleAddress, uint64_t declaredSize);
 static int tcnk_validate_node(const tcnl_layout *layout,
+                              const char *role,
                               uint64_t nodeAddress,
                               uint8_t minimumType,
                               uint8_t maximumType);
@@ -68,32 +70,22 @@ static bool tcnk_runtime_shape_is_valid(const uint64_t runtime[5]);
 static int tcnk_runtime_candidate(const tcnl_layout *layout, uint64_t runtimeAddress, uint64_t *listSlotOut);
 static int tcnk_resolve_list_slot(const tcnl_layout *layout, uint64_t *listSlotOut);
 
-static int tcnk_debug_status(const char *phase, int status) {
-#if DEBUG
+static int tcnk_record_status(const char *phase, int status) {
     if (status != 0) {
-        fprintf(stderr, "[trustcache] phase=%s status=%d\n", phase, status);
+        trustcache_diag_record_failure(phase, status, NULL);
     }
-#else
-    (void)phase;
-#endif
     return status;
 }
 
-static void tcnk_debug_pointer_rejection(const char *phase, uint64_t rawPointer, size_t alignment) {
-#if DEBUG
-    fprintf(stderr,
-            "[trustcache] phase=%s status=%d raw=0x%llx canonical=0x%llx mask=0x%llx alignment=%zu\n",
-            phase,
-            EFAULT,
-            (unsigned long long)rawPointer,
-            (unsigned long long)tcnk_canonical_pointer(rawPointer),
-            (unsigned long long)kernel_pointer_mask(),
-            alignment);
-#else
-    (void)phase;
-    (void)rawPointer;
-    (void)alignment;
-#endif
+static void tcnk_record_pointer_rejection(const char *phase, uint64_t rawPointer, size_t alignment) {
+    trustcache_diag_record_failure(phase,
+                                   EFAULT,
+                                   "raw=0x%llx canonical=0x%llx mask=0x%llx min=0x%llx align=%zu",
+                                   (unsigned long long)rawPointer,
+                                   (unsigned long long)tcnk_canonical_pointer(rawPointer),
+                                   (unsigned long long)kernel_pointer_mask(),
+                                   (unsigned long long)TCNK_POINTER_MINIMUM,
+                                   alignment);
 }
 
 int tcnk_kernel_create(tcnk_reload_signed_source reload, void *reloadContext, tcnk_kernel **kernelOut) {
@@ -104,7 +96,7 @@ int tcnk_kernel_create(tcnk_reload_signed_source reload, void *reloadContext, tc
     tcnl_layout layout = tcnk_system_layout();
     int status = tcnk_validate_environment(&layout);
     if (status != 0)
-        return tcnk_debug_status("kernel.environment", status);
+        return tcnk_record_status("kernel.environment", status);
 
     tcnk_kernel *kernel = calloc(1, sizeof(*kernel));
     if (!kernel)
@@ -115,7 +107,7 @@ int tcnk_kernel_create(tcnk_reload_signed_source reload, void *reloadContext, tc
 
     status = tcnk_resolve_list_slot(&kernel->layout, &kernel->listSlot);
     if (status != 0) {
-        tcnk_debug_status("kernel.resolve_list_slot", status);
+        tcnk_record_status("kernel.resolve_list_slot", status);
         tcnk_kernel_destroy(kernel);
         return status;
     }
@@ -134,8 +126,14 @@ int tcnk_kernel_prepare(tcnk_kernel *kernel, tcnc_config *configOut, tcnc_backen
 
     uint64_t pageSize = vm_real_kernel_page_size;
     uint64_t pointerMask = kernel_pointer_mask();
-    if (!tcnk_power_of_two(pageSize) || !pointerMask)
+    if (!tcnk_power_of_two(pageSize) || !pointerMask) {
+        trustcache_diag_record_failure("kernel.prepare.paging",
+                                       EPROTO,
+                                       "page_size=0x%llx ptr_mask=0x%llx",
+                                       (unsigned long long)pageSize,
+                                       (unsigned long long)pointerMask);
         return EPROTO;
+    }
 
     *configOut = (tcnc_config){
         .listSlot = kernel->listSlot,
@@ -178,7 +176,27 @@ static tcnl_layout tcnk_system_layout(void) {
 
 static int tcnk_validate_environment(const tcnl_layout *layout) {
     uint64_t pageSize = vm_real_kernel_page_size;
-    if (!tcnk_power_of_two(pageSize) || pageSize < sizeof(uint64_t) || !kernel_pointer_mask()) {
+    uint64_t pointerMask = kernel_pointer_mask();
+    trustcache_diag_append("tc_env",
+                           "protection=%s page_size=0x%llx t1sz=%llu ptr_mask=0x%llx node_size=0x%x next=0x%x "
+                           "prev=0x%x type=0x%x size=0x%x file=0x%x",
+                           system_info_uses_sptm() ? "sptm" : "ppl",
+                           (unsigned long long)pageSize,
+                           (unsigned long long)kconstant(T1SZ_BOOT),
+                           (unsigned long long)pointerMask,
+                           layout ? layout->nodeSize : 0U,
+                           layout ? layout->nextOffset : 0U,
+                           layout ? layout->previousOffset : 0U,
+                           layout ? layout->typeOffset : 0U,
+                           layout ? layout->moduleSizeOffset : 0U,
+                           layout ? layout->moduleOffset : 0U);
+    if (!tcnk_power_of_two(pageSize) || pageSize < sizeof(uint64_t) || !pointerMask) {
+        trustcache_diag_record_failure("kernel.environment.paging",
+                                       EPROTO,
+                                       "page_size=0x%llx t1sz=%llu ptr_mask=0x%llx",
+                                       (unsigned long long)pageSize,
+                                       (unsigned long long)kconstant(T1SZ_BOOT),
+                                       (unsigned long long)pointerMask);
         return EPROTO;
     }
     int status = tcnl_layout_validate(layout);
@@ -219,9 +237,25 @@ static int tcnk_read_kernel(uint64_t address, void *output, size_t size) {
     memset(output, 0, size);
 
     if (gPrimitives.kreadbuf) {
-        return tcnk_status(gPrimitives.kreadbuf(address, output, size));
+        int status = tcnk_status(gPrimitives.kreadbuf(address, output, size));
+        if (status != 0) {
+            trustcache_diag_record_failure("kernel.read.kreadbuf",
+                                           status,
+                                           "va=0x%llx size=0x%zx",
+                                           (unsigned long long)address,
+                                           size);
+        }
+        return status;
     }
     if (!gPrimitives.physreadbuf || (!gPrimitives.kvtophys && !gPrimitives.vtophys)) {
+        trustcache_diag_record_failure("kernel.read.primitives",
+                                       ENOTSUP,
+                                       "va=0x%llx size=0x%zx physread=%d kvtophys=%d vtophys=%d",
+                                       (unsigned long long)address,
+                                       size,
+                                       gPrimitives.physreadbuf != NULL,
+                                       gPrimitives.kvtophys != NULL,
+                                       gPrimitives.vtophys != NULL);
         return ENOTSUP;
     }
 
@@ -236,62 +270,146 @@ static int tcnk_read_kernel(uint64_t address, void *output, size_t size) {
 
         errno = 0;
         uint64_t physicalAddress = kvtophys(currentAddress);
-        if (!physicalAddress)
-            return errno ? errno : ENXIO;
-        int status = tcnk_status(gPrimitives.physreadbuf(physicalAddress, (uint8_t *)output + completed, chunk));
-        if (status != 0)
+        if (!physicalAddress) {
+            int status = errno ? errno : ENXIO;
+            trustcache_diag_record_failure("kernel.read.kvtophys",
+                                           status,
+                                           "va=0x%llx offset=0x%zx size=0x%zx",
+                                           (unsigned long long)currentAddress,
+                                           completed,
+                                           size);
             return status;
+        }
+        int status = tcnk_status(gPrimitives.physreadbuf(physicalAddress, (uint8_t *)output + completed, chunk));
+        if (status != 0) {
+            trustcache_diag_record_failure("kernel.read.physreadbuf",
+                                           status,
+                                           "va=0x%llx pa=0x%llx chunk=0x%zx",
+                                           (unsigned long long)currentAddress,
+                                           (unsigned long long)physicalAddress,
+                                           chunk);
+            return status;
+        }
         completed += chunk;
     }
     return 0;
 }
 
-static int tcnk_read_node(const tcnl_layout *layout, uint64_t address, tcnk_node *nodeOut) {
+static int tcnk_read_node(const tcnl_layout *layout, uint64_t address, tcnk_node *nodeOut, uint8_t **rawOut) {
     if (!layout || !nodeOut)
         return EINVAL;
+    if (rawOut)
+        *rawOut = NULL;
     uint8_t *raw = malloc(layout->nodeSize);
     if (!raw)
         return ENOMEM;
     int status = tcnk_read_kernel(address, raw, layout->nodeSize);
     if (status == 0)
         status = tcnl_node_decode(layout, raw, layout->nodeSize, nodeOut);
-    free(raw);
+    if (status == 0 && rawOut) {
+        *rawOut = raw;
+    } else {
+        free(raw);
+    }
     return status;
 }
 
-static int tcnk_validate_file(uint64_t moduleAddress, uint64_t declaredSize) {
+static int tcnk_validate_file(const char *role, uint64_t nodeAddress, uint64_t moduleAddress, uint64_t declaredSize) {
     tcnk_file_header file = {0};
     int status = tcnk_read_kernel(moduleAddress, &file, sizeof(file));
-    if (status != 0)
+    if (status != 0) {
+        trustcache_diag_record_failure("kernel.validate_file.read",
+                                       status,
+                                       "role=%s node=0x%llx module=0x%llx declared_size=0x%llx",
+                                       role,
+                                       (unsigned long long)nodeAddress,
+                                       (unsigned long long)moduleAddress,
+                                       (unsigned long long)declaredSize);
         return status;
+    }
 
     size_t stride = tcnm_entry_stride(file.version);
     uint64_t moduleSize = 0;
     status = tcnl_resolve_module_size(declaredSize, file.length, stride, sizeof(file), &moduleSize);
-    if (status != 0)
+    if (status != 0) {
+        trustcache_diag_append_hex("tc_file_raw", &file, sizeof(file));
+        trustcache_diag_record_failure("kernel.validate_file.size",
+                                       status,
+                                       "role=%s node=0x%llx module=0x%llx declared_size=0x%llx ver=%u len=%u stride=%zu",
+                                       role,
+                                       (unsigned long long)nodeAddress,
+                                       (unsigned long long)moduleAddress,
+                                       (unsigned long long)declaredSize,
+                                       file.version,
+                                       file.length,
+                                       stride);
         return status;
-    if (moduleAddress > UINT64_MAX - (moduleSize - 1))
+    }
+    if (moduleAddress > UINT64_MAX - (moduleSize - 1)) {
+        trustcache_diag_record_failure("kernel.validate_file.overflow",
+                                       EOVERFLOW,
+                                       "role=%s node=0x%llx module=0x%llx module_size=0x%llx",
+                                       role,
+                                       (unsigned long long)nodeAddress,
+                                       (unsigned long long)moduleAddress,
+                                       (unsigned long long)moduleSize);
         return EOVERFLOW;
+    }
     return 0;
 }
 
 static int tcnk_validate_node(const tcnl_layout *layout,
+                              const char *role,
                               uint64_t nodeAddress,
                               uint8_t minimumType,
                               uint8_t maximumType) {
     tcnk_node node = {0};
-    int status = tcnk_read_node(layout, nodeAddress, &node);
-    if (status != 0)
+    uint8_t *raw = NULL;
+    int status = tcnk_read_node(layout, nodeAddress, &node, &raw);
+    if (status != 0) {
+        trustcache_diag_record_failure("kernel.validate_node.read",
+                                       status,
+                                       "role=%s node=0x%llx",
+                                       role,
+                                       (unsigned long long)nodeAddress);
         return status;
-    if (node.type < minimumType || node.type > maximumType)
+    }
+    trustcache_diag_append("tc_node_check",
+                           "role=%s node=0x%llx type=0x%x allowed=0x%x..0x%x next=0x%llx prev=0x%llx module=0x%llx "
+                           "size=0x%llx",
+                           role,
+                           (unsigned long long)nodeAddress,
+                           node.type,
+                           minimumType,
+                           maximumType,
+                           (unsigned long long)node.next,
+                           (unsigned long long)node.previous,
+                           (unsigned long long)node.module,
+                           (unsigned long long)node.moduleSize);
+    if (node.type < minimumType || node.type > maximumType) {
+        trustcache_diag_append_hex("tc_node_raw", raw, layout->nodeSize);
+        trustcache_diag_record_failure("kernel.validate_node.type",
+                                       EPROTO,
+                                       "role=%s node=0x%llx observed_type=0x%x allowed=0x%x..0x%x type_off=0x%x",
+                                       role,
+                                       (unsigned long long)nodeAddress,
+                                       node.type,
+                                       minimumType,
+                                       maximumType,
+                                       layout->typeOffset);
+        free(raw);
         return EPROTO;
+    }
 
     uint64_t moduleAddress = 0;
     if (!tcnk_pointer(node.module, 1, &moduleAddress)) {
-        tcnk_debug_pointer_rejection("kernel.node_module", node.module, 1);
+        trustcache_diag_append_hex("tc_node_raw", raw, layout->nodeSize);
+        tcnk_record_pointer_rejection("kernel.node_module", node.module, 1);
+        free(raw);
         return EFAULT;
     }
-    return tcnk_validate_file(moduleAddress, node.moduleSize);
+    free(raw);
+    return tcnk_validate_file(role, nodeAddress, moduleAddress, node.moduleSize);
 }
 
 /*
@@ -307,10 +425,32 @@ static int tcnk_runtime_candidate(const tcnl_layout *layout, uint64_t runtimeAdd
         return EINVAL;
     uint64_t runtime[5] = {0};
     int status = tcnk_read_kernel(runtimeAddress, runtime, sizeof(runtime));
-    if (status != 0)
+    if (status != 0) {
+        trustcache_diag_record_failure("kernel.runtime_read",
+                                       status,
+                                       "runtime_addr=0x%llx",
+                                       (unsigned long long)runtimeAddress);
         return status;
-    if (!tcnk_runtime_shape_is_valid(runtime))
+    }
+    trustcache_diag_append("tc_runtime",
+                           "addr=0x%llx rt0=0x%llx rt1=0x%llx rt2_static=0x%llx rt3_eng=0x%llx rt4_list_slot=0x%llx",
+                           (unsigned long long)runtimeAddress,
+                           (unsigned long long)runtime[0],
+                           (unsigned long long)runtime[1],
+                           (unsigned long long)runtime[2],
+                           (unsigned long long)runtime[3],
+                           (unsigned long long)runtime[4]);
+    if (!tcnk_runtime_shape_is_valid(runtime)) {
+        trustcache_diag_record_failure("kernel.runtime_shape",
+                                       ENOENT,
+                                       "rt0=0x%llx rt1=0x%llx mask=0x%llx rt2=0x%llx rt4=0x%llx",
+                                       (unsigned long long)runtime[0],
+                                       (unsigned long long)runtime[1],
+                                       (unsigned long long)TCNK_RUNTIME_CONFIG_MASK,
+                                       (unsigned long long)runtime[2],
+                                       (unsigned long long)runtime[4]);
         return ENOENT;
+    }
 
     uint64_t staticNodeAddress = 0;
     uint64_t listSlot = 0;
@@ -319,32 +459,41 @@ static int tcnk_runtime_candidate(const tcnl_layout *layout, uint64_t runtimeAdd
     bool listSlotValid = tcnk_pointer(runtime[4], sizeof(uint64_t), &listSlot);
     if (!staticNodeValid || !engineeringNodeValid || !listSlotValid) {
         if (!staticNodeValid) {
-            tcnk_debug_pointer_rejection("kernel.runtime_static_node", runtime[2], sizeof(uint64_t));
+            tcnk_record_pointer_rejection("kernel.runtime_static_node", runtime[2], sizeof(uint64_t));
         }
         if (!engineeringNodeValid) {
-            tcnk_debug_pointer_rejection("kernel.runtime_engineering_node", runtime[3], sizeof(uint64_t));
+            tcnk_record_pointer_rejection("kernel.runtime_engineering_node", runtime[3], sizeof(uint64_t));
         }
         if (!listSlotValid) {
-            tcnk_debug_pointer_rejection("kernel.runtime_list_slot", runtime[4], sizeof(uint64_t));
+            tcnk_record_pointer_rejection("kernel.runtime_list_slot", runtime[4], sizeof(uint64_t));
         }
         return EFAULT;
     }
 
-    status = tcnk_validate_node(layout, staticNodeAddress, 0, 0);
+    status = tcnk_validate_node(layout, "static_node", staticNodeAddress, 0, 0);
     if (status != 0)
         return status;
 
     uint64_t headRaw = 0;
     status = tcnk_read_kernel(listSlot, &headRaw, sizeof(headRaw));
-    if (status != 0)
+    if (status != 0) {
+        trustcache_diag_record_failure("kernel.list_head.read",
+                                       status,
+                                       "list_slot=0x%llx",
+                                       (unsigned long long)listSlot);
         return status;
+    }
+    trustcache_diag_append("tc_list_head",
+                           "list_slot=0x%llx head_raw=0x%llx",
+                           (unsigned long long)listSlot,
+                           (unsigned long long)headRaw);
     if (headRaw) {
         uint64_t headAddress = 0;
         if (!tcnk_pointer(headRaw, sizeof(uint64_t), &headAddress)) {
-            tcnk_debug_pointer_rejection("kernel.list_head", headRaw, sizeof(uint64_t));
+            tcnk_record_pointer_rejection("kernel.list_head", headRaw, sizeof(uint64_t));
             return EFAULT;
         }
-        status = tcnk_validate_node(layout, headAddress, TCNK_SHARED_CARRIER_TYPE, TCNK_NODE_TYPE_LAST);
+        status = tcnk_validate_node(layout, "list_head", headAddress, TCNK_SHARED_CARRIER_TYPE, TCNK_NODE_TYPE_LAST);
         if (status != 0)
             return status;
     }
@@ -358,14 +507,29 @@ static int tcnk_resolve_list_slot(const tcnl_layout *layout, uint64_t *listSlotO
         return EINVAL;
     *listSlotOut = 0;
 
-    uint64_t runtimeSymbol = system_info_uses_sptm() ? ksymbol_txm(txm_trustcache_root) : ksymbol(ppl_trust_cache_rt);
+    bool usesSptm = system_info_uses_sptm();
+    uint64_t runtimeSymbol = usesSptm ? ksymbol_txm(txm_trustcache_root) : ksymbol(ppl_trust_cache_rt);
+    if (usesSptm) {
+        trustcache_diag_append("tc_anchor",
+                               "source=txm_trustcache_root addr=0x%llx raw_sym=0x%llx txm_base=0x%llx "
+                               "static_txm_base=0x%llx",
+                               (unsigned long long)runtimeSymbol,
+                               (unsigned long long)gSystemInfo.kernelSymbol.txm_trustcache_root,
+                               (unsigned long long)kconstant(txmBase),
+                               (unsigned long long)kconstant(staticTxmBase));
+    } else {
+        trustcache_diag_append("tc_anchor",
+                               "source=ppl_trust_cache_rt addr=0x%llx raw_sym=0x%llx slide=0x%llx",
+                               (unsigned long long)runtimeSymbol,
+                               (unsigned long long)gSystemInfo.kernelSymbol.ppl_trust_cache_rt,
+                               (unsigned long long)kconstant(slide));
+    }
     if (!runtimeSymbol)
-        return tcnk_debug_status("kernel.runtime_anchor", ENOENT);
+        return tcnk_record_status("kernel.runtime_anchor", ENOENT);
 
     /* Both finders resolve the runtime structure whose +0x20 word owns the list slot. */
     int status = tcnk_runtime_candidate(layout, runtimeSymbol, listSlotOut);
-    return tcnk_debug_status(system_info_uses_sptm() ? "kernel.txm_runtime_anchor" : "kernel.ppl_runtime_anchor",
-                             status);
+    return tcnk_record_status(usesSptm ? "kernel.txm_runtime_anchor" : "kernel.ppl_runtime_anchor", status);
 }
 
 static int tcnk_backend_read(void *context, uint64_t address, void *output, size_t size) {

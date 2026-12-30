@@ -9,6 +9,7 @@
 
 #import "Bootstrap/RLXBootstrapRemover.h"
 #import "Diagnostic/RLXEngineDiagnostic.h"
+#import "Engine/RLXEngine.h"
 #import "Engine/RLXEngineError.h"
 
 @implementation RLXBootstrapRemovalTask
@@ -28,6 +29,10 @@
     [diagnostic appendPhase:@"signed_carrier_restore"];
     [diagnostic appendStatus:(int)error.code];
     [diagnostic appendKernelStateMayBeDirty:YES];
+    NSString *capturedDiagnostics = error.userInfo[RLXEngineDiagnosticKey];
+    if (capturedDiagnostics.length > 0) {
+        [diagnostic appendRenderedDiagnostic:capturedDiagnostics];
+    }
     return [RLXEngineError errorWithCode:RLXEngineErrorCodeBootstrapRemovalFailed
                              description:@"The signed trust cache carrier could not be restored."
                            failureReason:error.localizedDescription

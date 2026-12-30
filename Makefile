@@ -44,6 +44,7 @@ check:
 	@"$(ROOT_DIR)/DevKit/Helpers/check-source.sh" $(PRODUCTS)
 	@"$(ROOT_DIR)/DevKit/Helpers/check-kernel-info.py"
 	@"$(ROOT_DIR)/DevKit/Helpers/check-status.sh"
+	@"$(ROOT_DIR)/DevKit/Helpers/check-trustcache-diag.sh"
 
 check-bootstrap: resources
 	@"$(ROOT_DIR)/DevKit/Helpers/build-root-archive.py" build/BootstrapResources/roothide.deb build/BootstrapResources/root.tar
