@@ -326,21 +326,24 @@ static void test_measured_txm_layouts(void) {
         const char *version;
         uint32_t cpuFamily;
         uint32_t addressSpace, trustLevel, allowsInvalidCode;
+        uint32_t regionTreeRoot, trustPair;
     } layouts[] = {
-        {"23.0.0", "xnu-10002.2.13~1", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0xB0, 0xB8, 0x20},
-        {"23.6.0", "xnu-10063.142.1~1", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0xB0, 0xB8, 0x20},
-        {"24.0.0", "xnu-11215.2.14~1", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0xA8, 0xB0, 0x20},
-        {"24.6.0", "xnu-11417.140.69~1", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0xA8, 0xB0, 0x20},
-        {"25.0.0", "xnu-12377.2.8~1", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x98, 0xA0, 0x30},
-        {"25.3.0", "xnu-12377.82.2~13", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x98, 0xA0, 0x30},
-        {"25.4.0", "xnu-12377.102.10~3", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x88, 0x90, 0x30},
-        {"25.6.0", "xnu-12377.162.14~4", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x88, 0x90, 0x30},
-        {"27.0.0", "xnu-13432.2.10~2", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x88, 0x90, 0x30},
-        {"27.0.0", "xnu-13432.2.10~2", CPUFAMILY_ARM_FIRESTORM_ICESTORM, 0x88, 0x90, 0x30},
-        {"27.0.0", "xnu-13432.2.10~2", CPUFAMILY_ARM_LIGHTNING_THUNDER, 0x80, 0x88, 0x30},
-        {"27.3.0", "xnu-13432.62.1~10", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x88, 0x90, 0x30},
-        {"27.3.0", "xnu-13432.62.1~10", CPUFAMILY_ARM_FIRESTORM_ICESTORM, 0x88, 0x90, 0x30},
-        {"27.3.0", "xnu-13432.62.1~10", CPUFAMILY_ARM_LIGHTNING_THUNDER, 0x80, 0x88, 0x30},
+        {"23.0.0", "xnu-10002.2.13~1", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0xB0, 0xB8, 0x20, 0x30, 0xC8},
+        {"23.6.0", "xnu-10063.142.1~1", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0xB0, 0xB8, 0x20, 0x30, 0xC8},
+        {"24.0.0", "xnu-11215.2.14~1", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0xA8, 0xB0, 0x20, 0x30, 0xC8},
+        {"24.3.0", "xnu-11215.82.4~20", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0xA8, 0xB0, 0x20, 0x30, 0xC8},
+        {"24.4.0", "xnu-11417.102.9~20", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0xA8, 0xB0, 0x20, 0x30, 0xC9},
+        {"24.6.0", "xnu-11417.140.69~1", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0xA8, 0xB0, 0x20, 0x30, 0xC9},
+        {"25.0.0", "xnu-12377.2.8~1", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x98, 0xA0, 0x30, 0x28, 0xC9},
+        {"25.3.0", "xnu-12377.82.2~13", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x98, 0xA0, 0x30, 0x28, 0xC9},
+        {"25.4.0", "xnu-12377.102.10~3", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x88, 0x90, 0x30, 0x28, 0x129},
+        {"25.6.0", "xnu-12377.162.14~4", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x88, 0x90, 0x30, 0x28, 0x129},
+        {"27.0.0", "xnu-13432.2.10~2", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x88, 0x90, 0x30, 0x28, 0x139},
+        {"27.0.0", "xnu-13432.2.10~2", CPUFAMILY_ARM_FIRESTORM_ICESTORM, 0x88, 0x90, 0x30, 0x28, 0x139},
+        {"27.0.0", "xnu-13432.2.10~2", CPUFAMILY_ARM_LIGHTNING_THUNDER, 0x80, 0x88, 0x30, 0x28, 0x139},
+        {"27.3.0", "xnu-13432.62.1~10", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x88, 0x90, 0x30, 0x28, 0x139},
+        {"27.3.0", "xnu-13432.62.1~10", CPUFAMILY_ARM_FIRESTORM_ICESTORM, 0x88, 0x90, 0x30, 0x28, 0x139},
+        {"27.3.0", "xnu-13432.62.1~10", CPUFAMILY_ARM_LIGHTNING_THUNDER, 0x80, 0x88, 0x30, 0x28, 0x139},
     };
 
     const char *savedRelease = gUnameRelease;
@@ -357,6 +360,13 @@ static void test_measured_txm_layouts(void) {
         EXPECT_OFFSET(pmap.txm_addr_space, layouts[index].addressSpace);
         EXPECT_OFFSET(pmap.txm_trust_level, layouts[index].trustLevel);
         EXPECT_OFFSET(txm_address_space.allows_invalid_code, layouts[index].allowsInvalidCode);
+        EXPECT_OFFSET(txm_address_space.region_tree_root, layouts[index].regionTreeRoot);
+        EXPECT_OFFSET(txm_address_space.main_region, 0x40);
+        EXPECT_OFFSET(txm_region.code_signature, 0x20);
+        EXPECT_OFFSET(txm_region.left, 0x38);
+        EXPECT_OFFSET(txm_region.right, 0x40);
+        EXPECT_OFFSET(txm_code_signature.code_directory_bytes, 0x58);
+        EXPECT_OFFSET(txm_code_signature.fork_trust_pair, layouts[index].trustPair);
 #undef EXPECT_OFFSET
     }
     gUnameRelease = savedRelease;
