@@ -447,23 +447,23 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     // pmap
     info->kernelStruct.pmap.sw_asid = 0xBE + pmapEl2Adjust;
     info->kernelStruct.pmap.wx_allowed = 0xC2 + pmapEl2Adjust;
-    if (xnuMajor == 10002 || xnuMajor == 10063) {
-        info->kernelStruct.pmap.txm_addr_space = 0xB0;
-        info->kernelStruct.pmap.txm_trust_level = 0xB8;
-        info->kernelStruct.txm_address_space.allows_invalid_code = 0x20;
-        info->kernelStruct.txm_address_space.region_tree_root = 0x30;
-        info->kernelStruct.txm_address_space.main_region = 0x40;
-        info->kernelStruct.txm_region.code_signature = 0x20;
-        info->kernelStruct.txm_region.left = 0x38;
-        info->kernelStruct.txm_region.right = 0x40;
-        info->kernelStruct.txm_code_signature.code_directory_bytes = 0x58;
-        info->kernelStruct.txm_code_signature.fork_trust_pair = 0xC8;
-        info->kernelStruct.vnode.ubc_info = 0x78;
-        info->kernelStruct.ubc_info.cs_blobs = 0x50;
-        info->kernelStruct.cs_blob.next = 0x0;
-        info->kernelStruct.cs_blob.base_offset = 0x28;
-        info->kernelStruct.cs_blob.csm_obj = xnuMajor == 10002 ? 0xB8 : 0xC0;
-    }
+
+    // TXM / code signing
+    info->kernelStruct.pmap.txm_addr_space = 0xB0;
+    info->kernelStruct.pmap.txm_trust_level = 0xB8;
+    info->kernelStruct.txm_address_space.allows_invalid_code = 0x20;
+    info->kernelStruct.txm_address_space.region_tree_root = 0x30;
+    info->kernelStruct.txm_address_space.main_region = 0x40;
+    info->kernelStruct.txm_region.code_signature = 0x20;
+    info->kernelStruct.txm_region.left = 0x38;
+    info->kernelStruct.txm_region.right = 0x40;
+    info->kernelStruct.txm_code_signature.code_directory_bytes = 0x58;
+    info->kernelStruct.txm_code_signature.fork_trust_pair = 0xC8;
+    info->kernelStruct.vnode.ubc_info = 0x78;
+    info->kernelStruct.ubc_info.cs_blobs = 0x50;
+    info->kernelStruct.cs_blob.next = 0x0;
+    info->kernelStruct.cs_blob.base_offset = 0x28;
+    info->kernelStruct.cs_blob.csm_obj = 0xB8;
 
     // vm_map
     info->kernelStruct.vm_map.flags = 0xC8;
@@ -487,6 +487,10 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
 
     // iOS 18+
     info->kernelConstant.PVH_HIGH_FLAGS = 0x7F10000000000000LL;
+
+    // pmap
+    info->kernelStruct.pmap.txm_addr_space = 0xA8;
+    info->kernelStruct.pmap.txm_trust_level = 0xB0;
 
     // vm_map
     info->kernelStruct.vm_map.flags = 0xD8;
@@ -514,6 +518,10 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
 
     // iOS 18.4+
     info->kernelConstant.PVH_HIGH_FLAGS = 0x7F90000000000000LL;
+
+    // txm_code_signature / cs_blob
+    info->kernelStruct.txm_code_signature.fork_trust_pair = 0xC9;
+    info->kernelStruct.cs_blob.csm_obj = 0xC0;
 
     // task
     if (hasJitbox) {
@@ -563,10 +571,21 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     info->kernelStruct.vm_map_entry.flags_xnu_user_debug = 27;
     info->kernelStruct.IOMachPort.object = 0x20;
 
+    // pmap / txm_address_space
+    info->kernelStruct.pmap.txm_addr_space = 0x98;
+    info->kernelStruct.pmap.txm_trust_level = 0xA0;
+    info->kernelStruct.txm_address_space.allows_invalid_code = 0x30;
+    info->kernelStruct.txm_address_space.region_tree_root = 0x28;
+
     if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 25, 4, 0))
         return;
 
     // iOS 26.4+
+    // pmap / txm_code_signature
+    info->kernelStruct.pmap.txm_addr_space = 0x88;
+    info->kernelStruct.pmap.txm_trust_level = 0x90;
+    info->kernelStruct.txm_code_signature.fork_trust_pair = 0x129;
+
     // vm_map
     info->kernelStruct.vm_map.hdr = 0x18;
     info->kernelStruct.vm_map.flags = 0xE8;
@@ -600,6 +619,14 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
         return;
 
     // iOS 27.0+ (Darwin 27.0.0+, xnu-13432.2.10+)
+    // pmap / txm_code_signature / cs_blob
+    // The A13 pmap has one fewer 8-byte field before its TXM fields.
+    bool isA13 = cpuFamily == CPUFAMILY_ARM_LIGHTNING_THUNDER;
+    info->kernelStruct.pmap.txm_addr_space = isA13 ? 0x80 : 0x88;
+    info->kernelStruct.pmap.txm_trust_level = isA13 ? 0x88 : 0x90;
+    info->kernelStruct.txm_code_signature.fork_trust_pair = 0x139;
+    info->kernelStruct.cs_blob.csm_obj = 0xF0;
+
     // proc
     info->kernelStruct.proc.flag = 0x444;
     info->kernelStruct.proc.textvp = 0x538;

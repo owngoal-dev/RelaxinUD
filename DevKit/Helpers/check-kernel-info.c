@@ -316,6 +316,77 @@ static void test_measured_map_layouts(void) {
     gUnameVersion = savedVersion;
 }
 
+/* The TXM and code signing layout on both sides of each version where one of these fields moves. */
+static void test_measured_txm_layouts(void) {
+    static const struct {
+        const char *release;
+        const char *version;
+        uint32_t pmapAddrSpace, pmapTrustLevel;
+        uint32_t allowsInvalidCode, regionTreeRoot, mainRegion;
+        uint32_t regionCodeSignature, regionLeft, regionRight;
+        uint32_t codeDirectoryBytes, forkTrustPair;
+        uint32_t vnodeUbcInfo, ubcInfoCsBlobs, csBlobNext, csBlobBaseOffset, csBlobCsmObj;
+        bool a13PmapShift;
+    } layouts[] = {
+        {"23.0.0", "xnu-10002.2.13~1", 0xB0, 0xB8, 0x20, 0x30, 0x40, 0x20, 0x38, 0x40, 0x58, 0xC8, 0x78, 0x50, 0x00, 0x28, 0xB8, false},
+        {"23.3.0", "xnu-10002.82.4~3", 0xB0, 0xB8, 0x20, 0x30, 0x40, 0x20, 0x38, 0x40, 0x58, 0xC8, 0x78, 0x50, 0x00, 0x28, 0xB8, false},
+        {"23.4.0", "xnu-10063.102.14~67", 0xB0, 0xB8, 0x20, 0x30, 0x40, 0x20, 0x38, 0x40, 0x58, 0xC8, 0x78, 0x50, 0x00, 0x28, 0xB8, false},
+        {"23.6.0", "xnu-10063.142.1.700.5~1", 0xB0, 0xB8, 0x20, 0x30, 0x40, 0x20, 0x38, 0x40, 0x58, 0xC8, 0x78, 0x50, 0x00, 0x28, 0xB8, false},
+        {"24.0.0", "xnu-11215.2.5~62", 0xA8, 0xB0, 0x20, 0x30, 0x40, 0x20, 0x38, 0x40, 0x58, 0xC8, 0x78, 0x50, 0x00, 0x28, 0xB8, false},
+        {"24.3.0", "xnu-11215.82.4~20", 0xA8, 0xB0, 0x20, 0x30, 0x40, 0x20, 0x38, 0x40, 0x58, 0xC8, 0x78, 0x50, 0x00, 0x28, 0xB8, false},
+        {"24.4.0", "xnu-11417.102.9~20", 0xA8, 0xB0, 0x20, 0x30, 0x40, 0x20, 0x38, 0x40, 0x58, 0xC9, 0x78, 0x50, 0x00, 0x28, 0xC0, false},
+        {"24.6.0", "xnu-11417.140.69~16", 0xA8, 0xB0, 0x20, 0x30, 0x40, 0x20, 0x38, 0x40, 0x58, 0xC9, 0x78, 0x50, 0x00, 0x28, 0xC0, false},
+        {"25.0.0", "xnu-12377.2.9~1", 0x98, 0xA0, 0x30, 0x28, 0x40, 0x20, 0x38, 0x40, 0x58, 0xC9, 0x78, 0x50, 0x00, 0x28, 0xC0, false},
+        {"25.3.0", "xnu-12377.82.2~13", 0x98, 0xA0, 0x30, 0x28, 0x40, 0x20, 0x38, 0x40, 0x58, 0xC9, 0x78, 0x50, 0x00, 0x28, 0xC0, false},
+        {"25.4.0", "xnu-12377.102.10~3", 0x88, 0x90, 0x30, 0x28, 0x40, 0x20, 0x38, 0x40, 0x58, 0x129, 0x78, 0x50, 0x00, 0x28, 0xC0, false},
+        {"25.6.0", "xnu-12377.162.14~4", 0x88, 0x90, 0x30, 0x28, 0x40, 0x20, 0x38, 0x40, 0x58, 0x129, 0x78, 0x50, 0x00, 0x28, 0xC0, false},
+        {"27.0.0", "xnu-13432.2.10~2", 0x88, 0x90, 0x30, 0x28, 0x40, 0x20, 0x38, 0x40, 0x58, 0x139, 0x78, 0x50, 0x00, 0x28, 0xF0, true},
+        {"27.3.0", "xnu-13432.62.1~10", 0x88, 0x90, 0x30, 0x28, 0x40, 0x20, 0x38, 0x40, 0x58, 0x139, 0x78, 0x50, 0x00, 0x28, 0xF0, true},
+    };
+
+    static const uint32_t families[] = {
+        CPUFAMILY_ARM_VORTEX_TEMPEST,
+        CPUFAMILY_ARM_LIGHTNING_THUNDER,
+        CPUFAMILY_ARM_BLIZZARD_AVALANCHE,
+    };
+
+    const char *savedRelease = gUnameRelease;
+    const char *savedVersion = gUnameVersion;
+    for (size_t index = 0; index < sizeof(layouts) / sizeof(layouts[0]); index++) {
+        for (size_t family = 0; family < sizeof(families) / sizeof(families[0]); family++) {
+            struct system_info info = {0};
+            gUnameRelease = layouts[index].release;
+            gUnameVersion = layouts[index].version;
+            gCpuFamily = families[family];
+            jbinfo_set_fixed_fields(&info);
+
+            bool a13Shift = layouts[index].a13PmapShift && gCpuFamily == CPUFAMILY_ARM_LIGHTNING_THUNDER;
+
+#define EXPECT_OFFSET(field, wanted) \
+    expect(info.kernelStruct.field == (wanted), layouts[index].release, (int)info.kernelStruct.field, #field)
+            EXPECT_OFFSET(pmap.txm_addr_space, layouts[index].pmapAddrSpace - (a13Shift ? 8 : 0));
+            EXPECT_OFFSET(pmap.txm_trust_level, layouts[index].pmapTrustLevel - (a13Shift ? 8 : 0));
+            EXPECT_OFFSET(txm_address_space.allows_invalid_code, layouts[index].allowsInvalidCode);
+            EXPECT_OFFSET(txm_address_space.region_tree_root, layouts[index].regionTreeRoot);
+            EXPECT_OFFSET(txm_address_space.main_region, layouts[index].mainRegion);
+            EXPECT_OFFSET(txm_region.code_signature, layouts[index].regionCodeSignature);
+            EXPECT_OFFSET(txm_region.left, layouts[index].regionLeft);
+            EXPECT_OFFSET(txm_region.right, layouts[index].regionRight);
+            EXPECT_OFFSET(txm_code_signature.code_directory_bytes, layouts[index].codeDirectoryBytes);
+            EXPECT_OFFSET(txm_code_signature.fork_trust_pair, layouts[index].forkTrustPair);
+            EXPECT_OFFSET(vnode.ubc_info, layouts[index].vnodeUbcInfo);
+            EXPECT_OFFSET(ubc_info.cs_blobs, layouts[index].ubcInfoCsBlobs);
+            EXPECT_OFFSET(cs_blob.next, layouts[index].csBlobNext);
+            EXPECT_OFFSET(cs_blob.base_offset, layouts[index].csBlobBaseOffset);
+            EXPECT_OFFSET(cs_blob.csm_obj, layouts[index].csBlobCsmObj);
+#undef EXPECT_OFFSET
+        }
+    }
+    gUnameRelease = savedRelease;
+    gUnameVersion = savedVersion;
+    gCpuFamily = 0;
+}
+
 static void expect_darwin_parse(const char *input, bool wantValid, uint64_t major, uint64_t minor, uint64_t patch) {
     struct darwin_version_info parsed = {0};
     bool ok = jbinfo_parse_darwin_version(input, &parsed);
@@ -464,6 +535,7 @@ int main(int argc, char *argv[]) {
     test_fixed_fields();
     test_measured_layouts();
     test_measured_map_layouts();
+    test_measured_txm_layouts();
     test_darwin_version_handling();
     test_hand_over(requirements, requirementsSize);
     return gFailures != 0;
