@@ -449,6 +449,68 @@ static void test_measured_signature_path(void) {
     gUnameVersion = savedVersion;
 }
 
+/*
+ * What a page table's entry in pv_head_table and its frame in SPTM look like. The flags are the
+ * mask in the kernel, the types are from the table in SPTM, see pagetable_sptm_refcount_offset.
+ */
+static void test_measured_page_table_facts(void) {
+    static const struct {
+        const char *release;
+        const char *version;
+        uint64_t flags, flagsWithSPTM;
+        uint8_t userRootTable, sharedRootTable, pageTable, sharedPageTable, stage2RootTable, stage2PageTable;
+    } facts[] = {
+        {"23.0.0", "xnu-10002.2.13~1", 0x7F40, 0x7400, 17, 18, 19, 20, 31, 32},
+        {"23.3.0", "xnu-10002.82.4~3", 0x7F40, 0x7400, 17, 18, 19, 20, 31, 32},
+        {"23.4.0", "xnu-10063.102.14~67", 0x7F40, 0x7440, 17, 18, 19, 20, 31, 32},
+        {"23.6.0", "xnu-10063.142.1~1", 0x7F40, 0x7440, 17, 18, 19, 20, 31, 32},
+        {"24.0.0", "xnu-11215.2.5~62", 0x7F10, 0x7440, 17, 18, 19, 20, 31, 32},
+        {"24.3.0", "xnu-11215.82.4~20", 0x7F10, 0x7440, 17, 18, 19, 20, 31, 32},
+        {"24.4.0", "xnu-11417.102.9~20", 0x7F90, 0x74C0, 17, 18, 19, 20, 31, 32},
+        {"24.6.0", "xnu-11417.140.69~1", 0x7F90, 0x74C0, 17, 18, 19, 20, 31, 32},
+        {"25.0.0", "xnu-12377.2.8~1", 0x7FC0, 0x74C0, 17, 18, 19, 20, 31, 32},
+        {"25.3.0", "xnu-12377.82.2~13", 0x7FC0, 0x74C0, 17, 18, 19, 20, 31, 32},
+        {"25.4.0", "xnu-12377.102.10~3", 0x7FC0, 0x74C0, 18, 19, 20, 21, 33, 34},
+        {"25.6.0", "xnu-12377.162.14~4", 0x7FC0, 0x74C0, 18, 19, 20, 21, 33, 34},
+        {"27.0.0", "xnu-13432.2.10~2", 0x7FC0, 0x64C0, 18, 19, 20, 21, 33, 34},
+        {"27.3.0", "xnu-13432.62.1~10", 0x7FC0, 0x64C0, 18, 19, 20, 21, 33, 34},
+    };
+
+    const char *savedRelease = gUnameRelease;
+    const char *savedVersion = gUnameVersion;
+    for (size_t index = 0; index < sizeof(facts) / sizeof(facts[0]); index++) {
+        gUnameRelease = facts[index].release;
+        gUnameVersion = facts[index].version;
+
+        struct system_info info = {0};
+        jbinfo_set_fixed_fields(&info);
+        uint64_t flags = info.kernelConstant.PVH_HIGH_FLAGS >> 48;
+        expect(flags == facts[index].flags, facts[index].release, (int)flags, "PVH_HIGH_FLAGS");
+        expect(!info.kernelConstant.SPTM_NESTED_TYPES && !info.kernelConstant.SPTM_MAPPING_TYPES,
+               facts[index].release,
+               0,
+               "SPTM types without SPTM");
+
+        memset(&info, 0, sizeof(info));
+        info.kernelSymbol.libsptm_frame_table = STATIC_BASE;
+        jbinfo_set_fixed_fields(&info);
+        flags = info.kernelConstant.PVH_HIGH_FLAGS >> 48;
+        expect(flags == facts[index].flagsWithSPTM, facts[index].release, (int)flags, "PVH_HIGH_FLAGS with SPTM");
+        uint64_t nested = 1ULL << 8 | 1ULL << facts[index].userRootTable | 1ULL << facts[index].sharedRootTable
+            | 1ULL << facts[index].stage2RootTable;
+        uint64_t mapping = 1ULL << 9 | 1ULL << facts[index].pageTable | 1ULL << facts[index].sharedPageTable
+            | 1ULL << facts[index].stage2PageTable;
+        expect(info.kernelConstant.SPTM_NESTED_TYPES == nested, facts[index].release, 0, "SPTM_NESTED_TYPES");
+        expect(info.kernelConstant.SPTM_MAPPING_TYPES == mapping, facts[index].release, 0, "SPTM_MAPPING_TYPES");
+        expect(info.kernelStruct.pt_desc.pmap == 0 && info.kernelStruct.pt_desc.va == 0x8,
+               facts[index].release,
+               (int)info.kernelStruct.pt_desc.va,
+               "pt_desc with SPTM");
+    }
+    gUnameRelease = savedRelease;
+    gUnameVersion = savedVersion;
+}
+
 static void expect_darwin_parse(const char *input, bool wantValid, uint64_t major, uint64_t minor, uint64_t patch) {
     struct darwin_version_info parsed = {0};
     bool ok = jbinfo_parse_darwin_version(input, &parsed);
@@ -599,6 +661,7 @@ int main(int argc, char *argv[]) {
     test_measured_map_layouts();
     test_measured_txm_layouts();
     test_measured_signature_path();
+    test_measured_page_table_facts();
 #ifdef __arm64e__
     test_measured_ppl_layouts();
 #endif

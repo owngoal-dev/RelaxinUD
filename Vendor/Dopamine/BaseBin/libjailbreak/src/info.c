@@ -434,8 +434,12 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     info->kernelStruct.IOSurface.memoryDescriptor = 0x40;
     info->kernelStruct.IOMachPort.object = 0x30;
 
-    if (info->kernelSymbol.libsptm_frame_table) {
+    bool usesSPTM = info->kernelSymbol.libsptm_frame_table != 0;
+    if (usesSPTM) {
         info->kernelConstant.PVH_HIGH_FLAGS = 0x7400000000000000ULL;
+        // The types of the root tables, and of the other page tables, that the kernel counts
+        info->kernelConstant.SPTM_NESTED_TYPES = 1ULL << 8 | 1ULL << 17 | 1ULL << 18 | 1ULL << 31;
+        info->kernelConstant.SPTM_MAPPING_TYPES = 1ULL << 9 | 1ULL << 19 | 1ULL << 20 | 1ULL << 32;
         info->kernelStruct.sptm_frame.type = 0x2;
         info->kernelStruct.sptm_frame.level = 0x4;
         info->kernelStruct.sptm_frame.nested_refcnt = 0x6;
@@ -481,12 +485,14 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
 
     // iOS 17.4+
     info->kernelStruct.IOSurface.memoryDescriptor = 0x30;
+    if (usesSPTM)
+        info->kernelConstant.PVH_HIGH_FLAGS = 0x7440000000000000ULL;
 
     if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 24, 0, 0))
         return;
 
     // iOS 18+
-    info->kernelConstant.PVH_HIGH_FLAGS = 0x7F10000000000000LL;
+    info->kernelConstant.PVH_HIGH_FLAGS = usesSPTM ? 0x7440000000000000ULL : 0x7F10000000000000ULL;
 
     // pmap / txm_* (only used with SPTM)
     info->kernelStruct.pmap.txm_addr_space = 0xA8;
@@ -525,7 +531,7 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
         return;
 
     // iOS 18.4+
-    info->kernelConstant.PVH_HIGH_FLAGS = 0x7F90000000000000LL;
+    info->kernelConstant.PVH_HIGH_FLAGS = usesSPTM ? 0x74C0000000000000ULL : 0x7F90000000000000ULL;
 
     // txm_code_signature
     info->kernelStruct.txm_code_signature.fork_trust_pair = 0xC9;
@@ -568,7 +574,7 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     // task
     info->kernelStruct.task.task_can_transfer_memory_ownership = 0x560 + taskJitboxAdjust;
 
-    info->kernelConstant.PVH_HIGH_FLAGS = 0x7FC0000000000000LL;
+    info->kernelConstant.PVH_HIGH_FLAGS = usesSPTM ? 0x74C0000000000000ULL : 0x7FC0000000000000ULL;
 
     // pmap / txm_address_space
     info->kernelStruct.pmap.txm_addr_space = 0x98;
@@ -588,6 +594,12 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
         return;
 
     // iOS 26.4+
+    if (usesSPTM) {
+        // XNU_USER_TPRO and XNU_TAG_STORAGE are new, so the types behind them moved
+        info->kernelConstant.SPTM_NESTED_TYPES = 1ULL << 8 | 1ULL << 18 | 1ULL << 19 | 1ULL << 33;
+        info->kernelConstant.SPTM_MAPPING_TYPES = 1ULL << 9 | 1ULL << 20 | 1ULL << 21 | 1ULL << 34;
+    }
+
     // pmap / txm_code_signature
     info->kernelStruct.pmap.txm_addr_space = 0x88;
     info->kernelStruct.pmap.txm_trust_level = 0x90;
@@ -631,6 +643,9 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
         return;
 
     // iOS 27.0+ (Darwin 27.0.0+, xnu-13432.2.10+)
+    if (usesSPTM)
+        info->kernelConstant.PVH_HIGH_FLAGS = 0x64C0000000000000ULL;
+
     // proc
     info->kernelStruct.proc.flag = 0x444;
     info->kernelStruct.proc.textvp = 0x538;
