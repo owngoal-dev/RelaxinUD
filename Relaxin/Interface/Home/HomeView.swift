@@ -184,7 +184,9 @@ struct HomeView: View {
                         .accessibilityHidden(true)
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: HardwareButtonEventMonitor.interactionNotification)) { _ in
+            .onReceive(
+                NotificationCenter.default.publisher(for: HardwareButtonEventMonitor.interactionNotification)
+            ) { _ in
                 coldLaunchAutorun.cancel()
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in

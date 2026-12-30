@@ -35,8 +35,12 @@ extension HardwareButtonEventMonitor {
             isUserInteractionEnabled = false
 
             // Balance alloc/init's +1 with takeRetainedValue only after initialization.
-            guard let allocated = interactionType.perform(NSSelectorFromString("alloc"))?.takeUnretainedValue() as? NSObject,
-                  let interaction = allocated.perform(initializer, with: configurations, with: self)?.takeRetainedValue() as? any UIInteraction
+            guard let allocated = interactionType
+                .perform(NSSelectorFromString("alloc"))?
+                .takeUnretainedValue() as? NSObject,
+                let interaction = allocated
+                    .perform(initializer, with: configurations, with: self)?
+                    .takeRetainedValue() as? any UIInteraction
             else {
                 return nil
             }
