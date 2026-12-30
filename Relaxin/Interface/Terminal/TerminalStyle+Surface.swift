@@ -8,10 +8,9 @@
 import SwiftUI
 import UIKit
 
+@MainActor
 extension TerminalStyle {
-    static let presenterFont = Theme.uiFont
-
-    @MainActor static func configure(
+    static func configure(
         _ view: TerminalView,
         colorScheme: SwiftUI.ColorScheme
     ) {
@@ -25,7 +24,7 @@ extension TerminalStyle {
         applyColors(to: view, colorScheme: colorScheme)
     }
 
-    @MainActor static func applyColors(
+    static func applyColors(
         to view: TerminalView,
         colorScheme: SwiftUI.ColorScheme
     ) {

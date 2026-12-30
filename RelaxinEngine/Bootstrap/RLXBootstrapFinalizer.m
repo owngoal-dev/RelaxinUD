@@ -22,20 +22,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include <libjailbreak/jbclient_xpc.h>
 #include <libjailbreak/jbroot.h>
 #include <libjailbreak/util.h>
 
 static const char *const RLXBootstrapFinalizationLogCategory = "BootstrapFinalization";
 static const NSInteger RLXBootstrapInstallVersion = 2;
 static NSString *const RLXPrepBootstrapPath = @"/prep_bootstrap.sh";
-
-static NSDictionary<NSString *, NSString *> *rlx_bundled_package_versions(void) {
-    return @{
-        @"libkrw0-dopamine" : @"0:2.0.6:compat",
-        @"dopamine-basebin-link" : @"1.0.0",
-    };
-}
 
 static void rlx_log_finalization(NSString *message) {
     rlx_engine_log(RLX_ENGINE_LOG_INFO, RLXBootstrapFinalizationLogCategory, message.UTF8String);
@@ -69,8 +61,6 @@ static NSError *rlx_finalization_error(NSString *phase,
 
 @property(nonatomic, copy) NSString *root;
 
-- (nullable NSError *)installAdditionalPackages;
-
 @end
 
 @implementation RLXBootstrapFinalizer {
@@ -81,16 +71,8 @@ static NSError *rlx_finalization_error(NSString *phase,
     NSString *_defaultPassword;
 }
 
-+ (nullable NSError *)writeRecommendationsForPackage:(NSString *)name resourceBundle:(NSBundle *)resourceBundle {
-    NSDictionary<NSString *, NSString *> *paths = @{
-        @"irisin" : @"/Applications/irisin.app/default-list-managed.plist",
-    };
-    NSString *relativePath = paths[name];
-    if (!relativePath) {
-        return nil;
-    }
-
-    NSString *destination = JBROOT_PATH(relativePath);
++ (nullable NSError *)writeIrisinRecommendationsWithResourceBundle:(NSBundle *)resourceBundle {
+    NSString *destination = JBROOT_PATH(@"/Applications/irisin.app/default-list-managed.plist");
     if (!destination) {
         return rlx_finalization_error(@"locate_repos", ENOENT, nil, nil);
     }
@@ -102,7 +84,7 @@ static NSError *rlx_finalization_error(NSString *phase,
         return rlx_finalization_error(@"write_repos", EINVAL, destination, nil);
     }
 
-    NSString *resourceName = [name stringByAppendingString:@"-default-list-managed"];
+    NSString *resourceName = @"irisin-default-list-managed";
     NSString *source = [resourceBundle pathForResource:resourceName ofType:@"plist"];
     if (!source) {
         return rlx_finalization_error(@"locate_repos", ENOENT, resourceName, nil);
@@ -242,7 +224,7 @@ static NSError *rlx_finalization_error(NSString *phase,
     rlx_log_finalization(@"phase=install_irisin begin");
     NSError *error = [RLXBootstrapFinalizer installBundledPackageNamed:@"irisin" resourceBundle:_resourceBundle];
     if (!error) {
-        error = [RLXBootstrapFinalizer writeRecommendationsForPackage:@"irisin" resourceBundle:_resourceBundle];
+        error = [RLXBootstrapFinalizer writeIrisinRecommendationsWithResourceBundle:_resourceBundle];
     }
     if (error) {
         return error;
@@ -322,10 +304,8 @@ static NSError *rlx_finalization_error(NSString *phase,
 }
 
 - (nullable NSError *)updateBundledPackages {
-    NSDictionary<NSString *, NSString *> *versions = rlx_bundled_package_versions();
-    BOOL installLibkrw = [self shouldInstallPackage:@"libkrw0-dopamine" bundledVersion:versions[@"libkrw0-dopamine"]];
-    BOOL installBasebinLink = [self shouldInstallPackage:@"dopamine-basebin-link"
-                                          bundledVersion:versions[@"dopamine-basebin-link"]];
+    BOOL installLibkrw = [self shouldInstallPackage:@"libkrw0-dopamine" bundledVersion:@"0:2.0.6:compat"];
+    BOOL installBasebinLink = [self shouldInstallPackage:@"dopamine-basebin-link" bundledVersion:@"1.0.0"];
 
     rlx_log_finalization([NSString
         stringWithFormat:@"phase=bundled_packages libkrw=%d basebin_link=%d", installLibkrw, installBasebinLink]);

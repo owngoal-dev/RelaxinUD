@@ -14,7 +14,7 @@ NS_ASSUME_NONNULL_BEGIN
  * bootstrap preparation reports.
  *
  * `phase` also selects the recovery suggestion, and it decides the
- * `filesystem_state_may_be_partial` diagnostic field: the three read-only
+ * `filesystem_state_may_be_partial` diagnostic field: the two read-only
  * phases cannot have left anything half-written, everything else can.
  */
 /* Internal to the framework's bootstrap layer. */

@@ -11,7 +11,7 @@ import Foundation
 /// One idle-start opportunity for the lifetime of the app process.
 @MainActor
 final class ColdLaunchAutorun: ObservableObject {
-    static let shared = ColdLaunchAutorun(bundle: .main)
+    static let shared = ColdLaunchAutorun()
 
     enum State: Equatable {
         case pending
@@ -21,13 +21,12 @@ final class ColdLaunchAutorun: ObservableObject {
 
     @Published private(set) var state: State
     let configuration: AutorunConfiguration?
-    private let countdownSeconds: Int
     private var countdown: Task<Void, Never>?
     private var idleTimerLease: IdleTimerLease?
 
-    init(bundle: Bundle) {
+    private init() {
         var loadedConfiguration: AutorunConfiguration?
-        for directory in Self.markerDirectories(bundleURL: bundle.bundleURL) {
+        for directory in Self.markerDirectories() {
             let jsonMarker = directory.appendingPathComponent("autorun.json")
             if Self.isRegularFile(jsonMarker) {
                 do {
@@ -35,7 +34,6 @@ final class ColdLaunchAutorun: ObservableObject {
                         jsonData: Data(contentsOf: jsonMarker)
                     )
                 } catch {
-                    loadedConfiguration = nil
                     AppLog.error(Self.self, "cold launch autorun configuration invalid")
                 }
                 break
@@ -49,8 +47,6 @@ final class ColdLaunchAutorun: ObservableObject {
             }
         }
         configuration = loadedConfiguration
-        countdownSeconds = loadedConfiguration?.countdownSeconds
-            ?? AutorunConfiguration.defaults.countdownSeconds
         state = loadedConfiguration == nil ? .finished : .pending
     }
 
@@ -64,7 +60,7 @@ final class ColdLaunchAutorun: ObservableObject {
     }
 
     func startIfNeeded(canStart: Bool, onDeadline: @escaping @MainActor () -> Void) {
-        guard state == .pending else { return }
+        guard state == .pending, let countdownSeconds = configuration?.countdownSeconds else { return }
         guard canStart else {
             cancel()
             return
@@ -114,7 +110,7 @@ final class ColdLaunchAutorun: ObservableObject {
         state = .finished
     }
 
-    private static func markerDirectories(bundleURL: URL) -> [URL] {
+    private static func markerDirectories() -> [URL] {
         var directoryPaths = [NSHomeDirectory()]
         let fileManager = FileManager.default
         if let documents = fileManager.urls(
@@ -142,7 +138,7 @@ final class ColdLaunchAutorun: ObservableObject {
             guard url.path.contains("/Containers/Data/Application/"), seen.insert(url.path).inserted else { continue }
             directories.append(url)
         }
-        directories.append(bundleURL)
+        directories.append(Bundle.main.bundleURL)
         return directories
     }
 

@@ -24,6 +24,13 @@
 #import "Stages/Runtime/RLXSystemHookActivationTask.h"
 #import "Stages/Runtime/RLXUserspaceRebootTask.h"
 
+/// Which run branches a stage belongs to.
+typedef NS_OPTIONS(NSUInteger, RLXEngineStageBranch) {
+    RLXEngineStageBranchJailbreak = 1 << 0,
+    RLXEngineStageBranchRemoval = 1 << 1,
+    RLXEngineStageBranchAll = RLXEngineStageBranchJailbreak | RLXEngineStageBranchRemoval,
+};
+
 typedef struct {
     RLXEngineStage stage;
     RLXEngineStageBranch branches;
@@ -92,23 +99,14 @@ static Class rlx_task_class_for_stage(RLXEngineStage stage) {
 
 @implementation RLXEngineStageRegistry
 
-+ (NSArray<NSNumber *> *)stagesForRemoval:(BOOL)removeJailbreak {
-    RLXEngineStageBranch branch = removeJailbreak ? RLXEngineStageBranchRemoval : RLXEngineStageBranchJailbreak;
-    NSMutableArray<NSNumber *> *stages = [NSMutableArray array];
-    for (size_t index = 0; index < kStageCount; index++) {
-        if (kStageTable[index].branches & branch) {
-            [stages addObject:@(kStageTable[index].stage)];
-        }
-    }
-    return stages;
-}
-
 + (NSArray<RLXEngineTask *> *)tasksForContext:(RLXEngineRunContext *)context {
     BOOL removeJailbreak = context.manifest[RLXEngineManifestRemoveJailbreakEnabledKey].boolValue;
+    RLXEngineStageBranch branch = removeJailbreak ? RLXEngineStageBranchRemoval : RLXEngineStageBranchJailbreak;
     NSMutableArray<RLXEngineTask *> *tasks = [NSMutableArray array];
-    for (NSNumber *boxedStage in [self stagesForRemoval:removeJailbreak]) {
-        RLXEngineStage stage = (RLXEngineStage)boxedStage.integerValue;
-        [tasks addObject:[[rlx_task_class_for_stage(stage) alloc] initWithContext:context]];
+    for (size_t index = 0; index < kStageCount; index++) {
+        if (kStageTable[index].branches & branch) {
+            [tasks addObject:[[rlx_task_class_for_stage(kStageTable[index].stage) alloc] initWithContext:context]];
+        }
     }
     return tasks;
 }

@@ -29,16 +29,13 @@ NSError *_Nullable RLXReinstallPackageManager(RLXEngineAction action,
                     installationError = [RLXBootstrapFinalizer installBundledPackageNamed:packageName
                                                                            resourceBundle:resourceBundle];
                     if (!installationError) {
-                        installationError = [RLXBootstrapFinalizer writeRecommendationsForPackage:packageName
-                                                                                   resourceBundle:resourceBundle];
+                        installationError = [RLXBootstrapFinalizer
+                            writeIrisinRecommendationsWithResourceBundle:resourceBundle];
                         if (installationError && failurePhase) {
                             *failurePhase = @"write_repos";
                         }
                     }
                     if (installationError) {
-                        if (failurePhase && !*failurePhase) {
-                            *failurePhase = [@"install_" stringByAppendingString:packageName];
-                        }
                         return EIO;
                     }
 

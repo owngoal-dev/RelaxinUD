@@ -26,9 +26,6 @@ NS_ASSUME_NONNULL_BEGIN
 /// Returns nil on success. Subclasses must override.
 - (nullable NSError *)execute;
 
-/// Standard failure for a task whose implementation has not landed.
-- (NSError *)unavailableError;
-
 @end
 
 NS_ASSUME_NONNULL_END

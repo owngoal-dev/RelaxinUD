@@ -11,7 +11,6 @@
 #import "Engine/RLXEngine.h"
 #import "Engine/RLXEngineError.h"
 #import "Engine/RLXEngineRunContext.h"
-#import "KernelAccess/Access/RLXKernelAccessFailure.h"
 #import "KernelAccess/PostExploitation/RLXKernelAccess+PrivilegeEscalation.h"
 #import "Log/RLXEngineLog.h"
 #import "RLXKernelAccessFailureError.h"

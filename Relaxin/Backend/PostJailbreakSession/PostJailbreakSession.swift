@@ -83,7 +83,6 @@ final class PostJailbreakSession: ObservableObject {
     }
 
     func perform(_ action: Action) {
-        guard isAvailable, !isPerformingAction else { return }
         performOperation { [controller] outputHandler in
             try await controller.perform(
                 action: action.postJailbreakAction,
@@ -106,33 +105,21 @@ final class PostJailbreakSession: ObservableObject {
             defer { isPerformingAction = false }
             do {
                 let outputHandler: (String) -> Void = { message in
+                    let line = TerminalOutputLine(label: message, status: .info)
                     if Thread.isMainThread {
-                        self.append(
-                            TerminalOutputLine(label: message, status: .info)
-                        )
+                        self.output.append(line)
                     } else {
                         DispatchQueue.main.sync {
-                            self.append(
-                                TerminalOutputLine(label: message, status: .info)
-                            )
+                            self.output.append(line)
                         }
                     }
                 }
                 try await operation(outputHandler)
                 refreshAvailability()
             } catch {
-                append(
-                    TerminalOutputLine(
-                        label: error.localizedDescription,
-                        status: .failed
-                    )
-                )
+                output.append(TerminalOutputLine(label: error.localizedDescription, status: .failed))
             }
         }
-    }
-
-    private func append(_ line: TerminalOutputLine) {
-        output.append(line)
     }
 
     #if DEBUG
@@ -155,7 +142,7 @@ extension PostJailbreakSession {
         case updateBaseBin
     }
 
-    struct RuntimeOptions: Equatable {
+    struct RuntimeOptions {
         var tweakInjectionEnabled = true
         var appJITEnabled = false
         var iDownloadEnabled = false

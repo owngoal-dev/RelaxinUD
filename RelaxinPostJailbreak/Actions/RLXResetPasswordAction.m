@@ -100,11 +100,8 @@ int RLXPostJailbreakResetMobilePassword(NSBundle *resourceBundle,
                 failurePhase);
         },
         failurePhase);
-    if (spawnStatus != 0) {
-        return scopeStatus ?: spawnStatus;
-    }
-    if (resumeStatus != 0) {
-        return scopeStatus ?: resumeStatus;
+    if (spawnStatus != 0 || resumeStatus != 0) {
+        return scopeStatus;
     }
     if (scopeStatus != 0) {
         (void)cmd_wait_for_exit(pid);

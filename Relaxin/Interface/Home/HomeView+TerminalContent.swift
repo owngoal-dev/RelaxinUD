@@ -38,12 +38,11 @@ enum RelaxinTerminalContent {
 
     static func running(
         output: [TerminalOutputLine],
-        isJailbroken: Bool,
         terminalWidth: Int,
         resourceBundle: Bundle
     ) -> String {
         var lines = baseLines(
-            isJailbroken: isJailbroken,
+            isJailbroken: false,
             resourceBundle: resourceBundle
         )
         lines.append("")

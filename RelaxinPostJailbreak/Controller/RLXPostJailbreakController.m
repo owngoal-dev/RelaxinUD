@@ -30,24 +30,6 @@ typedef char *(*RLXSystemHookGetJailbreakRoot)(void);
 
 static NSString *const RLXIDownloadDaemonPath = @"/basebin/LaunchDaemons/com.aapl.relaxin.idownloadd.plist";
 
-static BOOL rlx_process_has_active_roothide_runtime(void) {
-    void *systemHook = dlopen("systemhook.dylib", RTLD_NOLOAD);
-    if (!systemHook) {
-        return NO;
-    }
-
-    RLXSystemHookGetJailbreakRoot getJailbreakRoot = (RLXSystemHookGetJailbreakRoot)dlsym(systemHook, "get_jbroot");
-    const char *rootPath = getJailbreakRoot ? getJailbreakRoot() : NULL;
-    BOOL checkedIn = rootPath && rootPath[0] != '\0';
-    dlclose(systemHook);
-    if (!checkedIn) {
-        return NO;
-    }
-
-    uint32_t csflags = 0;
-    return csops(getpid(), CS_OPS_STATUS, &csflags, sizeof(csflags)) == 0 && (csflags & CS_PLATFORM_BINARY) != 0;
-}
-
 static NSString *_Nullable rlx_normalized_basebin_version(NSString *_Nullable version) {
     version = [version stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     return version.length > 0 ? version : nil;
@@ -61,7 +43,7 @@ static NSString *_Nullable rlx_installed_basebin_version(void) {
     return rlx_normalized_basebin_version(version);
 }
 
-static NSString *_Nullable rlx_installed_idownload_label(NSString *_Nullable *_Nullable daemonPathOut) {
+NSString *_Nullable RLXPostJailbreakInstalledIDownloadLabel(NSString *_Nullable *_Nullable daemonPathOut) {
     NSString *path = JBROOT_PATH(RLXIDownloadDaemonPath);
     NSDictionary *daemon = path ? [NSDictionary dictionaryWithContentsOfFile:path] : nil;
     NSString *label = [daemon[@"Label"] isKindOfClass:NSString.class] ? daemon[@"Label"] : nil;
@@ -117,9 +99,11 @@ static NSError *_Nullable rlx_execute_post_jailbreak_action(
             status = RLXPostJailbreakRestartSpringBoard(&failurePhase);
             break;
         case RLXPostJailbreakActionRestartUserspace:
-            return RLXPostJailbreakRestartUserspace(resourceBundle,
-                                                    arguments[RLXPostJailbreakActionArgumentBootLogoDarkAppearanceKey]
-                                                        .boolValue);
+            status = RLXPostJailbreakRestartUserspace(resourceBundle,
+                                                      arguments[RLXPostJailbreakActionArgumentBootLogoDarkAppearanceKey]
+                                                          .boolValue,
+                                                      &failurePhase);
+            break;
         case RLXPostJailbreakActionRefreshJailbreakApps:
             status = RLXPostJailbreakRefreshApps(&failurePhase);
             break;
@@ -127,7 +111,8 @@ static NSError *_Nullable rlx_execute_post_jailbreak_action(
             status = RLXPostJailbreakResetMobilePassword(resourceBundle, &failurePhase);
             break;
         case RLXPostJailbreakActionRemoveJailbreak:
-            return RLXPostJailbreakRemove(resourceBundle, &failurePhase);
+            status = RLXPostJailbreakRemove(&failurePhase);
+            break;
         case RLXPostJailbreakActionRestartDevice:
             status = RLXPostJailbreakRestartDevice(&failurePhase);
             break;
@@ -138,7 +123,7 @@ static NSError *_Nullable rlx_execute_post_jailbreak_action(
 
     return status == 0
         ? nil
-        : RLXPostJailbreakActionExecutionError(action, resourceBundle, failurePhase ?: @"unknown", status, nil);
+        : RLXPostJailbreakActionExecutionError(action, resourceBundle, failurePhase ?: @"unknown", status);
 }
 
 @implementation RLXPostJailbreakController
@@ -176,12 +161,25 @@ static NSError *_Nullable rlx_execute_post_jailbreak_action(
 }
 
 - (BOOL)hasActiveRootHideRuntime {
-    return rlx_process_has_active_roothide_runtime();
+    void *systemHook = dlopen("systemhook.dylib", RTLD_NOLOAD);
+    if (!systemHook) {
+        return NO;
+    }
+
+    RLXSystemHookGetJailbreakRoot getJailbreakRoot = (RLXSystemHookGetJailbreakRoot)dlsym(systemHook, "get_jbroot");
+    const char *rootPath = getJailbreakRoot ? getJailbreakRoot() : NULL;
+    BOOL checkedIn = rootPath && rootPath[0] != '\0';
+    dlclose(systemHook);
+    if (!checkedIn) {
+        return NO;
+    }
+
+    uint32_t csflags = 0;
+    return csops(getpid(), CS_OPS_STATUS, &csflags, sizeof(csflags)) == 0 && (csflags & CS_PLATFORM_BINARY) != 0;
 }
 
 - (BOOL)installedBaseBinMatchesBundledVersion {
-    NSString *failurePhase = nil;
-    int rootStatus = RLXPostJailbreakLoadRoot(&failurePhase);
+    int rootStatus = RLXPostJailbreakLoadRoot(NULL);
     NSString *installedVersion = rootStatus == 0 ? rlx_installed_basebin_version() : nil;
     int archiveStatus = 0;
     NSString *bundledVersion = rlx_bundled_basebin_version(self.resourceBundle, &archiveStatus);
@@ -201,16 +199,14 @@ static NSError *_Nullable rlx_execute_post_jailbreak_action(
 }
 
 - (BOOL)tweakInjectionEnabled {
-    NSString *failurePhase = nil;
-    if (RLXPostJailbreakLoadRoot(&failurePhase) != 0) {
+    if (RLXPostJailbreakLoadRoot(NULL) != 0) {
         return NO;
     }
     return ![NSFileManager.defaultManager fileExistsAtPath:JBROOT_PATH(@"/basebin/.safe_mode")];
 }
 
 - (void)setTweakInjectionEnabled:(BOOL)enabled {
-    NSString *failurePhase = nil;
-    if (RLXPostJailbreakLoadRoot(&failurePhase) != 0) {
+    if (RLXPostJailbreakLoadRoot(NULL) != 0) {
         return;
     }
 
@@ -244,8 +240,7 @@ static NSError *_Nullable rlx_execute_post_jailbreak_action(
 }
 
 - (BOOL)iDownloadEnabled {
-    NSString *failurePhase = nil;
-    if (RLXPostJailbreakLoadRoot(&failurePhase) != 0) {
+    if (RLXPostJailbreakLoadRoot(NULL) != 0) {
         return NO;
     }
 
@@ -255,7 +250,7 @@ static NSError *_Nullable rlx_execute_post_jailbreak_action(
         ^int {
             return RLXPostJailbreakRunUnsandboxed(
                 ^int {
-                    label = rlx_installed_idownload_label(NULL);
+                    label = RLXPostJailbreakInstalledIDownloadLabel(NULL);
                     if (!label) {
                         return ENOENT;
                     }
@@ -267,14 +262,13 @@ static NSError *_Nullable rlx_execute_post_jailbreak_action(
                 },
                 NULL);
         },
-        &failurePhase);
+        NULL);
     rlx_log_idownload_state(@"read", label, status);
     return status == 0 && enabled;
 }
 
 - (void)setIDownloadEnabled:(BOOL)enabled {
-    NSString *failurePhase = nil;
-    if (RLXPostJailbreakLoadRoot(&failurePhase) != 0) {
+    if (RLXPostJailbreakLoadRoot(NULL) != 0) {
         return;
     }
 
@@ -284,7 +278,7 @@ static NSError *_Nullable rlx_execute_post_jailbreak_action(
             return RLXPostJailbreakRunUnsandboxed(
                 ^int {
                     NSString *daemonPath = nil;
-                    label = rlx_installed_idownload_label(&daemonPath);
+                    label = RLXPostJailbreakInstalledIDownloadLabel(&daemonPath);
                     const char *icliPath = JBROOT_PATH("/basebin/icli");
                     if (!label || !daemonPath || !icliPath) {
                         return ENOENT;
@@ -303,14 +297,8 @@ static NSError *_Nullable rlx_execute_post_jailbreak_action(
                 },
                 NULL);
         },
-        &failurePhase);
+        NULL);
     rlx_log_idownload_state(enabled ? @"enable_load" : @"unload_disable", label, status);
-}
-
-- (void)performAction:(RLXPostJailbreakAction)action
-        outputHandler:(RLXPostJailbreakOutputHandler)outputHandler
-           completion:(RLXPostJailbreakCompletionHandler)completion {
-    [self performAction:action arguments:nil outputHandler:outputHandler completion:completion];
 }
 
 - (void)performAction:(RLXPostJailbreakAction)action
@@ -339,8 +327,7 @@ static NSError *_Nullable rlx_execute_post_jailbreak_action(
                     error = RLXPostJailbreakActionExecutionError(action,
                                                                  self.resourceBundle,
                                                                  failurePhase ?: @"jailbreak_root",
-                                                                 rootStatus,
-                                                                 nil);
+                                                                 rootStatus);
                 } else {
                     RLXPostJailbreakPublishActionOutput(RLXPostJailbreakActionLocalizedName(action,
                                                                                             self.resourceBundle),

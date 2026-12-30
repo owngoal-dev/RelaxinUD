@@ -10,7 +10,6 @@ import SwiftUI
 struct HomeContent<Action: Hashable>: View {
     let terminalText: String
     let terminalAccessibleLinks: [TerminalPresenter.AccessibleLink]
-    let terminalHeight: CGFloat
     let rendersTerminalBackgroundActively: Bool
     let showsMenu: Bool
     let menuItems: [OptionListItem<Action>]
@@ -46,8 +45,8 @@ struct HomeContent<Action: Hashable>: View {
                 )
                 .frame(
                     maxWidth: .infinity,
-                    minHeight: terminalHeight,
-                    maxHeight: showsMenu ? terminalHeight : .infinity,
+                    minHeight: HomeContentLayout.terminalHeight,
+                    maxHeight: showsMenu ? HomeContentLayout.terminalHeight : .infinity,
                     alignment: .topLeading
                 )
                 .contentShape(Rectangle())

@@ -12,9 +12,6 @@
 #import "RLXEngineTaskQueue.h"
 
 NSErrorDomain const RLXEngineErrorDomain = @"com.aapl.relaxin.engine";
-RLXEngineErrorUserInfoKey const RLXEngineFailureStageKey = @"RLXEngineFailureStage";
-RLXEngineErrorUserInfoKey const RLXEngineFailureTaskPositionKey = @"RLXEngineFailureTaskPosition";
-RLXEngineErrorUserInfoKey const RLXEngineFailureTaskCountKey = @"RLXEngineFailureTaskCount";
 RLXEngineErrorUserInfoKey const RLXEngineDiagnosticKey = @"RLXEngineDiagnostic";
 RLXEngineManifestKey const RLXEngineManifestTargetDeviceIdentifierKey = @"targetDeviceIdentifier";
 RLXEngineManifestKey const RLXEngineManifestTargetCPUFamilyKey = @"targetCPUFamily";
@@ -33,10 +30,6 @@ RLXEngineManifestKey const RLXEngineManifestBootLogoDarkAppearanceKey = @"bootLo
     RLXEngineTaskQueue *_taskQueue;
 }
 
-- (instancetype)init {
-    return [self initWithRuntimeEnvironment:RLXRuntimeEnvironment.defaultEnvironment];
-}
-
 - (instancetype)initWithRuntimeEnvironment:(RLXRuntimeEnvironment *)runtimeEnvironment {
     return [self initWithRuntimeEnvironment:runtimeEnvironment additionalBootstrapPackageResourceNames:@[]];
 }
@@ -52,10 +45,6 @@ RLXEngineManifestKey const RLXEngineManifestBootLogoDarkAppearanceKey = @"bootLo
         _taskQueue = [[RLXEngineTaskQueue alloc] init];
     }
     return self;
-}
-
-- (BOOL)detectJailbroken {
-    return [self.postJailbreakController isAvailable];
 }
 
 - (void)runWithManifest:(NSDictionary<RLXEngineManifestKey, NSString *> *)manifest

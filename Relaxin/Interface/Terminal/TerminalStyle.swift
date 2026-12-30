@@ -22,11 +22,6 @@ enum TerminalStyle {
         "\u{1B}[1m\(text)\(reset)"
     }
 
-    /// Default terminal foreground (solid black in light / white in dark).
-    static func foreground(_ text: String) -> String {
-        "\u{1B}[39m\(text)\(reset)"
-    }
-
     static func dim(_ text: String) -> String {
         "\u{1B}[90m\(text)\(reset)"
     }
@@ -37,10 +32,6 @@ enum TerminalStyle {
 
     static func danger(_ text: String) -> String {
         "\u{1B}[31m\(text)\(reset)"
-    }
-
-    static func white(_ text: String) -> String {
-        "\u{1B}[97m\(text)\(reset)"
     }
 
     static func hyperlink(_ text: String, destination: URL) -> String {

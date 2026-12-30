@@ -40,16 +40,13 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)appendKey:(NSString *)key integerValue:(NSInteger)value;
 /// Appends `key=0x<hex>`.
 - (void)appendKey:(NSString *)key hexValue:(unsigned int)value;
-/// Appends `key=0x<hex>` for the 64-bit values — kernel addresses, slides, and
-/// sizes — that most of the framework's diagnostics are made of.
-- (void)appendKey:(NSString *)key hex64Value:(uint64_t)value;
 
 /// Appends `key=value`, or `key=<fallback>` when `value` is nil.
 - (void)appendKey:(NSString *)key value:(nullable NSString *)value fallback:(NSString *)fallback;
 
 /**
  * Appends an already-rendered diagnostic, splitting it back into entries so
- * that `containsKey:` and `setValue:forEveryKey:` see through it.
+ * that `containsKey:` and `setBoolValue:forEveryKey:` see through it.
  *
  * An empty string appends one empty line, which is what concatenating it into
  * a `…\n%@` format produced before.
@@ -58,7 +55,6 @@ NS_ASSUME_NONNULL_BEGIN
 
 #pragma mark - Recurring keys
 
-- (void)appendStage:(NSString *)stage;
 - (void)appendPhase:(NSString *)phase;
 /// Appends `status=<what it means>`, such as `status=exit code 8`. See libjailbreak's status.h.
 - (void)appendStatus:(int)status;
@@ -71,14 +67,9 @@ NS_ASSUME_NONNULL_BEGIN
 
 /**
  * Rewrites the value of every entry carrying `key`, and does nothing when no
- * entry carries it.
- *
- * This replaces the text substitution the task queue used to perform on the
- * rendered string to flip a kernel-access failure's dirty field after a
- * successful cleanup: absent means absent. A caller that
- * wants the key stated regardless pairs this with `containsKey:` and appends.
+ * entry carries it. A caller that wants the key stated regardless pairs this
+ * with `containsKey:` and appends.
  */
-- (void)setValue:(NSString *)value forEveryKey:(NSString *)key;
 - (void)setBoolValue:(BOOL)value forEveryKey:(NSString *)key;
 
 #pragma mark - Rendering

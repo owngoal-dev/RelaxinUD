@@ -17,9 +17,6 @@ FOUNDATION_EXPORT NSErrorDomain const RLXEngineErrorDomain;
 
 typedef NSString *RLXEngineErrorUserInfoKey NS_TYPED_EXTENSIBLE_ENUM;
 
-FOUNDATION_EXPORT RLXEngineErrorUserInfoKey const RLXEngineFailureStageKey;
-FOUNDATION_EXPORT RLXEngineErrorUserInfoKey const RLXEngineFailureTaskPositionKey;
-FOUNDATION_EXPORT RLXEngineErrorUserInfoKey const RLXEngineFailureTaskCountKey;
 FOUNDATION_EXPORT RLXEngineErrorUserInfoKey const RLXEngineDiagnosticKey;
 
 typedef NSString *RLXEngineManifestKey NS_TYPED_EXTENSIBLE_ENUM;
@@ -66,9 +63,8 @@ typedef void (^RLXEngineCompletionHandler)(NSError *_Nullable error);
     additionalBootstrapPackageResourceNames:(NSArray<NSString *> *)packageResourceNames NS_DESIGNATED_INITIALIZER;
 - (instancetype)initWithRuntimeEnvironment:(RLXRuntimeEnvironment *)runtimeEnvironment
     NS_SWIFT_NAME(init(runtimeEnvironment:));
-- (instancetype)init;
-
-- (BOOL)detectJailbroken NS_SWIFT_NAME(detectJailbroken());
+- (instancetype)init NS_UNAVAILABLE;
++ (instancetype)new NS_UNAVAILABLE;
 
 - (void)runWithManifest:(NSDictionary<RLXEngineManifestKey, NSString *> *)manifest
           updateHandler:(nullable RLXEngineTaskUpdateHandler)updateHandler

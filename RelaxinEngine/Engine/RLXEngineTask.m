@@ -7,10 +7,6 @@
 
 #import "RLXEngineTask.h"
 
-#import "Diagnostic/RLXEngineDiagnostic.h"
-#import "RLXEngineError.h"
-#import "RLXEngineRunContext.h"
-
 @implementation RLXEngineTask
 
 - (instancetype)initWithStage:(RLXEngineStage)stage context:(RLXEngineRunContext *)context {
@@ -66,18 +62,6 @@
 - (nullable NSError *)execute {
     [self doesNotRecognizeSelector:_cmd];
     return nil;
-}
-
-- (NSError *)unavailableError {
-    RLXEngineDiagnostic *diagnostic = [RLXEngineDiagnostic diagnosticWithStage:@"unavailable"];
-    [diagnostic appendKey:@"stage_id" integerValue:self.stage];
-    [diagnostic appendKey:@"name" value:self.name];
-    return [RLXEngineError
-             errorWithCode:RLXEngineErrorCodeStageUnavailable
-               description:[NSString stringWithFormat:@"%@ is not implemented.", self.name]
-             failureReason:@"The stage is present in the engine task plan but has no implementation."
-        recoverySuggestion:@"Implement and validate this stage before running the complete jailbreak sequence."
-                diagnostic:diagnostic];
 }
 
 @end

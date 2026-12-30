@@ -26,7 +26,7 @@ NS_ASSUME_NONNULL_BEGIN
                                       error:(NSError *_Nullable *_Nullable)error;
 
 /// Whether `name` is a well-formed `.jbroot-` name, and its brand if so.
-- (BOOL)rootName:(NSString *)name containsBrand:(uint64_t *)brand;
+- (BOOL)rootName:(NSString *)name containsBrand:(nullable uint64_t *)brand;
 
 /// A fresh brand with a valid checksum.
 - (uint64_t)generateBrand;

@@ -20,12 +20,12 @@
 #include <signal.h>
 #include <spawn.h>
 #include <stdint.h>
-#include <string.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <libjailbreak/jbroot.h>
+#include <libjailbreak/roothider/common.h>
 #include <libjailbreak/util.h>
 
 static const char *const RLXUserspaceRebootLogCategory = "UserspaceReboot";
@@ -40,12 +40,6 @@ typedef struct {
 } rlx_userspace_reboot_handoff;
 
 extern char **environ;
-extern int exec_cmd_roothide_spawn(pid_t *pid,
-                                   const char *path,
-                                   const posix_spawn_file_actions_t *fileActions,
-                                   const posix_spawnattr_t *attributes,
-                                   char *const arguments[],
-                                   char *const environment[]);
 
 static NSError *rlx_userspace_reboot_error(NSString *phase, int status, NSString *reason) {
     NSString *message = [NSString
@@ -73,9 +67,6 @@ static void rlx_discard_spawned_process(pid_t pid) {
 }
 
 static int rlx_begin_userspace_reboot_handoff(const char *jbctlPath, rlx_userspace_reboot_handoff *handoff) {
-    if (!jbctlPath || !handoff) {
-        return EINVAL;
-    }
     *handoff = (rlx_userspace_reboot_handoff){.pid = -1, .handoffDescriptor = -1};
 
     int descriptors[2];
@@ -151,9 +142,6 @@ static int rlx_begin_userspace_reboot_handoff(const char *jbctlPath, rlx_userspa
 }
 
 static void rlx_cancel_userspace_reboot_handoff(rlx_userspace_reboot_handoff *handoff, int *carrierStatus) {
-    if (!handoff) {
-        return;
-    }
     if (handoff->handoffDescriptor >= 0) {
         close(handoff->handoffDescriptor);
         handoff->handoffDescriptor = -1;
@@ -168,10 +156,6 @@ static void rlx_cancel_userspace_reboot_handoff(rlx_userspace_reboot_handoff *ha
 }
 
 static int rlx_await_userspace_reboot_handoff(rlx_userspace_reboot_handoff *handoff) {
-    if (!handoff || handoff->pid <= 0 || handoff->handoffDescriptor < 0) {
-        return EINVAL;
-    }
-
     uint8_t ready = 0;
     ssize_t count;
     do {
@@ -181,10 +165,6 @@ static int rlx_await_userspace_reboot_handoff(rlx_userspace_reboot_handoff *hand
 }
 
 static int rlx_release_userspace_reboot_handoff(rlx_userspace_reboot_handoff *handoff) {
-    if (!handoff || handoff->pid <= 0 || handoff->handoffDescriptor < 0) {
-        return EINVAL;
-    }
-
     const uint8_t release = 1;
     ssize_t count;
     do {
@@ -193,9 +173,6 @@ static int rlx_release_userspace_reboot_handoff(rlx_userspace_reboot_handoff *ha
     int status = count == (ssize_t)sizeof(release) ? 0 : (count < 0 ? (errno ?: EIO) : EIO);
     close(handoff->handoffDescriptor);
     handoff->handoffDescriptor = -1;
-    if (status == 0) {
-        handoff->pid = -1;
-    }
     return status;
 }
 
@@ -271,7 +248,6 @@ static int rlx_release_userspace_reboot_handoff(rlx_userspace_reboot_handoff *ha
         stringWithFormat:@"phase=kernel_access_finalize status=%s; access retired", jbstatus_string(status)];
     rlx_engine_log(RLX_ENGINE_LOG_INFO, RLXUserspaceRebootLogCategory, finalizeMessage.UTF8String);
 
-    pid_t pid = handoff.pid;
     int releaseStatus = rlx_release_userspace_reboot_handoff(&handoff);
     if (releaseStatus != 0) {
         rlx_cancel_userspace_reboot_handoff(&handoff, NULL);
@@ -282,7 +258,8 @@ static int rlx_release_userspace_reboot_handoff(rlx_userspace_reboot_handoff *ha
                                                                jbstatus_string(releaseStatus)]);
     }
 
-    NSString *message = [NSString stringWithFormat:@"phase=reboot_release status=0 pid=%d; request submitted", pid];
+    NSString *message = [NSString
+        stringWithFormat:@"phase=reboot_release status=0 pid=%d; request submitted", handoff.pid];
     rlx_engine_log(RLX_ENGINE_LOG_INFO, RLXUserspaceRebootLogCategory, message.UTF8String);
     return nil;
 }

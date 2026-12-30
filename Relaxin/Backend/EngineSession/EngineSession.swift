@@ -205,8 +205,7 @@ final class EngineSession: ObservableObject {
         output[index] = line.appendingDetails(from: message)
     }
 
-    func recordFailure(_ error: Error) {
-        let error = error as NSError
+    func recordFailure(_ error: NSError) {
         let failure = Failure(report: makeFailureReport(for: error))
         phase = .failed(failure)
         AppLog.error(Self.self, failure.report)

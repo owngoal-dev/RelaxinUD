@@ -10,8 +10,6 @@
 #import "Diagnostic/RLXEngineDiagnostic.h"
 #import "Engine/RLXEngine.h"
 #import "Engine/RLXEngineError.h"
-#import "Engine/RLXEngineRunContext.h"
-#import "KernelAccess/RLXKernelAccess.h"
 #import "Log/RLXEngineLog.h"
 
 #include <errno.h>
@@ -19,8 +17,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 
-#include <libjailbreak/info.h>
-#include <libjailbreak/jbclient_xpc.h>
+#include <libjailbreak/jbroot.h>
 #include <libjailbreak/roothider/common.h>
 #include <libjailbreak/util.h>
 

@@ -7,22 +7,12 @@
 
 #import "RLXBaseBinInstaller.h"
 
-#import "Log/RLXEngineLog.h"
 #import "RLXBootstrapPreparationError.h"
 
 #include <errno.h>
 #include <libjailbreak/util.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 static NSString *const RLXBaseBinArchiveName = @"basebin.tar";
-
-@interface RLXBaseBinInstaller ()
-- (void)patchBaseBinDaemonPlistsAtRoot:(NSString *)root;
-@end
 
 @implementation RLXBaseBinInstaller {
     NSBundle *_resourceBundle;

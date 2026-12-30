@@ -11,7 +11,6 @@
 
 #include <errno.h>
 #include <stdint.h>
-#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -46,7 +45,7 @@ NSString *_Nullable RLXPostJailbreakActionLocalizedName(RLXPostJailbreakAction a
     return name ? [resourceBundle localizedStringForKey:name value:name table:nil] : nil;
 }
 
-NSString *_Nullable RLXPostJailbreakActionIdentifier(RLXPostJailbreakAction action) {
+static NSString *_Nullable RLXPostJailbreakActionIdentifier(RLXPostJailbreakAction action) {
     switch (action) {
         case RLXPostJailbreakActionRestartSpringBoard:
             return @"restart_springboard";
@@ -146,23 +145,17 @@ NSError *RLXPostJailbreakUnavailableActionError(RLXPostJailbreakAction action,
 NSError *RLXPostJailbreakActionExecutionError(RLXPostJailbreakAction action,
                                               NSBundle *resourceBundle,
                                               NSString *phase,
-                                              int status,
-                                              NSError *_Nullable underlyingError) {
-    NSString *failureReason = underlyingError.localizedDescription
-        ?: [NSString stringWithFormat:@"The operation failed during %@: %s.", phase, jbstatus_string(status)];
-    NSMutableDictionary<NSErrorUserInfoKey, id> *userInfo = [@{
+                                              int status) {
+    return [NSError errorWithDomain:RLXPostJailbreakErrorDomain code:jbstatus_errno(status) userInfo:@{
         NSLocalizedDescriptionKey :
             rlx_post_jailbreak_localized_message(rlx_post_jailbreak_failure_message_key(action, phase), resourceBundle),
-        NSLocalizedFailureReasonErrorKey : failureReason,
+        NSLocalizedFailureReasonErrorKey :
+            [NSString stringWithFormat:@"The operation failed during %@: %s.", phase, jbstatus_string(status)],
         NSLocalizedRecoverySuggestionErrorKey :
             rlx_post_jailbreak_localized_message(@"Verify the jailbreak runtime is active, then try again.",
                                                  resourceBundle),
         RLXPostJailbreakDiagnosticKey : rlx_post_jailbreak_diagnostic(action, phase, @(status)),
-    } mutableCopy];
-    if (underlyingError) {
-        userInfo[NSUnderlyingErrorKey] = underlyingError;
-    }
-    return [NSError errorWithDomain:RLXPostJailbreakErrorDomain code:jbstatus_errno(status) userInfo:userInfo];
+    }];
 }
 
 void RLXPostJailbreakCompleteAction(NSError *_Nullable error, RLXPostJailbreakCompletionHandler completion) {

@@ -33,10 +33,6 @@ struct RelaxinRuntime {
         .standard
     }
 
-    var persistentDomainIdentifier: String? {
-        resourceBundle.bundleIdentifier
-    }
-
     var postJailbreakEnvironment: PostJailbreakEnvironment {
         PostJailbreakEnvironment(
             resourceBundle: resourceBundle,

@@ -51,8 +51,6 @@ NS_ASSUME_NONNULL_BEGIN
 - (instancetype)initWithManifest:(NSDictionary<RLXEngineManifestKey, NSString *> *)manifest
                          runtimeEnvironment:(RLXRuntimeEnvironment *)runtimeEnvironment
     additionalBootstrapPackageResourceNames:(NSArray<NSString *> *)packageResourceNames NS_DESIGNATED_INITIALIZER;
-- (instancetype)initWithManifest:(NSDictionary<RLXEngineManifestKey, NSString *> *)manifest
-              runtimeEnvironment:(RLXRuntimeEnvironment *)runtimeEnvironment;
 - (instancetype)init NS_UNAVAILABLE;
 
 @end

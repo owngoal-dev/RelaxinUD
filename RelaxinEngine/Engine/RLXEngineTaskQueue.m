@@ -22,21 +22,6 @@ static NSString *const kKernelAccessFinalizePhase = @"kernel_access_finalize";
 static NSString *const kCleanupStatusKey = @"cleanup_status";
 static NSString *const kKernelStateMayBeDirtyKey = @"kernel_state_may_be_dirty";
 
-@interface RLXEngineTaskQueue ()
-
-- (void)executeTasks:(NSArray<RLXEngineTask *> *)tasks
-       updateHandler:(nullable RLXEngineTaskUpdateHandler)updateHandler
-          completion:(nullable RLXEngineCompletionHandler)completion;
-- (void)publishUpdate:(RLXEngineTaskUpdate *)update updateHandler:(nullable RLXEngineTaskUpdateHandler)updateHandler;
-- (NSError *)errorBySettingFailureStage:(RLXEngineStage)stage
-                               position:(NSUInteger)position
-                                  count:(NSUInteger)count
-                               forError:(NSError *)error;
-- (nullable NSError *)errorByFinalizingKernelAccessForContext:(RLXEngineRunContext *)context
-                                                        error:(nullable NSError *)error;
-
-@end
-
 @implementation RLXEngineTaskQueue {
     dispatch_queue_t _queue;
 }
@@ -79,7 +64,7 @@ static NSString *const kKernelStateMayBeDirtyKey = @"kernel_state_may_be_dirty";
         [self publishUpdate:runningUpdate updateHandler:updateHandler];
         NSError *error = [task execute];
         if (error) {
-            runError = [self errorBySettingFailureStage:task.stage position:position count:taskCount forError:error];
+            runError = error;
             rlx_engine_log(RLX_ENGINE_LOG_ERROR, "RLXEngine", stageDescription.UTF8String);
             RLXEngineTaskUpdate *failedUpdate = [[RLXEngineTaskUpdate alloc] initWithStage:task.stage message:task.name
                                                                                   position:position
@@ -186,18 +171,6 @@ static NSString *const kKernelStateMayBeDirtyKey = @"kernel_state_may_be_dirty";
     dispatch_async(dispatch_get_main_queue(), ^{
         updateHandler(update);
     });
-}
-
-- (NSError *)errorBySettingFailureStage:(RLXEngineStage)stage
-                               position:(NSUInteger)position
-                                  count:(NSUInteger)count
-                               forError:(NSError *)error {
-    NSMutableDictionary<NSErrorUserInfoKey, id> *userInfo = [error.userInfo mutableCopy]
-        ?: [NSMutableDictionary dictionary];
-    userInfo[RLXEngineFailureStageKey] = @(stage);
-    userInfo[RLXEngineFailureTaskPositionKey] = @(position);
-    userInfo[RLXEngineFailureTaskCountKey] = @(count);
-    return [NSError errorWithDomain:error.domain code:error.code userInfo:userInfo];
 }
 
 @end

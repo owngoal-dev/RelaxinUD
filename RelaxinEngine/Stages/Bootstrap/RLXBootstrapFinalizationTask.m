@@ -7,6 +7,8 @@
 
 #import "RLXBootstrapFinalizationTask.h"
 
+#import <RelaxinPostJailbreak/RLXPostJailbreakExecution.h>
+
 #import "Bootstrap/RLXBootstrapFinalizer.h"
 #import "Engine/RLXCommand.h"
 #import "Engine/RLXEngineRunContext.h"
@@ -14,30 +16,9 @@
 
 #include <errno.h>
 
-#include <libjailbreak/jbroot.h>
 #include <libjailbreak/util.h>
 
 static const char *const RLXIDownloadPolicyLogCategory = "IDownloadPolicy";
-static NSString *const RLXIDownloadDaemonPath = @"/basebin/LaunchDaemons/com.aapl.relaxin.idownloadd.plist";
-
-static NSString *_Nullable rlx_installed_idownload_label(void) {
-    NSString *path = JBROOT_PATH(RLXIDownloadDaemonPath);
-    NSDictionary *daemon = path ? [NSDictionary dictionaryWithContentsOfFile:path] : nil;
-    NSString *label = [daemon[@"Label"] isKindOfClass:NSString.class] ? daemon[@"Label"] : nil;
-    return label.length > 0 ? label : nil;
-}
-
-static int rlx_apply_idownload_policy(BOOL enabled, NSString **labelOut, NSString **outputOut) {
-    NSString *label = rlx_installed_idownload_label();
-    if (!label) {
-        return ENOENT;
-    }
-
-    if (labelOut) {
-        *labelOut = label;
-    }
-    return rlx_run_icli(@[ @"svc", enabled ? @"enable" : @"disable", label ], outputOut);
-}
 
 @implementation RLXBootstrapFinalizationTask
 
@@ -57,10 +38,10 @@ static int rlx_apply_idownload_policy(BOOL enabled, NSString **labelOut, NSStrin
     NSError *error = [finalizer finalizeBootstrap];
 
     if (!error) {
-        BOOL enabled = self.context.manifest[RLXEngineManifestIDownloadEnabledKey].boolValue;
-        NSString *label = nil;
+        BOOL enabled = manifest[RLXEngineManifestIDownloadEnabledKey].boolValue;
+        NSString *label = RLXPostJailbreakInstalledIDownloadLabel(NULL);
         NSString *output = nil;
-        int status = rlx_apply_idownload_policy(enabled, &label, &output);
+        int status = label ? rlx_run_icli(@[ @"svc", enabled ? @"enable" : @"disable", label ], &output) : ENOENT;
         NSString *message = [NSString
             stringWithFormat:@"Applied the iDownload %@ policy to %@: %s%@",
                              enabled ? @"enabled" : @"disabled",

@@ -35,23 +35,16 @@ enum AppLog {
         AppLog.info(self, "bootstrap completed logsDir=\(logsDirectory.path)")
     }
 
-    static func info(_ kind: Any, _ message: String) {
-        Dog.shared.join(categoryName(for: kind), message, level: .info)
+    static func info(_ type: Any.Type, _ message: String) {
+        Dog.shared.join(categoryName(for: type), message, level: .info)
     }
 
-    static func error(_ kind: Any, _ message: String) {
-        Dog.shared.join(categoryName(for: kind), message, level: .error)
+    static func error(_ type: Any.Type, _ message: String) {
+        Dog.shared.join(categoryName(for: type), message, level: .error)
     }
 
-    static func categoryName(for kind: Any) -> String {
-        if let string = kind as? String {
-            return sanitizeCategoryName(string)
-        }
-        let typeName = if let type = kind as? Any.Type {
-            String(describing: type)
-        } else {
-            String(describing: type(of: kind))
-        }
+    private static func categoryName(for type: Any.Type) -> String {
+        let typeName = String(describing: type)
         let name = typeName.split(separator: ".").last.map(String.init) ?? typeName
         return sanitizeCategoryName(name)
     }
@@ -68,9 +61,7 @@ enum AppLog {
         case 3: .error
         default: .critical
         }
-        let categoryName = categoryName(
-            for: category.map { String(cString: $0) } ?? "C"
-        )
+        let categoryName = sanitizeCategoryName(category.map { String(cString: $0) } ?? "C")
         let text = message.map { String(cString: $0) } ?? ""
         Dog.shared.join(categoryName, text, level: dogLevel)
     }

@@ -5,7 +5,6 @@
 //  Copyright © 2026 Relaxin contributors. All rights reserved.
 //
 
-import CoreGraphics
 import Foundation
 
 extension PostJailbreakHomeView {
@@ -21,12 +20,6 @@ extension PostJailbreakHomeView {
             case home
             case command(String)
             case credits
-        }
-
-        var terminalHeight: CGFloat {
-            self == .credits
-                ? HomeContentLayout.creditsTerminalHeight
-                : HomeContentLayout.terminalHeight
         }
 
         var terminalSurface: TerminalSurface {
@@ -77,17 +70,11 @@ extension PostJailbreakHomeView {
                 [
                     (
                         .confirm(.restartSpringBoard),
-                        String(
-                            localized: "Restart SpringBoard",
-                            bundle: resourceBundle
-                        )
+                        ConfirmationAction.restartSpringBoard.title(in: resourceBundle)
                     ),
                     (
                         .confirm(.restartUserspace),
-                        String(
-                            localized: "Restart Userspace",
-                            bundle: resourceBundle
-                        )
+                        ConfirmationAction.restartUserspace.title(in: resourceBundle)
                     ),
                     (
                         .advancedOptions,
@@ -96,28 +83,12 @@ extension PostJailbreakHomeView {
                     (.credits, String(localized: "Credits", bundle: resourceBundle)),
                 ]
             case .advancedOptions:
-                [
+                ToggleOption.allCases.map {
                     (
-                        .toggleOption(.tweakInjection),
-                        ToggleOption.tweakInjection.title(
-                            in: runtimeOptions,
-                            resourceBundle: resourceBundle
-                        )
-                    ),
-                    (
-                        .toggleOption(.appJIT),
-                        ToggleOption.appJIT.title(
-                            in: runtimeOptions,
-                            resourceBundle: resourceBundle
-                        )
-                    ),
-                    (
-                        .toggleOption(.idownload),
-                        ToggleOption.idownload.title(
-                            in: runtimeOptions,
-                            resourceBundle: resourceBundle
-                        )
-                    ),
+                        .toggleOption($0),
+                        $0.menuTitle(isEnabled: $0.isEnabled(in: runtimeOptions), resourceBundle: resourceBundle)
+                    )
+                } + [
                     (
                         .resetAndRemoval,
                         String(localized: "Reset & Remove", bundle: resourceBundle)
@@ -146,7 +117,7 @@ extension PostJailbreakHomeView {
                     ),
                     (
                         .confirm(.removeJailbreak),
-                        String(localized: "Remove Jailbreak", bundle: resourceBundle)
+                        ConfirmationAction.removeJailbreak.title(in: resourceBundle)
                     ),
                     (.back, String(localized: "Back", bundle: resourceBundle)),
                 ]
@@ -154,7 +125,7 @@ extension PostJailbreakHomeView {
                 [
                     (
                         .confirm(.reinstallIrisin),
-                        String(localized: "Reinstall Irisin", bundle: resourceBundle)
+                        ConfirmationAction.reinstallIrisin.title(in: resourceBundle)
                     ),
                     (.back, String(localized: "Back", bundle: resourceBundle)),
                 ]
@@ -189,46 +160,6 @@ extension PostJailbreakHomeView {
                     (.back, String(localized: "Back", bundle: resourceBundle)),
                 ]
             }
-        }
-    }
-
-    enum ToggleOption: CaseIterable, Hashable {
-        case tweakInjection
-        case appJIT
-        case idownload
-
-        func isEnabled(
-            in runtimeOptions: PostJailbreakSession.RuntimeOptions
-        ) -> Bool {
-            switch self {
-            case .tweakInjection:
-                runtimeOptions.tweakInjectionEnabled
-            case .appJIT:
-                runtimeOptions.appJITEnabled
-            case .idownload:
-                runtimeOptions.iDownloadEnabled
-            }
-        }
-
-        func title(
-            in runtimeOptions: PostJailbreakSession.RuntimeOptions,
-            resourceBundle: Bundle
-        ) -> String {
-            let name = switch self {
-            case .tweakInjection:
-                String(localized: "Tweak Injection", bundle: resourceBundle)
-            case .appJIT:
-                String(localized: "Allow JIT in Apps", bundle: resourceBundle)
-            case .idownload:
-                String(
-                    localized: "iDownload (Developer Shell)",
-                    bundle: resourceBundle
-                )
-            }
-            let state = isEnabled(in: runtimeOptions)
-                ? String(localized: "ON", bundle: resourceBundle)
-                : String(localized: "OFF", bundle: resourceBundle)
-            return "\(name): \(state)"
         }
     }
 
@@ -282,5 +213,18 @@ extension PostJailbreakHomeView {
         case removeJailbreak
         case confirm(ConfirmationAction)
         case back
+    }
+}
+
+extension ToggleOption {
+    func isEnabled(in runtimeOptions: PostJailbreakSession.RuntimeOptions) -> Bool {
+        switch self {
+        case .tweakInjection:
+            runtimeOptions.tweakInjectionEnabled
+        case .appJIT:
+            runtimeOptions.appJITEnabled
+        case .idownload:
+            runtimeOptions.iDownloadEnabled
+        }
     }
 }

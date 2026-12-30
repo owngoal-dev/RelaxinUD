@@ -12,24 +12,16 @@
 #import "RLXBootstrapRootPublisher.h"
 #import "RLXBootstrapRootScanner.h"
 
-#import "Diagnostic/RLXEngineDiagnostic.h"
-#import "Engine/RLXEngine.h"
-#import "Engine/RLXEngineError.h"
 #import "KernelAccess/PostExploitation/RLXKernelAccess+DeveloperMode.h"
 #import "Log/RLXEngineLog.h"
 
 #include <errno.h>
-#include <libjailbreak/info.h>
 #include <libjailbreak/roothider/common.h>
 #include <libjailbreak/util.h>
-#include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
-static NSString *const RLXPrimaryRootDirectory = @"/var/containers/Bundle/Application";
-static NSString *const RLXSecondaryRootDirectory = @"/var/mobile/Containers/Shared/AppGroup";
 static NSString *const RLXRootArchiveName = @"root.tar";
 
 typedef struct {
@@ -76,24 +68,6 @@ static int rlx_validate_directory_at_path(NSString *path, NSString *_Nullable *_
     }
     return 0;
 }
-
-@interface RLXBootstrapPreparer ()
-
-- (nullable NSString *)installBootstrapWithBrand:(uint64_t *)brand error:(NSError *_Nullable *_Nullable)error;
-- (nullable NSString *)rerandomizeRoot:(NSString *)root
-                                 brand:(uint64_t *)brand
-                                 error:(NSError *_Nullable *_Nullable)error;
-- (int)configureBootstrapAtRoot:(NSString *)root
-                          brand:(uint64_t)brand
-                         detail:(NSString *_Nullable *_Nullable)detail
-                     underlying:(NSError *_Nullable *_Nullable)underlying;
-- (int)validateMetadataAtRoot:(NSString *)root
-                 expectations:(const rlx_bootstrap_metadata_expectation *)expectations
-                        count:(size_t)count
-                       detail:(NSString *_Nullable *_Nullable)detail;
-- (int)removeIncompatibleFilesystemResidue:(NSString *_Nullable *_Nullable)detail
-                                underlying:(NSError *_Nullable *_Nullable)underlying;
-@end
 
 @implementation RLXBootstrapPreparer {
     RLXKernelAccess *_Nullable _kernelAccess;

@@ -5,7 +5,6 @@
 //  Copyright © 2026 Relaxin contributors. All rights reserved.
 //
 
-import CoreGraphics
 import Foundation
 
 extension HomeView {
@@ -27,12 +26,6 @@ extension HomeView {
 
         var showsMenu: Bool {
             self != .engine
-        }
-
-        var terminalHeight: CGFloat {
-            self == .credits
-                ? HomeContentLayout.creditsTerminalHeight
-                : HomeContentLayout.terminalHeight
         }
 
         var terminalSurface: TerminalSurface {
@@ -60,23 +53,11 @@ extension HomeView {
                 .home
             case .jetsamMultiplier:
                 .advancedOptions
-            case let .confirmation(action):
-                switch action {
-                case .removeJailbreak:
-                    .maintenance
-                case .resetRelaxin:
-                    .maintenance
-                }
+            case .confirmation:
+                .maintenance
             case .home, .engine:
                 nil
             }
-        }
-
-        func preferredMenuAction(
-            configuration: JailbreakConfiguration
-        ) -> MenuAction? {
-            guard case .jetsamMultiplier = self else { return nil }
-            return .setJetsamMultiplier(configuration.jetsamMultiplier)
         }
 
         func menuEntries(
@@ -102,31 +83,12 @@ extension HomeView {
                     (.credits, String(localized: "Credits", bundle: resourceBundle)),
                 ]
             case .advancedOptions:
-                return [
+                return ToggleOption.allCases.map {
                     (
-                        .toggleOption(.tweakInjection),
-                        optionTitle(
-                            for: .tweakInjection,
-                            configuration: configuration,
-                            resourceBundle: resourceBundle
-                        )
-                    ),
-                    (
-                        .toggleOption(.appJIT),
-                        optionTitle(
-                            for: .appJIT,
-                            configuration: configuration,
-                            resourceBundle: resourceBundle
-                        )
-                    ),
-                    (
-                        .toggleOption(.idownload),
-                        optionTitle(
-                            for: .idownload,
-                            configuration: configuration,
-                            resourceBundle: resourceBundle
-                        )
-                    ),
+                        .toggleOption($0),
+                        $0.menuTitle(isEnabled: $0.isEnabled(in: configuration), resourceBundle: resourceBundle)
+                    )
+                } + [
                     (
                         .jetsamMultiplier,
                         "\(String(localized: "Jetsam Multiplier", bundle: resourceBundle)): \(configuration.jetsamMultiplier.title(in: resourceBundle))"
@@ -194,17 +156,6 @@ extension HomeView {
             case .engine:
                 return []
             }
-        }
-
-        private func optionTitle(
-            for option: ToggleOption,
-            configuration: JailbreakConfiguration,
-            resourceBundle: Bundle
-        ) -> String {
-            let state = option.isEnabled(in: configuration)
-                ? String(localized: "ON", bundle: resourceBundle)
-                : String(localized: "OFF", bundle: resourceBundle)
-            return "\(option.title(in: resourceBundle)): \(state)"
         }
     }
 }

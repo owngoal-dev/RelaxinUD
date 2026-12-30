@@ -12,12 +12,6 @@
 @implementation RLXEngineRunContext
 
 - (instancetype)initWithManifest:(NSDictionary<RLXEngineManifestKey, NSString *> *)manifest
-              runtimeEnvironment:(RLXRuntimeEnvironment *)runtimeEnvironment {
-    return [self initWithManifest:manifest runtimeEnvironment:runtimeEnvironment
-        additionalBootstrapPackageResourceNames:@[]];
-}
-
-- (instancetype)initWithManifest:(NSDictionary<RLXEngineManifestKey, NSString *> *)manifest
                          runtimeEnvironment:(RLXRuntimeEnvironment *)runtimeEnvironment
     additionalBootstrapPackageResourceNames:(NSArray<NSString *> *)packageResourceNames {
     self = [super init];

@@ -19,7 +19,6 @@ extern NSString *const RLXPostJailbreakPasswordToolsPhase;
 
 NSString *_Nullable RLXPostJailbreakActionName(RLXPostJailbreakAction action);
 NSString *_Nullable RLXPostJailbreakActionLocalizedName(RLXPostJailbreakAction action, NSBundle *resourceBundle);
-NSString *_Nullable RLXPostJailbreakActionIdentifier(RLXPostJailbreakAction action);
 
 NSError *RLXPostJailbreakInvalidActionError(NSBundle *resourceBundle);
 NSError *RLXPostJailbreakUnavailableActionError(RLXPostJailbreakAction action,
@@ -28,8 +27,7 @@ NSError *RLXPostJailbreakUnavailableActionError(RLXPostJailbreakAction action,
 NSError *RLXPostJailbreakActionExecutionError(RLXPostJailbreakAction action,
                                               NSBundle *resourceBundle,
                                               NSString *phase,
-                                              int status,
-                                              NSError *_Nullable underlyingError);
+                                              int status);
 void RLXPostJailbreakCompleteAction(NSError *_Nullable error, RLXPostJailbreakCompletionHandler _Nullable completion);
 void RLXPostJailbreakLogActionResult(RLXPostJailbreakAction action, NSError *_Nullable error);
 void RLXPostJailbreakPublishActionOutput(NSString *message, RLXPostJailbreakOutputHandler _Nullable outputHandler);

@@ -6,6 +6,7 @@
 //
 
 #import "RLXBootstrapRemover.h"
+#import "RLXBootstrapRootScanner.h"
 
 #import <CoreServices/LSApplicationProxy.h>
 
@@ -27,9 +28,10 @@
 #include <string.h>
 #include <unistd.h>
 
-static const char *const RLXJailbreakRootPrefix = ".jbroot-";
-static const size_t RLXJailbreakRootBrandLength = sizeof(uint64_t) * sizeof(char) * 2;
 static const unsigned int RLXApplicationUnregistrationSettleSeconds = 5;
+
+// Both dylibs are loaded through @loader_path, so keep them beside jbctl.
+static const char *const RLXStagedJbctlFiles[] = {"jbctl", "libjailbreak.dylib", "libchoma.dylib"};
 
 extern char **environ;
 
@@ -40,29 +42,6 @@ extern char **environ;
 - (BOOL)unregisterApplication:(NSURL *)url;
 
 @end
-
-static BOOL rlx_is_jailbreak_brand(uint64_t value) {
-    uint8_t checksum = (uint8_t)(value >> 8) ^ (uint8_t)(value >> 16) ^ (uint8_t)(value >> 24) ^ (uint8_t)(value >> 32)
-        ^ (uint8_t)(value >> 40) ^ (uint8_t)(value >> 48) ^ (uint8_t)(value >> 56);
-    return checksum == (uint8_t)value;
-}
-
-static BOOL rlx_is_jailbreak_root_name(const char *name) {
-    size_t prefixLength = strlen(RLXJailbreakRootPrefix);
-    if (strlen(name) != prefixLength + RLXJailbreakRootBrandLength) {
-        return NO;
-    }
-    if (strncmp(name, RLXJailbreakRootPrefix, prefixLength) != 0) {
-        return NO;
-    }
-
-    char *end = NULL;
-    uint64_t value = strtoull(name + prefixLength, &end, 16);
-    if (!end || *end != '\0') {
-        return NO;
-    }
-    return rlx_is_jailbreak_brand(value);
-}
 
 static NSString *rlx_normalized_application_path(NSString *path) {
     path = path.stringByStandardizingPath;
@@ -129,9 +108,10 @@ static int rlx_matching_jailbreak_apps(NSString *root, NSArray<NSURL *> **matche
 }
 
 static void rlx_unregister_jailbreak_root_applications(NSString *directory, NSUInteger *unregisteredCount) {
+    RLXBootstrapRootScanner *scanner = [[RLXBootstrapRootScanner alloc] init];
     NSArray<NSString *> *items = [NSFileManager.defaultManager contentsOfDirectoryAtPath:directory error:nil];
     for (NSString *item in items) {
-        if (!rlx_is_jailbreak_root_name(item.UTF8String)) {
+        if (![scanner rootName:item containsBrand:NULL]) {
             continue;
         }
 
@@ -164,9 +144,10 @@ static void rlx_unregister_jailbreak_root_applications(NSString *directory, NSUI
 
 static NSArray<NSString *> *rlx_jailbreak_application_directories_with_records(void) {
     NSString *container = @"/var/containers/Bundle/Application/";
+    RLXBootstrapRootScanner *scanner = [[RLXBootstrapRootScanner alloc] init];
     NSMutableArray<NSString *> *directories = [NSMutableArray array];
     for (NSString *item in [NSFileManager.defaultManager contentsOfDirectoryAtPath:container error:nil]) {
-        if (!rlx_is_jailbreak_root_name(item.UTF8String))
+        if (![scanner rootName:item containsBrand:NULL])
             continue;
         NSString *root = [container stringByAppendingPathComponent:item];
         NSArray<NSURL *> *matches = nil;
@@ -192,18 +173,16 @@ static int rlx_stage_jbctl(NSString *root, NSString **directoryOut) {
     if (![templatePath getFileSystemRepresentation:path maxLength:sizeof(path)] || !mkdtemp(path))
         return errno ?: EIO;
     NSString *directory = [NSFileManager.defaultManager stringWithFileSystemRepresentation:path length:strlen(path)];
-    // Both dylibs are loaded through @loader_path, so keep them beside jbctl.
-    static const char *const names[] = {"jbctl", "libjailbreak.dylib", "libchoma.dylib"};
     int status = 0;
-    for (size_t index = 0; index < sizeof(names) / sizeof(names[0]); index++) {
+    for (size_t index = 0; index < sizeof(RLXStagedJbctlFiles) / sizeof(RLXStagedJbctlFiles[0]); index++) {
         char member[64] = {0};
-        snprintf(member, sizeof(member), "basebin/%s", names[index]);
+        snprintf(member, sizeof(member), "basebin/%s", RLXStagedJbctlFiles[index]);
         void *bytes = NULL;
         size_t size = 0;
         status = libarchive_read_entry_allocated(archive.fileSystemRepresentation, member, &bytes, &size);
         if (status != 0)
             break;
-        NSString *file = [directory stringByAppendingPathComponent:[NSString stringWithUTF8String:names[index]]];
+        NSString *file = [directory stringByAppendingPathComponent:@(RLXStagedJbctlFiles[index])];
         int fd = open(file.fileSystemRepresentation,
                       O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW,
                       index == 0 ? 0700 : 0600);
@@ -239,12 +218,11 @@ static int rlx_stage_jbctl(NSString *root, NSString **directoryOut) {
 }
 
 static int rlx_trust_staged_jbctl(NSString *directory, trustcache_bootstrap_restore **restoreOut) {
-    static NSString *const names[] = {@"jbctl", @"libjailbreak.dylib", @"libchoma.dylib"};
     cdhash_t *hashes = NULL;
     uint32_t hashCount = 0;
     int status = 0;
-    for (size_t index = 0; index < sizeof(names) / sizeof(names[0]); index++) {
-        NSString *file = [directory stringByAppendingPathComponent:names[index]];
+    for (size_t index = 0; index < sizeof(RLXStagedJbctlFiles) / sizeof(RLXStagedJbctlFiles[0]); index++) {
+        NSString *file = [directory stringByAppendingPathComponent:@(RLXStagedJbctlFiles[index])];
         cdhash_t *fileHashes = NULL;
         uint32_t fileHashCount = 0;
         status = file_collect_untrusted_cdhashes_by_path(file.fileSystemRepresentation, &fileHashes, &fileHashCount);
@@ -378,8 +356,9 @@ static void rlx_remove_jailbreak_roots(NSString *directory, NSUInteger *removedC
         return;
     }
 
+    RLXBootstrapRootScanner *scanner = [[RLXBootstrapRootScanner alloc] init];
     for (NSString *item in items) {
-        if (!rlx_is_jailbreak_root_name(item.UTF8String)) {
+        if (![scanner rootName:item containsBrand:NULL]) {
             continue;
         }
 
@@ -414,10 +393,7 @@ static void rlx_reset_system_app_visibility(void) {
     rlx_engine_log(RLX_ENGINE_LOG_INFO, "RLXBootstrapRemoval", "Removing Jailbreak");
 
     trustcache_bootstrap_restore *restore = NULL;
-    BOOL useStagedJBCTL = NO;
-    if (__builtin_available(iOS 18.4, *))
-        useStagedJBCTL = YES;
-    if (useStagedJBCTL) {
+    if (__builtin_available(iOS 18.4, *)) {
         NSArray<NSString *> *directories = rlx_jailbreak_application_directories_with_records();
         if (directories.count > 0) {
             NSString *stagedDirectory = nil;

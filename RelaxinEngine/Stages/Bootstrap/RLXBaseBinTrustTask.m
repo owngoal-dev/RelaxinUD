@@ -24,15 +24,12 @@ static const char *const RLXBaseBinTrustLogCategory = "BaseBinTrust";
 
 static NSError *rlx_basebin_trust_error(NSString *phase, int status, NSString *detail) {
     NSString *logMessage = [NSString
-        stringWithFormat:@"failed phase=%@ status=%s%@",
-                         phase,
-                         jbstatus_string(status),
-                         detail.length ? [NSString stringWithFormat:@"\n%@", detail] : @""];
+        stringWithFormat:@"failed phase=%@ status=%s\n%@", phase, jbstatus_string(status), detail];
     rlx_engine_log(RLX_ENGINE_LOG_ERROR, RLXBaseBinTrustLogCategory, logMessage.UTF8String);
     RLXEngineDiagnostic *diagnostic = [RLXEngineDiagnostic diagnostic];
     [diagnostic appendPhase:phase];
     [diagnostic appendStatus:status];
-    [diagnostic appendRenderedDiagnostic:detail ?: @""];
+    [diagnostic appendRenderedDiagnostic:detail];
     return [RLXEngineError errorWithCode:RLXEngineErrorCodeBaseBinTrustFailed
                              description:@"BaseBin could not be published to the trust cache."
                            failureReason:[NSString stringWithFormat:@"%@ failed: %s.", phase, jbstatus_string(status)]

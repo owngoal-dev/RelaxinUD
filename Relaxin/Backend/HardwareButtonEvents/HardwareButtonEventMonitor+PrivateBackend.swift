@@ -118,10 +118,6 @@ extension HardwareButtonEventMonitor {
 
         private func endCapturing() {
             guard isCapturing else { return }
-            guard Self.activeCaptureCount > 0 else {
-                isCapturing = false
-                return
-            }
             Self.activeCaptureCount -= 1
             if Self.activeCaptureCount == 0 {
                 Self.setEventRegistration(false)

@@ -9,61 +9,32 @@ import Foundation
 
 enum RelaxinCredits {
     static let discordURL = URL(string: "https://discord.gg/vqhDEep2mN")!
+    static let ownGoalStudioPicksURL = URL(string: "https://owngoal.dev")!
 
     private struct Entry {
         let name: String
         let destination: URL?
-        let role: String
         let style: (String) -> String
-
-        private func roleText(startingAt column: Int) -> String {
-            guard !role.isEmpty else { return "" }
-            if role.hasPrefix("\r\n") {
-                return role
-            }
-            let spacing = max(0, column - name.count)
-            return String(repeating: " ", count: spacing) + "(\(role))"
-        }
-
-        func characterCount(roleColumn: Int) -> Int {
-            name.count + roleText(startingAt: roleColumn).count
-        }
 
         init(
             _ name: String,
             destination: URL? = nil,
-            secondary: String = "",
             style: @escaping (String) -> String = TerminalStyle.accent
         ) {
             self.name = name
             self.destination = destination
-            role = secondary
             self.style = style
         }
 
         /// Applies terminal styling after truncation so SwiftTerm always receives complete ANSI sequences.
-        func terminalLine(
-            visibleCharacterCount: Int,
-            roleColumn: Int
-        ) -> String {
-            let roleText = roleText(startingAt: roleColumn)
-            let visibleName = String(name.prefix(visibleCharacterCount))
-            let visibleRoleCount = max(0, visibleCharacterCount - name.count)
-            let visibleRole = String(roleText.prefix(visibleRoleCount))
-            var line = style(visibleName)
-            if let destination {
-                line = TerminalStyle.hyperlink(
-                    line,
-                    destination: destination
-                )
-            }
-            guard !visibleRole.isEmpty else { return line }
-            return line + TerminalStyle.dim(visibleRole)
+        func terminalLine(visibleCharacterCount: Int) -> String {
+            let line = style(String(name.prefix(visibleCharacterCount)))
+            guard let destination else { return line }
+            return TerminalStyle.hyperlink(line, destination: destination)
         }
     }
 
     private static let title = "An OwnGoal Studio Project"
-    private static let minimumRoleSpacing = 2
 
     private static let entries = [
         Entry(""),
@@ -79,12 +50,7 @@ enum RelaxinCredits {
         ),
     ]
 
-    private static let roleColumn =
-        (entries.filter { !$0.role.isEmpty }.map(\.name.count).max() ?? 0) + minimumRoleSpacing
-
-    static let characterCount = title.count + entries.reduce(0) { count, entry in
-        count + entry.characterCount(roleColumn: roleColumn)
-    }
+    static let characterCount = title.count + entries.reduce(0) { $0 + $1.name.count }
 
     static var accessibleLinks: [TerminalPresenter.AccessibleLink] {
         entries.compactMap { entry in
@@ -115,27 +81,40 @@ enum RelaxinCredits {
         remainingCharacterCount -= visibleTitleCharacterCount
 
         for entry in entries {
-            let characterCount = entry.characterCount(roleColumn: roleColumn)
-            if characterCount == 0 {
-                guard remainingCharacterCount > 0 else { break }
+            guard remainingCharacterCount > 0 else { break }
+            if entry.name.isEmpty {
                 lines.append("")
                 continue
             }
 
-            guard remainingCharacterCount > 0 else { break }
             let entryCharacterCount = min(
                 remainingCharacterCount,
-                characterCount
+                entry.name.count
             )
-            lines.append(
-                entry.terminalLine(
-                    visibleCharacterCount: entryCharacterCount,
-                    roleColumn: roleColumn
-                )
-            )
+            lines.append(entry.terminalLine(visibleCharacterCount: entryCharacterCount))
             remainingCharacterCount -= entryCharacterCount
         }
 
         return lines
+    }
+
+    /// Reports a growing visible character count until the credits are complete or the task is cancelled.
+    @MainActor static func reveal(_ show: (Int) -> Void) async {
+        var visibleCharacterCount = 0
+        while visibleCharacterCount < characterCount {
+            do {
+                try await Task.sleep(
+                    for: .milliseconds(.random(in: 15 ... 35))
+                )
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            visibleCharacterCount = min(
+                visibleCharacterCount + .random(in: 1 ... 4),
+                characterCount
+            )
+            show(visibleCharacterCount)
+        }
     }
 }

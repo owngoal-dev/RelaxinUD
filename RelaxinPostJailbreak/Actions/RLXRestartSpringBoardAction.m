@@ -11,7 +11,6 @@
 
 #include <errno.h>
 #include <signal.h>
-#include <unistd.h>
 
 #include <libjailbreak/jbroot.h>
 #include <libjailbreak/util.h>
@@ -28,23 +27,25 @@ int RLXPostJailbreakRestartSpringBoard(NSString *_Nullable __strong *_Nullable f
                     if (!icliPath) {
                         RLXPostJailbreakSetFailurePhase(failurePhase, @"icli_path");
                         spawnStatus = ENOENT;
-                    } else {
-                        errno = 0;
-                        spawnStatus = exec_cmd_suspended(&pid, icliPath, "sb", "respring", NULL);
-                        if (spawnStatus != 0) {
-                            RLXPostJailbreakSetFailurePhase(failurePhase, @"respring_spawn");
-                        }
+                        return spawnStatus;
                     }
 
-                    if (spawnStatus == 0 && kill(pid, SIGCONT) != 0) {
+                    errno = 0;
+                    spawnStatus = exec_cmd_suspended(&pid, icliPath, "sb", "respring", NULL);
+                    if (spawnStatus != 0) {
+                        RLXPostJailbreakSetFailurePhase(failurePhase, @"respring_spawn");
+                        return spawnStatus;
+                    }
+
+                    if (kill(pid, SIGCONT) != 0) {
                         resumeStatus = errno ?: EIO;
                         RLXPostJailbreakSetFailurePhase(failurePhase, @"respring_resume");
                     }
-                    return spawnStatus;
+                    return 0;
                 },
                 failurePhase);
             if (spawnStatus != 0) {
-                return scopeStatus ?: spawnStatus;
+                return scopeStatus;
             }
 
             errno = 0;

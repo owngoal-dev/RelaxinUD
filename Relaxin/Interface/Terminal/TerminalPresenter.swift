@@ -20,7 +20,7 @@ struct TerminalPresenter: UIViewRepresentable {
     var onLongPress: (() -> Void)?
 
     func makeUIView(context _: Context) -> ReadOnlyView {
-        let view = ReadOnlyView(frame: .zero, font: TerminalStyle.presenterFont)
+        let view = ReadOnlyView(frame: .zero, font: Theme.uiFont)
         view.onColumnCountChange = onColumnCountChange
         view.onOpenLink = { [openURL] in openURL($0) }
         view.onLongPress = onLongPress

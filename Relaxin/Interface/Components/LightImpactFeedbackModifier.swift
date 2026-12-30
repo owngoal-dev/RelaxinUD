@@ -10,30 +10,18 @@ import UIKit
 
 struct LightImpactFeedbackModifier<Trigger: Equatable>: ViewModifier {
     let trigger: Trigger
-    let shouldPlay: (Trigger, Trigger) -> Bool
-    @State private var previousTrigger: Trigger
-
-    init(
-        trigger: Trigger,
-        shouldPlay: @escaping (Trigger, Trigger) -> Bool = { _, _ in true }
-    ) {
-        self.trigger = trigger
-        self.shouldPlay = shouldPlay
-        _previousTrigger = State(initialValue: trigger)
-    }
+    var shouldPlay: (Trigger) -> Bool = { _ in true }
 
     func body(content: Content) -> some View {
         if #available(iOS 17.0, *) {
             content.sensoryFeedback(
                 .impact(weight: .light),
                 trigger: trigger,
-                condition: shouldPlay
+                condition: { _, newTrigger in shouldPlay(newTrigger) }
             )
         } else {
             content.onChange(of: trigger) { newTrigger in
-                let oldTrigger = previousTrigger
-                previousTrigger = newTrigger
-                guard shouldPlay(oldTrigger, newTrigger) else { return }
+                guard shouldPlay(newTrigger) else { return }
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             }
         }

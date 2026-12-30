@@ -17,20 +17,11 @@ import UIKit
 /// one bitmap keeps following `Theme.foreground` across appearance changes.
 @MainActor
 enum TerminalCharacterBackgroundImage {
-    private static var cached: UIImage?
+    static let current = render()
 
     /// Warms the bitmap before the first frame that needs it.
     static func prepare() {
         _ = current
-    }
-
-    static var current: UIImage {
-        if let cached {
-            return cached
-        }
-        let image = render()
-        cached = image
-        return image
     }
 
     private static func render() -> UIImage {

@@ -27,8 +27,7 @@ NSError *rlx_bootstrap_preparation_error(NSString *phase,
                                          int status,
                                          NSString *_Nullable detail,
                                          NSError *_Nullable underlying) {
-    BOOL filesystemStateMayBePartial = !([phase isEqualToString:@"validate_runtime"] ||
-                                         [phase isEqualToString:@"detect_active_jailbreak"] ||
+    BOOL filesystemStateMayBePartial = !([phase isEqualToString:@"detect_active_jailbreak"] ||
                                          [phase isEqualToString:@"enable_developer_mode"]);
     RLXEngineDiagnostic *diagnostic = [RLXEngineDiagnostic diagnosticWithStage:@"bootstrap_preparation"];
     [diagnostic appendPhase:phase];

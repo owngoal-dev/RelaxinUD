@@ -61,7 +61,6 @@ hits="$(search git grep --cached -nIiE "$PLATFORM_NAMES" -- . "${EXCLUDED[@]}" "
 
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/relaxinbase-check.XXXXXX")"
 trap 'rm -rf -- "${WORK_DIR:?}"' EXIT
-COUNT=0
 
 # usage: check_product <file-or-directory> <names>
 check_product() {

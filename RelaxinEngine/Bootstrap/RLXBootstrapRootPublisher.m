@@ -7,19 +7,13 @@
 
 #import "RLXBootstrapRootPublisher.h"
 
-#import "Log/RLXEngineLog.h"
 #import "RLXBootstrapPreparationError.h"
 
 #include <errno.h>
 #include <libjailbreak/info.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <unistd.h>
-
-@interface RLXBootstrapRootPublisher ()
-@end
 
 @implementation RLXBootstrapRootPublisher
 

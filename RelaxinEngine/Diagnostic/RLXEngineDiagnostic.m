@@ -31,7 +31,7 @@ __attribute__((visibility("hidden")))
 
 + (instancetype)diagnosticWithStage:(NSString *)stage {
     RLXEngineDiagnostic *diagnostic = [self diagnostic];
-    [diagnostic appendStage:stage];
+    [diagnostic appendKey:@"stage" value:stage];
     return diagnostic;
 }
 
@@ -64,10 +64,6 @@ __attribute__((visibility("hidden")))
     [self appendKey:key value:[NSString stringWithFormat:@"0x%x", value]];
 }
 
-- (void)appendKey:(NSString *)key hex64Value:(uint64_t)value {
-    [self appendKey:key value:[NSString stringWithFormat:@"0x%llx", (unsigned long long)value]];
-}
-
 - (void)appendKey:(NSString *)key value:(nullable NSString *)value fallback:(NSString *)fallback {
     [self appendKey:key value:value ?: fallback];
 }
@@ -83,10 +79,6 @@ __attribute__((visibility("hidden")))
 }
 
 #pragma mark - Recurring keys
-
-- (void)appendStage:(NSString *)stage {
-    [self appendKey:@"stage" value:stage];
-}
 
 - (void)appendPhase:(NSString *)phase {
     [self appendKey:@"phase" value:phase];
@@ -111,16 +103,12 @@ __attribute__((visibility("hidden")))
     return NO;
 }
 
-- (void)setValue:(NSString *)value forEveryKey:(NSString *)key {
+- (void)setBoolValue:(BOOL)value forEveryKey:(NSString *)key {
     for (RLXEngineDiagnosticEntry *entry in _entries) {
         if ([entry.key isEqualToString:key]) {
-            entry.line = [NSString stringWithFormat:@"%@=%@", key, value];
+            entry.line = [NSString stringWithFormat:@"%@=%@", key, value ? @"true" : @"false"];
         }
     }
-}
-
-- (void)setBoolValue:(BOOL)value forEveryKey:(NSString *)key {
-    [self setValue:value ? @"true" : @"false" forEveryKey:key];
 }
 
 #pragma mark - Rendering

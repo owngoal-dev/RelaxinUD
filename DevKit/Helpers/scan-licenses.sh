@@ -20,13 +20,20 @@ WORK_DIR="$(mktemp -d -t relaxin-license-scan)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
 LICENSE_LIST="$WORK_DIR/licenses"
-ALL_LICENSES="$WORK_DIR/all-licenses"
 LICENSE_MANIFEST="$WORK_DIR/license-manifest"
 EMITTED_HASHES="$WORK_DIR/emitted-hashes"
 GENERATED_OUTPUT="$WORK_DIR/Licenses.txt"
 
 git -C "$ROOT_DIR" ls-files --cached --others --exclude-standard -- Vendor |
     while IFS= read -r relative_path; do
+        case "$ROOT_DIR/$relative_path" in
+            "$ROOT_HIDE_HEADERS_LICENSE" | "$ROOT_HIDE_LIB_LICENSE")
+                # These upstream manifests describe their entire repositories.
+                # Snapshot-specific notices beside them cover only vendored inputs.
+                continue
+                ;;
+        esac
+
         filename="${relative_path##*/}"
         lowercase_filename="$(
             printf '%s' "$filename" | tr '[:upper:]' '[:lower:]'
@@ -37,19 +44,7 @@ git -C "$ROOT_DIR" ls-files --cached --others --exclude-standard -- Vendor |
                 ;;
         esac
     done |
-    LC_ALL=C sort >"$ALL_LICENSES"
-
-while IFS= read -r license_file; do
-    case "$license_file" in
-        "$ROOT_HIDE_HEADERS_LICENSE" | "$ROOT_HIDE_LIB_LICENSE")
-            # These upstream manifests describe their entire repositories.
-            # Snapshot-specific notices beside them cover only vendored inputs.
-            continue
-            ;;
-    esac
-
-    printf '%s\n' "$license_file"
-done <"$ALL_LICENSES" >"$LICENSE_LIST"
+    LC_ALL=C sort >"$LICENSE_LIST"
 
 [ -s "$LICENSE_LIST" ] || {
     echo "error: no license files found in Vendor" >&2
@@ -107,7 +102,6 @@ while IFS= read -r license_file; do
     component_name="$(dirname "${license_file#"$VENDOR_DIR/"}")"
     component_name="${component_name//\// / }"
     component_name="${component_name//_external/External}"
-    component_name="${component_name%.xcframework}"
 
     append_license_manifest_entry "$component_name" "$license_file"
 done <"$LICENSE_LIST"
@@ -138,9 +132,7 @@ done <"$LICENSE_LIST"
                         }
                         title = title component_name
                     }
-                    if (title != "") {
-                        print title
-                    }
+                    print title
                 }
             ' "$LICENSE_MANIFEST"
         )"

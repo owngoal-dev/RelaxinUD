@@ -9,18 +9,18 @@ import LocalAuthentication
 import SwiftUI
 
 struct PostJailbreakHomeView: View {
-    private static let ownGoalStudioPicksURL = URL(string: "https://owngoal.dev")!
-
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
     @ObservedObject var session: PostJailbreakSession
-
-    let environment: PostJailbreakEnvironment
 
     @State private var screen = Screen.home
     @State private var alert: Alert?
     @State private var visibleCreditCharacterCount = 0
     @State private var terminalColumnCount = 32
+
+    private var resourceBundle: Bundle {
+        session.environment.resourceBundle
+    }
 
     private var bootLogoUsesDarkAppearance: Bool {
         colorScheme == .dark
@@ -47,7 +47,7 @@ struct PostJailbreakHomeView: View {
             TerminalOutputLine(
                 label: String(
                     localized: "Removing the jailbreak. Keep Relaxin in the foreground.",
-                    bundle: environment.resourceBundle
+                    bundle: resourceBundle
                 ),
                 status: .running
             ),
@@ -59,7 +59,7 @@ struct PostJailbreakHomeView: View {
         case .home:
             RelaxinTerminalContent.home(
                 isJailbroken: true,
-                resourceBundle: environment.resourceBundle
+                resourceBundle: resourceBundle
             )
         case let .command(command):
             RelaxinTerminalContent.command(
@@ -67,7 +67,7 @@ struct PostJailbreakHomeView: View {
                 output: terminalOutput,
                 isJailbroken: true,
                 terminalWidth: terminalColumnCount,
-                resourceBundle: environment.resourceBundle
+                resourceBundle: resourceBundle
             )
         case .credits:
             RelaxinTerminalContent.credits(
@@ -82,10 +82,9 @@ struct PostJailbreakHomeView: View {
     }
 
     private var menuItems: [OptionListItem<MenuAction>] {
-        guard session.isAvailable else { return [] }
-        return screen.menuEntries(
+        screen.menuEntries(
             runtimeOptions: session.runtimeOptions,
-            resourceBundle: environment.resourceBundle
+            resourceBundle: resourceBundle
         ).map { entry in
             OptionListItem(id: entry.action, title: entry.title)
         }
@@ -93,7 +92,7 @@ struct PostJailbreakHomeView: View {
 
     private var menuShareItems: [MenuAction: URL] {
         guard screen == .credits,
-              let url = environment.resourceBundle.url(
+              let url = resourceBundle.url(
                   forResource: "Licenses",
                   withExtension: "txt"
               )
@@ -115,7 +114,6 @@ struct PostJailbreakHomeView: View {
         HomeContent(
             terminalText: terminalText,
             terminalAccessibleLinks: terminalAccessibleLinks,
-            terminalHeight: screen.terminalHeight,
             rendersTerminalBackgroundActively: false,
             showsMenu: session.isAvailable,
             menuItems: menuItems,
@@ -135,19 +133,17 @@ struct PostJailbreakHomeView: View {
             .disabled(session.isPerformingAction)
             .allowsHitTesting(!session.isPerformingAction)
             .task(id: screen == .credits) {
-                await animateCreditsIfNeeded()
+                visibleCreditCharacterCount = 0
+                guard screen == .credits else { return }
+                await RelaxinCredits.reveal { visibleCreditCharacterCount = $0 }
             }
             .task(id: session.hasBaseBinVersionMismatch) {
                 guard session.hasBaseBinVersionMismatch else { return }
                 alert = .relaxinUpdateRequiresReboot(
-                    in: environment.resourceBundle
+                    in: resourceBundle
                 )
             }
-            .modifier(
-                LightImpactFeedbackModifier(trigger: screen) { oldScreen, newScreen in
-                    oldScreen != newScreen
-                }
-            )
+            .modifier(LightImpactFeedbackModifier(trigger: screen))
             .modifier(LightImpactFeedbackModifier(trigger: enabledToggleOptions))
             .alert(
                 alert?.title ?? "",
@@ -172,7 +168,7 @@ struct PostJailbreakHomeView: View {
         case .credits:
             screen = .credits
         case .openOwnGoalStudioPicks:
-            openURL(Self.ownGoalStudioPicksURL)
+            openURL(RelaxinCredits.ownGoalStudioPicksURL)
         case .showSoftwareLicense:
             showSoftwareLicenseUnavailable()
         case .joinDiscord:
@@ -205,7 +201,7 @@ struct PostJailbreakHomeView: View {
         switch option {
         case .tweakInjection:
             session.setTweakInjectionEnabled(enabled)
-            alert = .userspaceRebootRequired(in: environment.resourceBundle)
+            alert = .userspaceRebootRequired(in: resourceBundle)
         case .appJIT:
             session.setAppJITEnabled(enabled)
         case .idownload:
@@ -226,14 +222,14 @@ struct PostJailbreakHomeView: View {
             Button(
                 String(
                     localized: "OK",
-                    bundle: environment.resourceBundle
+                    bundle: resourceBundle
                 )
             ) {}
         case .userspaceRebootRequired:
             Button(
                 String(
                     localized: "Reboot Now",
-                    bundle: environment.resourceBundle
+                    bundle: resourceBundle
                 )
             ) {
                 restartUserspace()
@@ -241,7 +237,7 @@ struct PostJailbreakHomeView: View {
             Button(
                 String(
                     localized: "Reboot Later",
-                    bundle: environment.resourceBundle
+                    bundle: resourceBundle
                 ),
                 role: .cancel
             ) {}
@@ -249,7 +245,7 @@ struct PostJailbreakHomeView: View {
             Button(
                 String(
                     localized: "Restart Device",
-                    bundle: environment.resourceBundle
+                    bundle: resourceBundle
                 )
             ) {
                 session.perform(.restartDevice)
@@ -258,7 +254,7 @@ struct PostJailbreakHomeView: View {
                 Button(
                     String(
                         localized: "Restart Userspace",
-                        bundle: environment.resourceBundle
+                        bundle: resourceBundle
                     )
                 ) {
                     session.perform(.updateBaseBin)
@@ -282,7 +278,7 @@ struct PostJailbreakHomeView: View {
             .deviceOwnerAuthentication,
             localizedReason: String(
                 localized: "Authentication is required to change your mobile password.",
-                bundle: environment.resourceBundle
+                bundle: resourceBundle
             )
         ) { success, _ in
             guard success else { return }
@@ -295,37 +291,15 @@ struct PostJailbreakHomeView: View {
     private func showSoftwareLicenseUnavailable() {
         let message = String(
             localized: "The software license file is missing.",
-            bundle: environment.resourceBundle
+            bundle: resourceBundle
         )
         AppLog.error(Self.self, message)
         alert = Alert(
             title: String(
                 localized: "Software License Unavailable",
-                bundle: environment.resourceBundle
+                bundle: resourceBundle
             ),
             message: message
         )
-    }
-
-    private func animateCreditsIfNeeded() async {
-        visibleCreditCharacterCount = 0
-        guard screen == .credits else { return }
-
-        var characterCount = 0
-        while characterCount < RelaxinCredits.characterCount {
-            do {
-                try await Task.sleep(
-                    for: .milliseconds(.random(in: 15 ... 35))
-                )
-            } catch {
-                return
-            }
-            guard !Task.isCancelled else { return }
-            characterCount = min(
-                characterCount + .random(in: 1 ... 4),
-                RelaxinCredits.characterCount
-            )
-            visibleCreditCharacterCount = characterCount
-        }
     }
 }

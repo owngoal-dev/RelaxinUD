@@ -22,6 +22,7 @@ struct AutorunConfiguration {
         countdownSeconds: 30,
         password: nil
     )
+    private static let validCountdownSeconds = 1 ..< Int.max / 2
 
     let countdownSeconds: Int
     let password: String?
@@ -36,8 +37,7 @@ struct AutorunConfiguration {
 
     init(jsonData: Data) throws {
         let file = try JSONDecoder().decode(File.self, from: jsonData)
-        guard file.countdownSeconds > 0,
-              file.countdownSeconds < Int.max / 2,
+        guard Self.validCountdownSeconds.contains(file.countdownSeconds),
               !file.password.isEmpty,
               file.password.utf8.count <= 1024,
               file.password.unicodeScalars.allSatisfy({
@@ -60,7 +60,7 @@ struct AutorunConfiguration {
             .flatMap(Int.init)
         return Self(
             countdownSeconds: seconds.flatMap {
-                $0 > 0 && $0 < Int.max / 2 ? $0 : nil
+                validCountdownSeconds.contains($0) ? $0 : nil
             } ?? defaults.countdownSeconds,
             password: nil
         )

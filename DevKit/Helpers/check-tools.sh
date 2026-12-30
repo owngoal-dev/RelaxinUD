@@ -24,8 +24,6 @@ check_command() {
 }
 
 check_xcode() {
-    local has_xcrun=1
-
     if ! command -v xcodebuild >/dev/null 2>&1; then
         FAILURES+=("Xcode: xcodebuild was not found in PATH")
         XCODE_FAILED=1
@@ -37,19 +35,17 @@ check_xcode() {
     if ! command -v xcrun >/dev/null 2>&1; then
         FAILURES+=("Xcode: xcrun was not found in PATH")
         XCODE_FAILED=1
-        has_xcrun=0
+        return
     fi
 
-    if [ "$has_xcrun" -eq 1 ]; then
-        if ! xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
-            FAILURES+=("Xcode: the iPhoneOS SDK is unavailable")
-            XCODE_FAILED=1
-        fi
+    if ! xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
+        FAILURES+=("Xcode: the iPhoneOS SDK is unavailable")
+        XCODE_FAILED=1
+    fi
 
-        if ! xcrun --find clang >/dev/null 2>&1; then
-            FAILURES+=("Xcode: clang is unavailable through xcrun")
-            XCODE_FAILED=1
-        fi
+    if ! xcrun --find clang >/dev/null 2>&1; then
+        FAILURES+=("Xcode: clang is unavailable through xcrun")
+        XCODE_FAILED=1
     fi
 }
 

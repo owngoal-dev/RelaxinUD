@@ -13,14 +13,14 @@
 
 #include <errno.h>
 #include <signal.h>
-#include <unistd.h>
 
 #include <libjailbreak/jbroot.h>
 #include <libjailbreak/util.h>
 
-NSError *_Nullable RLXPostJailbreakRestartUserspace(NSBundle *resourceBundle, BOOL darkAppearance) {
-    __block NSString *failurePhase = nil;
-    int status = RLXPostJailbreakRunAsEffectiveRoot(
+int RLXPostJailbreakRestartUserspace(NSBundle *resourceBundle,
+                                     BOOL darkAppearance,
+                                     NSString *_Nullable __strong *_Nullable failurePhase) {
+    return RLXPostJailbreakRunAsEffectiveRoot(
         ^int {
             return RLXPostJailbreakRunUnsandboxed(
                 ^int {
@@ -35,7 +35,7 @@ NSError *_Nullable RLXPostJailbreakRestartUserspace(NSBundle *resourceBundle, BO
 
                     const char *jbctlPath = JBROOT_PATH("/basebin/jbctl");
                     if (!jbctlPath) {
-                        RLXPostJailbreakSetFailurePhase(&failurePhase, @"userspace_reboot_path");
+                        RLXPostJailbreakSetFailurePhase(failurePhase, @"userspace_reboot_path");
                         return ENOENT;
                     }
 
@@ -43,25 +43,19 @@ NSError *_Nullable RLXPostJailbreakRestartUserspace(NSBundle *resourceBundle, BO
                     errno = 0;
                     int spawnStatus = exec_cmd_suspended(&pid, jbctlPath, "reboot_userspace", NULL);
                     if (spawnStatus != 0) {
-                        RLXPostJailbreakSetFailurePhase(&failurePhase, @"userspace_reboot_spawn");
+                        RLXPostJailbreakSetFailurePhase(failurePhase, @"userspace_reboot_spawn");
                         return spawnStatus;
                     }
                     if (kill(pid, SIGCONT) != 0) {
                         int resumeStatus = errno ?: EIO;
-                        RLXPostJailbreakSetFailurePhase(&failurePhase, @"userspace_reboot_resume");
+                        RLXPostJailbreakSetFailurePhase(failurePhase, @"userspace_reboot_resume");
                         (void)kill(pid, SIGKILL);
                         (void)cmd_wait_for_exit(pid);
                         return resumeStatus;
                     }
                     return 0;
                 },
-                &failurePhase);
+                failurePhase);
         },
-        &failurePhase);
-    return status == 0 ? nil
-                       : RLXPostJailbreakActionExecutionError(RLXPostJailbreakActionRestartUserspace,
-                                                              resourceBundle,
-                                                              failurePhase ?: @"unknown",
-                                                              status,
-                                                              nil);
+        failurePhase);
 }

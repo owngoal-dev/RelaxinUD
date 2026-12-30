@@ -37,7 +37,7 @@ enum RelaxinReset {
 
         URLCache.shared.removeAllCachedResponses()
         let defaults = runtime.defaults
-        if let persistentDomainIdentifier = runtime.persistentDomainIdentifier {
+        if let persistentDomainIdentifier = runtime.resourceBundle.bundleIdentifier {
             defaults.removePersistentDomain(forName: persistentDomainIdentifier)
         } else {
             for key in defaults.dictionaryRepresentation().keys {

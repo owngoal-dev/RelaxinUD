@@ -7,46 +7,53 @@
 
 import Foundation
 
-extension HomeView {
-    enum ToggleOption: CaseIterable, Hashable {
-        case tweakInjection
-        case appJIT
-        case idownload
+enum ToggleOption: CaseIterable, Hashable {
+    case tweakInjection
+    case appJIT
+    case idownload
 
-        func title(in resourceBundle: Bundle) -> String {
-            switch self {
-            case .tweakInjection:
-                String(localized: "Tweak Injection", bundle: resourceBundle)
-            case .appJIT:
-                String(localized: "Allow JIT in Apps", bundle: resourceBundle)
-            case .idownload:
-                String(
-                    localized: "iDownload (Developer Shell)",
-                    bundle: resourceBundle
-                )
-            }
-        }
-
-        private var valueKeyPath: WritableKeyPath<JailbreakConfiguration, Bool> {
-            switch self {
-            case .tweakInjection:
-                \JailbreakConfiguration.tweakInjectionEnabled
-            case .appJIT:
-                \JailbreakConfiguration.appJITEnabled
-            case .idownload:
-                \JailbreakConfiguration.idownloadEnabled
-            }
-        }
-
-        func isEnabled(in configuration: JailbreakConfiguration) -> Bool {
-            configuration[keyPath: valueKeyPath]
-        }
-
-        func toggle(in configuration: inout JailbreakConfiguration) {
-            configuration[keyPath: valueKeyPath].toggle()
+    func title(in resourceBundle: Bundle) -> String {
+        switch self {
+        case .tweakInjection:
+            String(localized: "Tweak Injection", bundle: resourceBundle)
+        case .appJIT:
+            String(localized: "Allow JIT in Apps", bundle: resourceBundle)
+        case .idownload:
+            String(
+                localized: "iDownload (Developer Shell)",
+                bundle: resourceBundle
+            )
         }
     }
 
+    func menuTitle(isEnabled: Bool, resourceBundle: Bundle) -> String {
+        let state = isEnabled
+            ? String(localized: "ON", bundle: resourceBundle)
+            : String(localized: "OFF", bundle: resourceBundle)
+        return "\(title(in: resourceBundle)): \(state)"
+    }
+
+    private var valueKeyPath: WritableKeyPath<JailbreakConfiguration, Bool> {
+        switch self {
+        case .tweakInjection:
+            \JailbreakConfiguration.tweakInjectionEnabled
+        case .appJIT:
+            \JailbreakConfiguration.appJITEnabled
+        case .idownload:
+            \JailbreakConfiguration.idownloadEnabled
+        }
+    }
+
+    func isEnabled(in configuration: JailbreakConfiguration) -> Bool {
+        configuration[keyPath: valueKeyPath]
+    }
+
+    func toggle(in configuration: inout JailbreakConfiguration) {
+        configuration[keyPath: valueKeyPath].toggle()
+    }
+}
+
+extension HomeView {
     enum ConfirmationAction: Hashable {
         case removeJailbreak
         case resetRelaxin

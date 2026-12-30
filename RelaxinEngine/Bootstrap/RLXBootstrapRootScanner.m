@@ -12,15 +12,16 @@
 
 #include <errno.h>
 #include <libjailbreak/jbroot_removal.h>
-#include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 static NSString *const RLXPrimaryRootDirectory = @"/var/containers/Bundle/Application";
 static NSString *const RLXSecondaryRootDirectory = @"/var/mobile/Containers/Shared/AppGroup";
 static NSString *const RLXInstalledMarker = @".installed_relaxin";
+
+static uint8_t rlx_brand_checksum(uint64_t value) {
+    return (uint8_t)(value >> 8) ^ (uint8_t)(value >> 16) ^ (uint8_t)(value >> 24) ^ (uint8_t)(value >> 32)
+        ^ (uint8_t)(value >> 40) ^ (uint8_t)(value >> 48) ^ (uint8_t)(value >> 56);
+}
 
 @implementation RLXBootstrapRootScanner
 
@@ -63,19 +64,10 @@ static NSString *const RLXInstalledMarker = @".installed_relaxin";
 
         NSString *secondary = [self secondaryRootForBrand:brand];
         NSError *removeError = nil;
-        if ([NSFileManager.defaultManager fileExistsAtPath:secondary]
-            && !JBRemoveJailbreakRoot(secondary, &removeError)) {
-            if (error) {
-                *error = rlx_bootstrap_preparation_error(@"discard_incomplete_jbroot",
-                                                         rlx_status_for_error(removeError),
-                                                         [NSString stringWithFormat:@"root=%@\n" "secondary_root=%@",
-                                                                                    root,
-                                                                                    secondary],
-                                                         removeError);
-            }
-            return NO;
-        }
-        if (!JBRemoveJailbreakRoot(root, &removeError)) {
+        BOOL discarded = (![NSFileManager.defaultManager fileExistsAtPath:secondary]
+                          || JBRemoveJailbreakRoot(secondary, &removeError))
+            && JBRemoveJailbreakRoot(root, &removeError);
+        if (!discarded) {
             if (error) {
                 *error = rlx_bootstrap_preparation_error(@"discard_incomplete_jbroot",
                                                          rlx_status_for_error(removeError),
@@ -120,9 +112,7 @@ static NSString *const RLXInstalledMarker = @".installed_relaxin";
         return NO;
     }
 
-    uint8_t checksum = (uint8_t)(value >> 8) ^ (uint8_t)(value >> 16) ^ (uint8_t)(value >> 24) ^ (uint8_t)(value >> 32)
-        ^ (uint8_t)(value >> 40) ^ (uint8_t)(value >> 48) ^ (uint8_t)(value >> 56);
-    if (checksum != (uint8_t)value) {
+    if (rlx_brand_checksum(value) != (uint8_t)value) {
         return NO;
     }
     if (brand) {
@@ -133,9 +123,7 @@ static NSString *const RLXInstalledMarker = @".installed_relaxin";
 
 - (uint64_t)generateBrand {
     uint64_t value = (uint64_t)arc4random() | ((uint64_t)arc4random() << 32);
-    uint8_t checksum = (uint8_t)(value >> 8) ^ (uint8_t)(value >> 16) ^ (uint8_t)(value >> 24) ^ (uint8_t)(value >> 32)
-        ^ (uint8_t)(value >> 40) ^ (uint8_t)(value >> 48) ^ (uint8_t)(value >> 56);
-    return (value & ~UINT64_C(0xFF)) | checksum;
+    return (value & ~UINT64_C(0xFF)) | rlx_brand_checksum(value);
 }
 
 - (NSString *)primaryRootForBrand:(uint64_t)brand {

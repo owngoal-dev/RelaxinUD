@@ -14,29 +14,15 @@
 #include <libjailbreak/jbroot.h>
 #include <libjailbreak/util.h>
 
-NSError *_Nullable RLXPostJailbreakRemove(NSBundle *resourceBundle,
-                                          NSString *_Nullable __strong *_Nullable failurePhase) {
-    int rootStatus = RLXPostJailbreakLoadRoot(failurePhase);
-    if (rootStatus != 0) {
-        return RLXPostJailbreakActionExecutionError(RLXPostJailbreakActionRemoveJailbreak,
-                                                    resourceBundle,
-                                                    failurePhase && *failurePhase ? *failurePhase : @"jailbreak_root",
-                                                    rootStatus,
-                                                    nil);
-    }
-
+int RLXPostJailbreakRemove(NSString *_Nullable __strong *_Nullable failurePhase) {
     const char *jbctlPath = JBROOT_PATH("/basebin/jbctl");
     if (!jbctlPath) {
         RLXPostJailbreakSetFailurePhase(failurePhase, @"removal_helper_path");
-        return RLXPostJailbreakActionExecutionError(RLXPostJailbreakActionRemoveJailbreak,
-                                                    resourceBundle,
-                                                    @"removal_helper_path",
-                                                    ENOENT,
-                                                    nil);
+        return ENOENT;
     }
 
     __block pid_t helperPID = -1;
-    int status = RLXPostJailbreakRunAsEffectiveRoot(
+    return RLXPostJailbreakRunAsEffectiveRoot(
         ^int {
             return RLXPostJailbreakRunUnsandboxed(
                 ^int {
@@ -55,13 +41,4 @@ NSError *_Nullable RLXPostJailbreakRemove(NSBundle *resourceBundle,
                 failurePhase);
         },
         failurePhase);
-    if (status != 0) {
-        NSString *phase = failurePhase && *failurePhase ? *failurePhase : @"removal_helper";
-        return RLXPostJailbreakActionExecutionError(RLXPostJailbreakActionRemoveJailbreak,
-                                                    resourceBundle,
-                                                    phase,
-                                                    status,
-                                                    nil);
-    }
-    return nil;
 }

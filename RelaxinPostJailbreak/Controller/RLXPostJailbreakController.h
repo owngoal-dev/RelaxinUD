@@ -51,11 +51,6 @@ typedef void (^RLXPostJailbreakCompletionHandler)(NSError *_Nullable error);
 - (void)setIDownloadEnabled:(BOOL)enabled;
 
 - (void)performAction:(RLXPostJailbreakAction)action
-        outputHandler:(nullable RLXPostJailbreakOutputHandler)outputHandler
-           completion:(nullable RLXPostJailbreakCompletionHandler)completion
-    NS_SWIFT_NAME(perform(action:output:completion:));
-
-- (void)performAction:(RLXPostJailbreakAction)action
             arguments:(nullable NSDictionary<RLXPostJailbreakActionArgumentKey, NSString *> *)arguments
         outputHandler:(nullable RLXPostJailbreakOutputHandler)outputHandler
            completion:(nullable RLXPostJailbreakCompletionHandler)completion

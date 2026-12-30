@@ -12,15 +12,13 @@
 #import "Engine/RLXEngineError.h"
 #import "Engine/RLXEngineRunContext.h"
 #import "Log/RLXEngineLog.h"
+#import "RLXSysctl.h"
 
-#include <stdlib.h>
-#include <string.h>
 #include <sys/sysctl.h>
 #include <sys/utsname.h>
 
 @interface RLXTargetConfirmationTask ()
 
-- (nullable NSString *)stringForSysctlName:(const char *)name;
 - (NSString *)currentOSVersion;
 - (NSDictionary<RLXEngineManifestKey, NSString *> *)currentTarget;
 - (nullable NSDictionary<RLXEngineManifestKey, NSString *> *)
@@ -53,29 +51,8 @@
     return nil;
 }
 
-- (nullable NSString *)stringForSysctlName:(const char *)name {
-    size_t size = 0;
-    if (sysctlbyname(name, NULL, &size, NULL, 0) != 0 || size == 0) {
-        return nil;
-    }
-
-    char *buffer = calloc(size, sizeof(char));
-    if (!buffer) {
-        return nil;
-    }
-    if (sysctlbyname(name, buffer, &size, NULL, 0) != 0) {
-        free(buffer);
-        return nil;
-    }
-
-    NSString *value = [[NSString alloc] initWithBytes:buffer length:strnlen(buffer, size)
-                                             encoding:NSUTF8StringEncoding];
-    free(buffer);
-    return value;
-}
-
 - (NSString *)currentOSVersion {
-    NSString *version = [self stringForSysctlName:"kern.osproductversion"];
+    NSString *version = rlx_sysctl_string("kern.osproductversion");
     if (version.length > 0) {
         return version;
     }
@@ -103,7 +80,7 @@
         RLXEngineManifestTargetDeviceIdentifierKey : [NSString stringWithUTF8String:systemInfo.machine] ?: @"",
         RLXEngineManifestTargetCPUFamilyKey : hasCPUFamily ? [NSString stringWithFormat:@"0x%08X", cpuFamily] : @"",
         RLXEngineManifestTargetOSVersionKey : [self currentOSVersion],
-        RLXEngineManifestTargetOSBuildKey : [self stringForSysctlName:"kern.osversion"] ?: @"",
+        RLXEngineManifestTargetOSBuildKey : rlx_sysctl_string("kern.osversion") ?: @"",
     };
 }
 

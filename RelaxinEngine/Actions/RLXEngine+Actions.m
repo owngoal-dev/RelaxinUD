@@ -37,30 +37,7 @@ static BOOL rlx_post_jailbreak_action(RLXEngineAction action, RLXPostJailbreakAc
 
 @implementation RLXEngine (Actions)
 
-RLXEngineActionArgumentKey const RLXEngineActionArgumentPasswordKey = @"password";
 RLXEngineActionArgumentKey const RLXEngineActionArgumentBootLogoDarkAppearanceKey = @"bootLogoDarkAppearance";
-
-- (BOOL)tweakInjectionEnabled {
-    return self.postJailbreakController.tweakInjectionEnabled;
-}
-
-- (void)setTweakInjectionEnabled:(BOOL)enabled {
-    [self.postJailbreakController setTweakInjectionEnabled:enabled];
-}
-
-- (BOOL)appJITEnabled {
-    return self.postJailbreakController.appJITEnabled;
-}
-
-- (void)setAppJITEnabled:(BOOL)enabled {
-    [self.postJailbreakController setAppJITEnabled:enabled];
-}
-
-- (void)performAction:(RLXEngineAction)action
-         outputHandler:(RLXEngineOutputHandler)outputHandler
-    completionCallback:(RLXEngineCompletionHandler)completionCallback {
-    [self performAction:action arguments:nil outputHandler:outputHandler completionCallback:completionCallback];
-}
 
 - (void)performAction:(RLXEngineAction)action
              arguments:(NSDictionary<RLXEngineActionArgumentKey, NSString *> *)arguments

@@ -10,7 +10,6 @@
 #import "Diagnostic/RLXEngineDiagnostic.h"
 #import "Engine/RLXEngine.h"
 #import "Engine/RLXEngineError.h"
-#import "Engine/RLXEngineRunContext.h"
 #import "Log/RLXEngineLog.h"
 
 #include <errno.h>
@@ -24,14 +23,14 @@ static const char *const RLXJailbreakdCheckinLogCategory = "JailbreakdCheckin";
 static const NSUInteger RLXJailbreakdCheckinAttemptCount = 100;
 static const useconds_t RLXJailbreakdCheckinPollInterval = 100000;
 
-static NSError *rlx_jailbreakd_checkin_error(int status, NSUInteger attempts) {
+static NSError *rlx_jailbreakd_checkin_error(int status) {
     RLXEngineDiagnostic *diagnostic = [RLXEngineDiagnostic diagnostic];
     [diagnostic appendPhase:@"checkin"];
     [diagnostic appendStatus:status];
-    [diagnostic appendKey:@"attempts" integerValue:(NSInteger)attempts];
+    [diagnostic appendKey:@"attempts" integerValue:(NSInteger)RLXJailbreakdCheckinAttemptCount];
     [diagnostic appendKey:@"poll_interval_us" integerValue:RLXJailbreakdCheckinPollInterval];
     NSString *message = [NSString stringWithFormat:@"jailbreakd did not check in after %lu attempts (last status=%s)",
-                                                   (unsigned long)attempts,
+                                                   (unsigned long)RLXJailbreakdCheckinAttemptCount,
                                                    jbstatus_string(status)];
     rlx_engine_log(RLX_ENGINE_LOG_ERROR, RLXJailbreakdCheckinLogCategory, message.UTF8String);
     return [RLXEngineError errorWithCode:RLXEngineErrorCodeJailbreakdCheckinFailed
@@ -73,7 +72,7 @@ static NSError *rlx_jailbreakd_checkin_error(int status, NSUInteger attempts) {
         }
     }
 
-    return rlx_jailbreakd_checkin_error(lastStatus == 0 ? ETIMEDOUT : lastStatus, RLXJailbreakdCheckinAttemptCount);
+    return rlx_jailbreakd_checkin_error(lastStatus == 0 ? ETIMEDOUT : lastStatus);
 }
 
 @end

@@ -11,10 +11,7 @@
 #import <errno.h>
 #import <fcntl.h>
 #import <stdio.h>
-#import <stdlib.h>
-#import <string.h>
 #import <sys/stat.h>
-#import <sys/sysctl.h>
 #import <unistd.h>
 
 #import <libgrabkernel2/libgrabkernel2.h>
@@ -25,6 +22,7 @@
 #import "Engine/RLXEngineRunContext.h"
 #import "KernelAccess/Analysis/RLXKernelOffsetTable.h"
 #import "Log/RLXEngineLog.h"
+#import "RLXSysctl.h"
 
 static NSString *const RLXKernelcacheName = @"kernelcache";
 
@@ -33,7 +31,6 @@ static NSString *const RLXKernelcacheName = @"kernelcache";
 - (BOOL)isUsableKernelcacheAtPath:(NSString *)path;
 - (nullable NSString *)kernelcachePathInDirectory:(NSString *)directoryPath;
 - (nullable NSString *)systemKernelcachePath;
-- (nullable NSString *)stringForSysctlName:(const char *)name;
 - (nullable NSString *)osNameForDeviceIdentifier:(NSString *)deviceIdentifier;
 - (nullable NSString *)downloadedKernelcacheForTarget:(NSDictionary<RLXEngineManifestKey, NSString *> *)target
                                           offsetTable:(RLXKernelOffsetTable *)offsetTable
@@ -176,27 +173,6 @@ static NSString *const RLXKernelcacheName = @"kernelcache";
     return [self isUsableKernelcacheAtPath:systemPath] ? systemPath : nil;
 }
 
-- (nullable NSString *)stringForSysctlName:(const char *)name {
-    size_t size = 0;
-    if (sysctlbyname(name, NULL, &size, NULL, 0) != 0 || size == 0) {
-        return nil;
-    }
-
-    char *buffer = calloc(size, sizeof(char));
-    if (!buffer) {
-        return nil;
-    }
-    if (sysctlbyname(name, buffer, &size, NULL, 0) != 0) {
-        free(buffer);
-        return nil;
-    }
-
-    NSString *value = [[NSString alloc] initWithBytes:buffer length:strnlen(buffer, size)
-                                             encoding:NSUTF8StringEncoding];
-    free(buffer);
-    return value;
-}
-
 - (nullable NSString *)osNameForDeviceIdentifier:(NSString *)deviceIdentifier {
     if ([deviceIdentifier hasPrefix:@"iPhone"]) {
         return @"iOS";
@@ -219,7 +195,7 @@ static NSString *const RLXKernelcacheName = @"kernelcache";
     }
     NSString *deviceIdentifier = target[RLXEngineManifestTargetDeviceIdentifierKey];
     NSString *build = target[RLXEngineManifestTargetOSBuildKey];
-    NSString *boardConfiguration = [self stringForSysctlName:"hw.target"];
+    NSString *boardConfiguration = rlx_sysctl_string("hw.target");
     NSString *downloadPath = [dataDirectoryURL URLByAppendingPathComponent:RLXKernelcacheName isDirectory:NO].path;
 
     NSString *osName = [self osNameForDeviceIdentifier:deviceIdentifier];

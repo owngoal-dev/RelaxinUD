@@ -71,7 +71,6 @@ struct HomeView: View {
             } else {
                 RelaxinTerminalContent.running(
                     output: engineSession.output,
-                    isJailbroken: false,
                     terminalWidth: terminalColumnCount,
                     resourceBundle: runtime.resourceBundle
                 )
@@ -101,7 +100,6 @@ struct HomeView: View {
         HomeContent(
             terminalText: terminalText,
             terminalAccessibleLinks: terminalAccessibleLinks,
-            terminalHeight: screen.terminalHeight,
             rendersTerminalBackgroundActively: rendersTerminalBackgroundActively,
             showsMenu: screen.showsMenu,
             menuItems: menuItems,
@@ -151,10 +149,7 @@ struct HomeView: View {
         if engineSession.postJailbreakSession.isAvailable,
            !isShowingFailure
         {
-            PostJailbreakHomeView(
-                session: engineSession.postJailbreakSession,
-                environment: runtime.postJailbreakEnvironment
-            )
+            PostJailbreakHomeView(session: engineSession.postJailbreakSession)
         } else {
             presentedContent
                 .alert(
@@ -169,21 +164,8 @@ struct HomeView: View {
                     ),
                     presenting: alert
                 ) { alert in
-                    switch alert.kind {
-                    case .notice:
-                        Button(
-                            String(
-                                localized: "OK",
-                                bundle: runtime.resourceBundle
-                            )
-                        ) {}
-                    case .suspendsApplication:
-                        Button(
-                            String(
-                                localized: "OK",
-                                bundle: runtime.resourceBundle
-                            )
-                        ) {
+                    Button(String(localized: "OK", bundle: runtime.resourceBundle)) {
+                        if alert.kind == .suspendsApplication {
                             suspendApplication()
                         }
                     }
@@ -239,8 +221,8 @@ struct HomeView: View {
                 }
             }
             .modifier(
-                LightImpactFeedbackModifier(trigger: screen) { oldScreen, newScreen in
-                    oldScreen != newScreen && newScreen.showsMenu
+                LightImpactFeedbackModifier(trigger: screen) { newScreen in
+                    newScreen.showsMenu
                 }
             )
             .modifier(LightImpactFeedbackModifier(trigger: enabledToggleOptions))
@@ -254,23 +236,7 @@ struct HomeView: View {
             .task(id: screen == .credits) {
                 visibleCreditCharacterCount = 0
                 guard screen == .credits else { return }
-
-                var characterCount = 0
-                while characterCount < RelaxinCredits.characterCount {
-                    do {
-                        try await Task.sleep(
-                            for: .milliseconds(.random(in: 15 ... 35))
-                        )
-                    } catch {
-                        return
-                    }
-                    guard !Task.isCancelled else { return }
-                    characterCount = min(
-                        characterCount + .random(in: 1 ... 4),
-                        RelaxinCredits.characterCount
-                    )
-                    visibleCreditCharacterCount = characterCount
-                }
+                await RelaxinCredits.reveal { visibleCreditCharacterCount = $0 }
             }
     }
 

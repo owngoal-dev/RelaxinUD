@@ -19,7 +19,6 @@
 #include <pthread.h>
 #include <spawn.h>
 #include <stdatomic.h>
-#include <unistd.h>
 
 #include <mach/mach.h>
 #include <xpc/xpc.h>
@@ -47,12 +46,10 @@ static NSError *rlx_launchd_handoff_error(NSString *phase, int status, NSString 
     RLXEngineDiagnostic *diagnostic = [RLXEngineDiagnostic diagnostic];
     [diagnostic appendPhase:phase];
     [diagnostic appendStatus:status];
-    [diagnostic appendRenderedDiagnostic:detail ?: @""];
+    [diagnostic appendRenderedDiagnostic:detail];
 
-    NSString *message = [NSString stringWithFormat:@"failed phase=%@ status=%s%@",
-                                                   phase,
-                                                   jbstatus_string(status),
-                                                   detail.length ? [NSString stringWithFormat:@"\n%@", detail] : @""];
+    NSString *message = [NSString
+        stringWithFormat:@"failed phase=%@ status=%s\n%@", phase, jbstatus_string(status), detail];
     rlx_engine_log(RLX_ENGINE_LOG_ERROR, RLXLaunchdHandoffLogCategory, message.UTF8String);
     return [RLXEngineError errorWithCode:RLXEngineErrorCodeLaunchdHandoffFailed
                              description:@"The launchd primitive handoff could not be completed."
@@ -79,14 +76,14 @@ static void *rlx_boomerang_server(void *opaqueContext) {
     return NULL;
 }
 
-static void rlx_stop_boomerang_server(RLXBoomerangServerContext *context, pthread_t thread, bool threadStarted) {
+static void rlx_stop_boomerang_server(RLXBoomerangServerContext *context, pthread_t thread) {
     atomic_store_explicit(&context->stop, true, memory_order_release);
     if (context->serverPort != MACH_PORT_NULL) {
         mach_port_mod_refs(mach_task_self(), context->serverPort, MACH_PORT_RIGHT_RECEIVE, -1);
         mach_port_deallocate(mach_task_self(), context->serverPort);
         context->serverPort = MACH_PORT_NULL;
     }
-    if (threadStarted) {
+    if (thread) {
         pthread_join(thread, NULL);
     }
 }
@@ -190,20 +187,18 @@ static void rlx_stop_boomerang_server(RLXBoomerangServerContext *context, pthrea
                                 serverContext.serverPort,
                                 MACH_MSG_TYPE_MAKE_SEND);
     if (kr != KERN_SUCCESS) {
-        rlx_stop_boomerang_server(&serverContext, (pthread_t){0}, false);
+        rlx_stop_boomerang_server(&serverContext, NULL);
         return rlx_launchd_handoff_error(@"boomerang_port_insert",
                                          jbstatus_from_mach(kr),
                                          @"mach_port_insert_right failed");
     }
 
     pthread_t serverThread;
-    bool serverThreadStarted = false;
     int status = pthread_create(&serverThread, NULL, rlx_boomerang_server, &serverContext);
     if (status != 0) {
-        rlx_stop_boomerang_server(&serverContext, (pthread_t){0}, false);
+        rlx_stop_boomerang_server(&serverContext, NULL);
         return rlx_launchd_handoff_error(@"boomerang_thread", status, @"pthread_create failed");
     }
-    serverThreadStarted = true;
 
     posix_spawnattr_t spawnAttributes = NULL;
     status = posix_spawnattr_init(&spawnAttributes);
@@ -219,7 +214,7 @@ static void rlx_stop_boomerang_server(RLXBoomerangServerContext *context, pthrea
         if (spawnAttributes) {
             posix_spawnattr_destroy(&spawnAttributes);
         }
-        rlx_stop_boomerang_server(&serverContext, serverThread, serverThreadStarted);
+        rlx_stop_boomerang_server(&serverContext, serverThread);
         return rlx_launchd_handoff_error(@"stash_port_attributes", status, @"posix spawn attributes");
     }
 
@@ -235,7 +230,7 @@ static void rlx_stop_boomerang_server(RLXBoomerangServerContext *context, pthrea
     status = posix_spawn(&jbctlPid, jbctl, NULL, &spawnAttributes, jbctlArguments, NULL);
     posix_spawnattr_destroy(&spawnAttributes);
     if (status != 0) {
-        rlx_stop_boomerang_server(&serverContext, serverThread, serverThreadStarted);
+        rlx_stop_boomerang_server(&serverContext, serverThread);
         return rlx_launchd_handoff_error(@"stash_port_spawn",
                                          status,
                                          [NSString stringWithFormat:@"jbctl=%@", jbctlPath]);
@@ -243,7 +238,7 @@ static void rlx_stop_boomerang_server(RLXBoomerangServerContext *context, pthrea
 
     status = cmd_wait_for_exit(jbctlPid);
     if (status != 0) {
-        rlx_stop_boomerang_server(&serverContext, serverThread, serverThreadStarted);
+        rlx_stop_boomerang_server(&serverContext, serverThread);
         return rlx_launchd_handoff_error(@"stash_port", status, [NSString stringWithFormat:@"jbctl=%@", jbctlPath]);
     }
 
@@ -258,7 +253,7 @@ static void rlx_stop_boomerang_server(RLXBoomerangServerContext *context, pthrea
     };
     status = rlx_run_command(opainjectArguments, &opainjectOutput);
     if (status != 0) {
-        rlx_stop_boomerang_server(&serverContext, serverThread, serverThreadStarted);
+        rlx_stop_boomerang_server(&serverContext, serverThread);
         return rlx_launchd_handoff_error(@"opainject",
                                          status,
                                          [NSString
@@ -270,7 +265,7 @@ static void rlx_stop_boomerang_server(RLXBoomerangServerContext *context, pthrea
 
     rlx_engine_log(RLX_ENGINE_LOG_INFO, RLXLaunchdHandoffLogCategory, "waiting for launchd boomerang completion");
     dispatch_semaphore_wait(serverContext.done, DISPATCH_TIME_FOREVER);
-    rlx_stop_boomerang_server(&serverContext, serverThread, serverThreadStarted);
+    rlx_stop_boomerang_server(&serverContext, serverThread);
     rlx_engine_log(RLX_ENGINE_LOG_INFO, RLXLaunchdHandoffLogCategory, "launchd primitive handoff completed");
     return nil;
 }

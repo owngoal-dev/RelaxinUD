@@ -8,8 +8,6 @@
 import Foundation
 
 extension HomeView {
-    private static let ownGoalStudioPicksURL = URL(string: "https://owngoal.dev")!
-
     var menuItems: [OptionListItem<MenuAction>] {
         screen.menuEntries(
             configuration: configuration,
@@ -21,7 +19,8 @@ extension HomeView {
     }
 
     var preferredMenuAction: MenuAction? {
-        screen.preferredMenuAction(configuration: configuration)
+        guard screen == .jetsamMultiplier else { return nil }
+        return .setJetsamMultiplier(configuration.jetsamMultiplier)
     }
 
     var menuShareItems: [MenuAction: URL] {
@@ -59,7 +58,7 @@ extension HomeView {
         case .credits:
             screen = .credits
         case .openOwnGoalStudioPicks:
-            openURL(Self.ownGoalStudioPicksURL)
+            openURL(RelaxinCredits.ownGoalStudioPicksURL)
         case .showSoftwareLicense:
             showSoftwareLicenseUnavailable()
         case .joinDiscord:

@@ -34,7 +34,6 @@ enum AppInfo {
         switch (header.pointee.cputype, subtype) {
         case (CPU_TYPE_ARM64, CPU_SUBTYPE_ARM64E): return "arm64e"
         case (CPU_TYPE_ARM64, _): return "arm64"
-        case (CPU_TYPE_X86_64, _): return "x86_64"
         default: return "unknown"
         }
     }()

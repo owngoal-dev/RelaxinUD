@@ -45,8 +45,8 @@ NS_ASSUME_NONNULL_BEGIN
  *
  * The block receives the error's mutable user info; any `RLXEngineDiagnostic`
  * the caller re-renders must be written back under `RLXEngineDiagnosticKey`.
- * Domain and code are preserved, which is what lets the task queue stamp
- * failure context onto an error a stage already built.
+ * Domain and code are preserved, which is what lets the task queue add the
+ * cleanup result to an error a stage already built.
  */
 + (NSError *)errorFromError:(NSError *)error
            revisingUserInfo:(void (^)(NSMutableDictionary<NSErrorUserInfoKey, id> *userInfo))revision;
