@@ -574,9 +574,10 @@ int exec_cmd_roothide_spawn(pid_t *pidp,
     }
 
     if (needPatchChild && getpid() != 1) {
-        if (jbclient_trust_executable_recurse(path, NULL) != 0) {
+        int trustStatus = jbclient_trust_executable_recurse(path, NULL);
+        if (trustStatus != 0) {
             JBLogError("Failed to trust executable: %s", path);
-            return 999;
+            return trustStatus;
         }
     }
 
@@ -595,9 +596,10 @@ int exec_cmd_roothide_spawn(pid_t *pidp,
     if (ret == 0 && pid > 0) {
         if (needPatchChild) {
             // will fail before launchdhook injected and dyld patched, eg: opainject...
-            if (jbdSpawnPatchChild(pid, shouldResume) != 0) {
+            int patchStatus = jbdSpawnPatchChild(pid, shouldResume);
+            if (patchStatus != 0) {
                 JBLogError("Failed to patch spawned process (%d) %s", pid, path);
-                return 202;
+                return patchStatus;
             }
         } else {
             if (shouldResume) {
@@ -668,24 +670,6 @@ void unmount_developer_disk_before_userspace_reboot(xpc_object_t xmsg) {
 
     if (retval != 0) {
         JBLogError("unmount /Developer : %d %d,%s", retval, errno, strerror(errno));
-    }
-}
-
-int wait_for_exit(pid_t pid) {
-    while (1) {
-        int status = 0;
-        if (waitpid(pid, &status, 0) == -1) {
-            if (errno == EINTR) {
-                continue;
-            }
-            JBLogError("libjailbreak: waitpid failed pid=%d errno=%d", pid, errno);
-            return -1;
-        }
-        if (WIFEXITED(status)) {
-            return WEXITSTATUS(status);
-        } else if (WIFSIGNALED(status)) {
-            return 128 + WTERMSIG(status);
-        }
     }
 }
 

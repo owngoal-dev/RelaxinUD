@@ -10,8 +10,6 @@ void launchd_panic(const char *fmt, ...);
 
 int setBasebinDependency(bool present);
 
-int wait_for_exit(pid_t pid);
-
 bool proc_cantrace(pid_t pid);
 int proc_patch_csflags(pid_t pid);
 pid_t proc_get_ppid(pid_t pid);

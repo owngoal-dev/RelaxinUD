@@ -18,7 +18,7 @@ help:
 	@echo "make engine       Build RelaxinEngine and RelaxinPostJailbreak, unsigned"
 	@echo "make post-jailbreak  Build RelaxinPostJailbreak only"
 	@echo "make check        Fail if exploit code or another platform is back, or if"
-	@echo "                  something disagrees with the list of kernel values"
+	@echo "                  kernel values or error codes are mixed up"
 	@echo "                  PRODUCTS=<path> to check built files as well"
 	@echo "make check-bootstrap  Check the signatures, setuid programs, sudo and libraries"
 	@echo "                  of the archive in BOOTSTRAP=<path>"
@@ -56,6 +56,7 @@ engine post-jailbreak:
 check:
 	@"$(ROOT_DIR)/DevKit/Helpers/check-source.sh" $(PRODUCTS)
 	@"$(ROOT_DIR)/DevKit/Helpers/check-kernel-info.py"
+	@"$(ROOT_DIR)/DevKit/Helpers/check-status.sh"
 
 check-bootstrap:
 	@"$(ROOT_DIR)/DevKit/Helpers/check-bootstrap.py" "$(BOOTSTRAP)"

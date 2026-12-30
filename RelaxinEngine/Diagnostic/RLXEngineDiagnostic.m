@@ -7,6 +7,8 @@
 
 #import "RLXEngineDiagnostic.h"
 
+#include <libjailbreak/status.h>
+
 /// One rendered line. `key` is nil for a line that carries no `=`.
 __attribute__((visibility("hidden")))
 @interface RLXEngineDiagnosticEntry : NSObject
@@ -91,7 +93,7 @@ __attribute__((visibility("hidden")))
 }
 
 - (void)appendStatus:(int)status {
-    [self appendKey:@"status" integerValue:status];
+    [self appendKey:@"status" value:@(jbstatus_string(status))];
 }
 
 - (void)appendKernelStateMayBeDirty:(BOOL)dirty {

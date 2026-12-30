@@ -53,20 +53,20 @@ int RLXPostJailbreakResetMobilePassword(NSBundle *resourceBundle,
                     const char *command
                         = "PASSWORDS=\"\"\n" "PASSWORD1=\"\"\n" "PASSWORD2=\"\"\n" "while [ -z \"$PASSWORD1\" ] || [ ! \"$PASSWORD1\" = \"$PASSWORD2\" ]; do\n" "    PASSWORDS=\"$(\"$1\" -b \"$2\" --secure \"$3\" --secure \"$4\" -p \"$5\" \"$6\")\"\n" "    PASSWORD1=\"$(printf '%s\\n' \"$PASSWORDS\" | \"$7\" -n '1 p')\"\n" "    PASSWORD2=\"$(printf '%s\\n' \"$PASSWORDS\" | \"$7\" -n '2 p')\"\n" "done\n" "printf '%s\\n' \"$PASSWORD1\" | \"$8\" usermod mobile -h 0";
                     errno = 0;
-                    spawnStatus = RLXPostJailbreakSpawnStatus(exec_cmd_suspended(&pid,
-                                                                                 dashPath,
-                                                                                 "-c",
-                                                                                 command,
-                                                                                 "relaxin-password",
-                                                                                 uialertPath,
-                                                                                 passwordBody.UTF8String,
-                                                                                 passwordField.UTF8String,
-                                                                                 repeatPasswordField.UTF8String,
-                                                                                 setButton.UTF8String,
-                                                                                 setTitle.UTF8String,
-                                                                                 sedPath,
-                                                                                 pwPath,
-                                                                                 NULL));
+                    spawnStatus = exec_cmd_suspended(&pid,
+                                                     dashPath,
+                                                     "-c",
+                                                     command,
+                                                     "relaxin-password",
+                                                     uialertPath,
+                                                     passwordBody.UTF8String,
+                                                     passwordField.UTF8String,
+                                                     repeatPasswordField.UTF8String,
+                                                     setButton.UTF8String,
+                                                     setTitle.UTF8String,
+                                                     sedPath,
+                                                     pwPath,
+                                                     NULL);
                     if (spawnStatus != 0) {
                         RLXPostJailbreakSetFailurePhase(failurePhase, @"password_change_spawn");
                         return spawnStatus;
@@ -96,7 +96,7 @@ int RLXPostJailbreakResetMobilePassword(NSBundle *resourceBundle,
     }
 
     errno = 0;
-    int status = RLXPostJailbreakWaitStatus(cmd_wait_for_exit(pid));
+    int status = cmd_wait_for_exit(pid);
     if (status != 0) {
         RLXPostJailbreakSetFailurePhase(failurePhase, @"password_change");
     }

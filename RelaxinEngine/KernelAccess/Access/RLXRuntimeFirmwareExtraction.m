@@ -13,6 +13,7 @@
 #include <fcntl.h>
 #include <libjailbreak/info.h>
 #include <libjailbreak/primitives_external.h>
+#include <libjailbreak/status.h>
 #include <mach-o/loader.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -278,21 +279,19 @@ RLXRuntimeFirmwareImages *rlx_extract_runtime_firmware_images(uint64_t SPTMArgum
     if (needsSPTM && existingSPTMStatus != ENOENT) {
         NSString *preferredPath = [dataDirectoryURL.path stringByAppendingPathComponent:RLXRuntimeSPTMName];
         NSString *message = [NSString
-            stringWithFormat:
-                @"runtime firmware existing image rejected name=%@ status=%d " "path=%@ action=reconstruct",
-                RLXRuntimeSPTMName,
-                existingSPTMStatus,
-                preferredPath];
+            stringWithFormat:@"runtime firmware existing image rejected name=%@ status=%s path=%@ action=reconstruct",
+                             RLXRuntimeSPTMName,
+                             jbstatus_string(existingSPTMStatus),
+                             preferredPath];
         rlx_engine_log(RLX_ENGINE_LOG_WARNING, "RLXKernelAccess", message.UTF8String);
     }
     if (needsTXM && existingTXMStatus != ENOENT) {
         NSString *preferredPath = [dataDirectoryURL.path stringByAppendingPathComponent:RLXRuntimeTXMName];
         NSString *message = [NSString
-            stringWithFormat:
-                @"runtime firmware existing image rejected name=%@ status=%d " "path=%@ action=reconstruct",
-                RLXRuntimeTXMName,
-                existingTXMStatus,
-                preferredPath];
+            stringWithFormat:@"runtime firmware existing image rejected name=%@ status=%s path=%@ action=reconstruct",
+                             RLXRuntimeTXMName,
+                             jbstatus_string(existingTXMStatus),
+                             preferredPath];
         rlx_engine_log(RLX_ENGINE_LOG_WARNING, "RLXKernelAccess", message.UTF8String);
     }
     if (!needsSPTM && !needsTXM) {

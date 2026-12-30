@@ -43,10 +43,10 @@ NSError *_Nullable RLXPostJailbreakRemove(NSBundle *resourceBundle,
                     int spawnStatus = exec_cmd_nowait(&helperPID, jbctlPath, "internal", "remove_jailbreak", NULL);
                     if (spawnStatus != 0) {
                         RLXPostJailbreakSetFailurePhase(failurePhase, @"removal_helper_spawn");
-                        return RLXPostJailbreakSpawnStatus(spawnStatus);
+                        return spawnStatus;
                     }
 
-                    int waitStatus = RLXPostJailbreakWaitStatus(cmd_wait_for_exit(helperPID));
+                    int waitStatus = cmd_wait_for_exit(helperPID);
                     if (waitStatus != 0) {
                         RLXPostJailbreakSetFailurePhase(failurePhase, @"removal_helper_exit");
                     }

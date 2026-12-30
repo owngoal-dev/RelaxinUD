@@ -15,34 +15,29 @@
 #import "Log/RLXEngineLog.h"
 
 #include <errno.h>
-#include <string.h>
 
 #include <libjailbreak/info.h>
 #include <libjailbreak/roothider/common.h>
+#include <libjailbreak/status.h>
 
 static const char *const RLXBaseBinTrustLogCategory = "BaseBinTrust";
 
 static NSError *rlx_basebin_trust_error(NSString *phase, int status, NSString *detail) {
-    NSString *statusDescription = status > 0 ? @(strerror(status)) : @"unknown error";
     NSString *logMessage = [NSString
-        stringWithFormat:@"failed phase=%@ status=%d (%@)%@",
+        stringWithFormat:@"failed phase=%@ status=%s%@",
                          phase,
-                         status,
-                         statusDescription,
+                         jbstatus_string(status),
                          detail.length ? [NSString stringWithFormat:@"\n%@", detail] : @""];
     rlx_engine_log(RLX_ENGINE_LOG_ERROR, RLXBaseBinTrustLogCategory, logMessage.UTF8String);
     RLXEngineDiagnostic *diagnostic = [RLXEngineDiagnostic diagnostic];
     [diagnostic appendPhase:phase];
     [diagnostic appendStatus:status];
-    [diagnostic appendKey:@"status_description" value:statusDescription];
     [diagnostic appendRenderedDiagnostic:detail ?: @""];
-    return [RLXEngineError
-             errorWithCode:RLXEngineErrorCodeBaseBinTrustFailed
-               description:@"BaseBin could not be published to the trust cache."
-             failureReason:[NSString
-                               stringWithFormat:@"%@ failed with status %d (%@).", phase, status, statusDescription]
-        recoverySuggestion:@"Reboot the device before retrying the jailbreak."
-                diagnostic:diagnostic];
+    return [RLXEngineError errorWithCode:RLXEngineErrorCodeBaseBinTrustFailed
+                             description:@"BaseBin could not be published to the trust cache."
+                           failureReason:[NSString stringWithFormat:@"%@ failed: %s.", phase, jbstatus_string(status)]
+                      recoverySuggestion:@"Reboot the device before retrying the jailbreak."
+                              diagnostic:diagnostic];
 }
 
 @implementation RLXBaseBinTrustTask
@@ -96,9 +91,8 @@ static NSError *rlx_basebin_trust_error(NSString *phase, int status, NSString *d
     if (randomizeStatus != 0) {
         return rlx_basebin_trust_error(@"randomize_and_bootstrap",
                                        randomizeStatus,
-                                       [NSString stringWithFormat:@"basebin=%@\nhelper_status=%d\n" "kernel_el=%llu",
+                                       [NSString stringWithFormat:@"basebin=%@\nkernel_el=%llu",
                                                                   baseBinPath,
-                                                                  randomizeStatus,
                                                                   kconstant(kernel_el)]);
     }
     rlx_engine_log(RLX_ENGINE_LOG_INFO,

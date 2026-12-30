@@ -15,6 +15,8 @@
 
 #include <errno.h>
 
+#include <libjailbreak/status.h>
+
 /// Diagnostic fields the queue contributes after a stage fails.
 static NSString *const kKernelAccessFinalizePhase = @"kernel_access_finalize";
 static NSString *const kCleanupStatusKey = @"cleanup_status";
@@ -145,7 +147,8 @@ static NSString *const kKernelStateMayBeDirtyKey = @"kernel_state_may_be_dirty";
                              }];
     }
 
-    NSString *message = [NSString stringWithFormat:@"kernel access finalization failed at run end status=%d", status];
+    NSString *message = [NSString
+        stringWithFormat:@"kernel access finalization failed at run end status=%s", jbstatus_string(status)];
     rlx_engine_log(RLX_ENGINE_LOG_ERROR, "RLXEngine", message.UTF8String);
 
     if (!error) {

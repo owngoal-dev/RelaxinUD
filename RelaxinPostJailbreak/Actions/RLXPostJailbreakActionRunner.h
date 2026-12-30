@@ -32,8 +32,6 @@ void RLXPostJailbreakLogActionResult(RLXPostJailbreakAction action, NSError *_Nu
 void RLXPostJailbreakPublishActionOutput(NSString *message, RLXPostJailbreakOutputHandler _Nullable outputHandler);
 
 void RLXPostJailbreakSetFailurePhase(NSString *_Nullable __strong *_Nullable failurePhase, NSString *phase);
-int RLXPostJailbreakSpawnStatus(int status);
-int RLXPostJailbreakWaitStatus(int status);
 
 #pragma GCC visibility pop
 

@@ -39,7 +39,7 @@ int new_LSServer_RebuildApplicationDatabases() {
             pid_t pid = 0;
             int spawnError = posix_spawn(&pid, uicachePath, NULL, NULL, arguments, environ);
             if (spawnError == 0) {
-                wait_for_exit(pid);
+                cmd_wait_for_exit(pid);
             }
         }
     });

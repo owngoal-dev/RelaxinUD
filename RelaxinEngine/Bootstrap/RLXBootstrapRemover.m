@@ -25,7 +25,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 static const char *const RLXJailbreakRootPrefix = ".jbroot-";
@@ -157,7 +156,7 @@ static void rlx_unregister_jailbreak_root_applications(NSString *directory, NSUI
         }
         if (status != 0) {
             NSString *message = [NSString
-                stringWithFormat:@"application unregistration failed path=%@ status=%d", root, status];
+                stringWithFormat:@"application unregistration failed path=%@ status=%s", root, jbstatus_string(status)];
             rlx_engine_log(RLX_ENGINE_LOG_ERROR, "RLXBootstrapRemoval", message.UTF8String);
         }
     }
@@ -174,7 +173,7 @@ static NSArray<NSString *> *rlx_jailbreak_application_directories_with_records(v
         int status = rlx_matching_jailbreak_apps(root, &matches);
         if (status != 0) {
             NSString *message = [NSString
-                stringWithFormat:@"application discovery failed path=%@ status=%d", root, status];
+                stringWithFormat:@"application discovery failed path=%@ status=%s", root, jbstatus_string(status)];
             rlx_engine_log(RLX_ENGINE_LOG_ERROR, "RLXBootstrapRemoval", message.UTF8String);
         } else if (matches.count > 0) {
             [directories addObject:[root stringByAppendingPathComponent:@"Applications"]];
@@ -340,15 +339,9 @@ static int rlx_run_staged_jbctl(NSString *directory, NSArray<NSString *> *applic
         NSString *message = [[NSString alloc] initWithData:output encoding:NSUTF8StringEncoding];
         if (message.length)
             rlx_engine_log(RLX_ENGINE_LOG_INFO, "RLXBootstrapRemoval", message.UTF8String);
-        int waitStatus = 0;
-        while (waitpid(pid, &waitStatus, 0) == -1) {
-            if (errno != EINTR) {
-                status = errno ?: EIO;
-                break;
-            }
-        }
+        int exitStatus = cmd_wait_for_exit(pid);
         if (status == 0)
-            status = WIFEXITED(waitStatus) ? WEXITSTATUS(waitStatus) : ECHILD;
+            status = exitStatus;
     }
     if (descriptors[0] >= 0)
         close(descriptors[0]);
@@ -409,9 +402,8 @@ static void rlx_reset_system_app_visibility(void) {
     }
 
     NSString *message = [NSString
-        stringWithFormat:@"failed to hide or verify non-default system apps status=%d (%s); continuing removal",
-                         status,
-                         strerror(status)];
+        stringWithFormat:@"failed to hide or verify non-default system apps status=%s; continuing removal",
+                         jbstatus_string(status)];
     rlx_engine_log(RLX_ENGINE_LOG_ERROR, "RLXBootstrapRemoval", message.UTF8String);
 }
 
@@ -437,7 +429,8 @@ static void rlx_reset_system_app_visibility(void) {
                 status = rlx_run_staged_jbctl(stagedDirectory, directories);
             if (status != 0) {
                 NSString *message = [NSString
-                    stringWithFormat:@"bundled jbctl unregister failed status=%d; continuing removal", status];
+                    stringWithFormat:@"bundled jbctl unregister failed status=%s; continuing removal",
+                                     jbstatus_string(status)];
                 rlx_engine_log(RLX_ENGINE_LOG_ERROR, "RLXBootstrapRemoval", message.UTF8String);
             }
             if (stagedDirectory) {
@@ -470,9 +463,10 @@ static void rlx_reset_system_app_visibility(void) {
         if (status != 0) {
             *restoreFailureOut = YES;
             NSString *message = [NSString
-                stringWithFormat:@"signed trustcache carrier restore failed status=%d; full reboot required", status];
+                stringWithFormat:@"signed trustcache carrier restore failed status=%s; full reboot required",
+                                 jbstatus_string(status)];
             rlx_engine_log(RLX_ENGINE_LOG_ERROR, "RLXBootstrapRemoval", message.UTF8String);
-            return [NSError errorWithDomain:NSPOSIXErrorDomain code:status
+            return [NSError errorWithDomain:NSPOSIXErrorDomain code:jbstatus_errno(status)
                                    userInfo:@{NSLocalizedDescriptionKey : message}];
         }
     }

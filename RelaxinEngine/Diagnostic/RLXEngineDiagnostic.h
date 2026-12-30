@@ -60,6 +60,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (void)appendStage:(NSString *)stage;
 - (void)appendPhase:(NSString *)phase;
+/// Appends `status=<what it means>`, such as `status=exit code 8`. See libjailbreak's status.h.
 - (void)appendStatus:(int)status;
 - (void)appendKernelStateMayBeDirty:(BOOL)dirty;
 

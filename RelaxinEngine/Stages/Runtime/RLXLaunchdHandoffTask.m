@@ -8,6 +8,7 @@
 #import "RLXLaunchdHandoffTask.h"
 
 #import "Diagnostic/RLXEngineDiagnostic.h"
+#import "Engine/RLXCommand.h"
 #import "Engine/RLXEngine.h"
 #import "Engine/RLXEngineError.h"
 #import "Engine/RLXEngineRunContext.h"
@@ -18,8 +19,6 @@
 #include <pthread.h>
 #include <spawn.h>
 #include <stdatomic.h>
-#include <string.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 #include <mach/mach.h>
@@ -45,27 +44,21 @@ typedef struct {
 } RLXBoomerangServerContext;
 
 static NSError *rlx_launchd_handoff_error(NSString *phase, int status, NSString *detail) {
-    int displayStatus = status != 0 ? status : EIO;
-    NSString *statusDescription = displayStatus > 0 ? @(strerror(displayStatus)) : @"unknown error";
     RLXEngineDiagnostic *diagnostic = [RLXEngineDiagnostic diagnostic];
     [diagnostic appendPhase:phase];
     [diagnostic appendStatus:status];
-    [diagnostic appendKey:@"status_description" value:statusDescription];
     [diagnostic appendRenderedDiagnostic:detail ?: @""];
 
-    NSString *message = [NSString stringWithFormat:@"failed phase=%@ status=%d (%@)%@",
+    NSString *message = [NSString stringWithFormat:@"failed phase=%@ status=%s%@",
                                                    phase,
-                                                   status,
-                                                   statusDescription,
+                                                   jbstatus_string(status),
                                                    detail.length ? [NSString stringWithFormat:@"\n%@", detail] : @""];
     rlx_engine_log(RLX_ENGINE_LOG_ERROR, RLXLaunchdHandoffLogCategory, message.UTF8String);
-    return [RLXEngineError
-             errorWithCode:RLXEngineErrorCodeLaunchdHandoffFailed
-               description:@"The launchd primitive handoff could not be completed."
-             failureReason:[NSString
-                               stringWithFormat:@"%@ failed with status %d (%@).", phase, status, statusDescription]
-        recoverySuggestion:@"Reboot the device before retrying the jailbreak."
-                diagnostic:diagnostic];
+    return [RLXEngineError errorWithCode:RLXEngineErrorCodeLaunchdHandoffFailed
+                             description:@"The launchd primitive handoff could not be completed."
+                           failureReason:[NSString stringWithFormat:@"%@ failed: %s.", phase, jbstatus_string(status)]
+                      recoverySuggestion:@"Reboot the device before retrying the jailbreak."
+                              diagnostic:diagnostic];
 }
 
 static void *rlx_boomerang_server(void *opaqueContext) {
@@ -96,24 +89,6 @@ static void rlx_stop_boomerang_server(RLXBoomerangServerContext *context, pthrea
     if (threadStarted) {
         pthread_join(thread, NULL);
     }
-}
-
-static int rlx_wait_for_process(pid_t pid, int *exitStatusOut) {
-    int waitStatus = 0;
-    while (waitpid(pid, &waitStatus, 0) == -1) {
-        if (errno == EINTR)
-            continue;
-        return errno ?: ECHILD;
-    }
-
-    if (WIFEXITED(waitStatus)) {
-        *exitStatusOut = WEXITSTATUS(waitStatus);
-    } else if (WIFSIGNALED(waitStatus)) {
-        *exitStatusOut = 128 + WTERMSIG(waitStatus);
-    } else {
-        *exitStatusOut = ECHILD;
-    }
-    return 0;
 }
 
 @implementation RLXLaunchdHandoffTask
@@ -207,8 +182,8 @@ static int rlx_wait_for_process(pid_t pid, int *exitStatusOut) {
     kern_return_t kr = mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &serverContext.serverPort);
     if (kr != KERN_SUCCESS) {
         return rlx_launchd_handoff_error(@"boomerang_port_allocate",
-                                         kr,
-                                         [NSString stringWithFormat:@"mach_status=%d", kr]);
+                                         jbstatus_from_mach(kr),
+                                         @"mach_port_allocate failed");
     }
     kr = mach_port_insert_right(mach_task_self(),
                                 serverContext.serverPort,
@@ -217,8 +192,8 @@ static int rlx_wait_for_process(pid_t pid, int *exitStatusOut) {
     if (kr != KERN_SUCCESS) {
         rlx_stop_boomerang_server(&serverContext, (pthread_t){0}, false);
         return rlx_launchd_handoff_error(@"boomerang_port_insert",
-                                         kr,
-                                         [NSString stringWithFormat:@"mach_status=%d", kr]);
+                                         jbstatus_from_mach(kr),
+                                         @"mach_port_insert_right failed");
     }
 
     pthread_t serverThread;
@@ -266,28 +241,31 @@ static int rlx_wait_for_process(pid_t pid, int *exitStatusOut) {
                                          [NSString stringWithFormat:@"jbctl=%@", jbctlPath]);
     }
 
-    int jbctlExitStatus = 0;
-    status = rlx_wait_for_process(jbctlPid, &jbctlExitStatus);
-    if (status != 0 || jbctlExitStatus != 0) {
+    status = cmd_wait_for_exit(jbctlPid);
+    if (status != 0) {
         rlx_stop_boomerang_server(&serverContext, serverThread, serverThreadStarted);
-        return rlx_launchd_handoff_error(@"stash_port",
-                                         status ?: jbctlExitStatus,
-                                         [NSString
-                                             stringWithFormat:@"jbctl=%@\nexit_status=%d", jbctlPath, jbctlExitStatus]);
+        return rlx_launchd_handoff_error(@"stash_port", status, [NSString stringWithFormat:@"jbctl=%@", jbctlPath]);
     }
 
     rlx_engine_log(RLX_ENGINE_LOG_INFO, RLXLaunchdHandoffLogCategory, "injecting launchdhook into PID 1");
     exec_set_patch(false);
-    status = exec_cmd(opainjectPath.fileSystemRepresentation, "1", launchdHookPath.fileSystemRepresentation, NULL);
+    NSString *opainjectOutput = nil;
+    char *const opainjectArguments[] = {
+        (char *)opainjectPath.fileSystemRepresentation,
+        "1",
+        (char *)launchdHookPath.fileSystemRepresentation,
+        NULL,
+    };
+    status = rlx_run_command(opainjectArguments, &opainjectOutput);
     if (status != 0) {
-        if (WIFEXITED(status))
-            status = WEXITSTATUS(status);
         rlx_stop_boomerang_server(&serverContext, serverThread, serverThreadStarted);
         return rlx_launchd_handoff_error(@"opainject",
                                          status,
-                                         [NSString stringWithFormat:@"opainject=%@\nlaunchdhook=%@",
-                                                                    opainjectPath,
-                                                                    launchdHookPath]);
+                                         [NSString
+                                             stringWithFormat:@"opainject=%@\nlaunchdhook=%@\nopainject_output=%@",
+                                                              opainjectPath,
+                                                              launchdHookPath,
+                                                              opainjectOutput ?: @"none"]);
     }
 
     rlx_engine_log(RLX_ENGINE_LOG_INFO, RLXLaunchdHandoffLogCategory, "waiting for launchd boomerang completion");

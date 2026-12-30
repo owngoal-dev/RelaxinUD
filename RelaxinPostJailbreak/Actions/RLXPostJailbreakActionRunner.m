@@ -13,7 +13,6 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 #include <libjailbreak/info.h>
@@ -110,7 +109,7 @@ static NSString *rlx_post_jailbreak_diagnostic(RLXPostJailbreakAction action,
         [@"phase=" stringByAppendingString:phase],
     ]];
     if (status) {
-        [lines addObject:[NSString stringWithFormat:@"status=%d", status.intValue]];
+        [lines addObject:[NSString stringWithFormat:@"status=%s", jbstatus_string(status.intValue)]];
     }
     return [lines componentsJoinedByString:@"\n"];
 }
@@ -119,7 +118,8 @@ NSError *RLXPostJailbreakInvalidActionError(NSBundle *resourceBundle) {
     return [NSError errorWithDomain:RLXPostJailbreakErrorDomain code:EINVAL userInfo:@{
         NSLocalizedDescriptionKey :
             rlx_post_jailbreak_localized_message(@"The requested post-jailbreak action is invalid.", resourceBundle),
-        RLXPostJailbreakDiagnosticKey : @"action=unknown\nphase=action_validation\nstatus=22",
+        RLXPostJailbreakDiagnosticKey :
+            [NSString stringWithFormat:@"action=unknown\nphase=action_validation\nstatus=%s", jbstatus_string(EINVAL)],
     }];
 }
 
@@ -143,11 +143,8 @@ NSError *RLXPostJailbreakActionExecutionError(RLXPostJailbreakAction action,
                                               NSString *phase,
                                               int status,
                                               NSError *_Nullable underlyingError) {
-    int errorCode = status > 0 && status <= ELAST ? status : EIO;
-    NSString *statusDescription = [NSString stringWithUTF8String:strerror(errorCode)] ?: @"Unknown error";
     NSString *failureReason = underlyingError.localizedDescription
-        ?: [NSString
-               stringWithFormat:@"The operation failed during %@ with status %d: %@", phase, status, statusDescription];
+        ?: [NSString stringWithFormat:@"The operation failed during %@: %s.", phase, jbstatus_string(status)];
     NSMutableDictionary<NSErrorUserInfoKey, id> *userInfo = [@{
         NSLocalizedDescriptionKey :
             rlx_post_jailbreak_localized_message(rlx_post_jailbreak_failure_message_key(action), resourceBundle),
@@ -160,7 +157,7 @@ NSError *RLXPostJailbreakActionExecutionError(RLXPostJailbreakAction action,
     if (underlyingError) {
         userInfo[NSUnderlyingErrorKey] = underlyingError;
     }
-    return [NSError errorWithDomain:RLXPostJailbreakErrorDomain code:errorCode userInfo:userInfo];
+    return [NSError errorWithDomain:RLXPostJailbreakErrorDomain code:jbstatus_errno(status) userInfo:userInfo];
 }
 
 void RLXPostJailbreakCompleteAction(NSError *_Nullable error, RLXPostJailbreakCompletionHandler completion) {
@@ -205,17 +202,6 @@ void RLXPostJailbreakSetFailurePhase(NSString *_Nullable __strong *_Nullable fai
     if (failurePhase && !*failurePhase) {
         *failurePhase = phase;
     }
-}
-
-int RLXPostJailbreakSpawnStatus(int status) {
-    return status == -1 ? (errno ?: EIO) : status;
-}
-
-int RLXPostJailbreakWaitStatus(int status) {
-    if (status == -1) {
-        return errno ?: EIO;
-    }
-    return WIFEXITED(status) ? WEXITSTATUS(status) : EIO;
 }
 
 int RLXPostJailbreakLoadRoot(NSString *_Nullable __strong *_Nullable failurePhase) {

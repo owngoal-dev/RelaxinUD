@@ -5,6 +5,7 @@
 #include "jbclient_xpc.h"
 #include "jbroot.h"
 #include "log.h"
+#include "status.h"
 
 #include <spawn.h>
 #include <stdbool.h>
@@ -94,6 +95,7 @@ void thread_caffeinate_stop(void);
 void convert_data_to_hex_string(const void *data, size_t size, char *outBuf);
 int convert_hex_string_to_data(const char *string, void *outBuf);
 
+/* These return a status (see status.h). The ones that wait include how the process ended. */
 int cmd_wait_for_exit(pid_t pid);
 int exec_cmd(const char *binary, ...);
 int exec_cmd_nowait(pid_t *pidOut, const char *binary, ...);
@@ -108,8 +110,8 @@ int jbctl_earlyboot(mach_port_t earlyBootServer, ...);
     if(trustStatus == 0) { \
 		retval = exec_cmd(x, args); \
 	} else { \
-		JBLogError("exec_cmd_trusted: trust failed binary=%s status=%d; spawn blocked", x, trustStatus); \
-		retval = -1; \
+		JBLogError("exec_cmd_trusted: trust failed binary=%s: %s; spawn blocked", x, jbstatus_string(trustStatus)); \
+		retval = trustStatus; \
 	} \
     retval; \
 })

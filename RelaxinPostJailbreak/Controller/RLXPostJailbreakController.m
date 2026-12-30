@@ -76,7 +76,7 @@ static NSString *_Nullable rlx_installed_idownload_label(NSString *_Nullable *_N
 
 static void rlx_log_idownload_state(NSString *operation, NSString *_Nullable label, int status) {
     NSString *message = [NSString
-        stringWithFormat:@"operation=%@ label=%@ status=%d", operation, label ?: @"(missing)", status];
+        stringWithFormat:@"operation=%@ label=%@ status=%s", operation, label ?: @"(missing)", jbstatus_string(status)];
     rlx_post_jailbreak_log(status == 0 ? RLX_POST_JAILBREAK_LOG_INFO : RLX_POST_JAILBREAK_LOG_WARNING,
                            "RLXPostJailbreakIDownload",
                            message.UTF8String);
@@ -188,11 +188,11 @@ static NSError *_Nullable rlx_execute_post_jailbreak_action(
     BOOL matches = installedVersion && bundledVersion && [installedVersion isEqualToString:bundledVersion];
 
     NSString *message = [NSString
-        stringWithFormat:@"installed=%@ bundled=%@ matches=%d root_status=%d archive_status=%d",
+        stringWithFormat:@"installed=%@ bundled=%@ matches=%d root_status=%s archive_status=%d",
                          installedVersion ?: @"(missing)",
                          bundledVersion ?: @"(missing)",
                          matches,
-                         rootStatus,
+                         jbstatus_string(rootStatus),
                          archiveStatus];
     rlx_post_jailbreak_log(matches ? RLX_POST_JAILBREAK_LOG_INFO : RLX_POST_JAILBREAK_LOG_WARNING,
                            "RLXPostJailbreakBaseBin",

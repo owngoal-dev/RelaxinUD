@@ -1009,13 +1009,16 @@ int proc_remove_msg_filter(uint64_t proc) {
 }
 
 int cmd_wait_for_exit(pid_t pid) {
-    int status = 0;
-    do {
-        if (waitpid(pid, &status, 0) == -1) {
-            return -1;
+    for (;;) {
+        int waitStatus = 0;
+        if (waitpid(pid, &waitStatus, 0) == -1) {
+            if (errno == EINTR)
+                continue;
+            return errno;
         }
-    } while (!WIFEXITED(status) && !WIFSIGNALED(status));
-    return status;
+        if (WIFEXITED(waitStatus) || WIFSIGNALED(waitStatus))
+            return jbstatus_from_wait(waitStatus);
+    }
 }
 
 int __exec_cmd_internal_va(bool suspended,

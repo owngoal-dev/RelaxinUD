@@ -174,7 +174,7 @@ int jbclient_trust_file(int fd, struct siginfo *siginfo) {
 int jbclient_trust_file_by_path(const char *path) {
     int fd = open(path, O_RDONLY);
     if (fd < 0)
-        return -1;
+        return errno;
 
     int r = jbclient_trust_file(fd, NULL);
     close(fd);

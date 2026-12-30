@@ -11,8 +11,7 @@
 #import "Engine/RLXEngineError.h"
 #import "Log/RLXEngineLog.h"
 
-#include <errno.h>
-#include <string.h>
+#include <libjailbreak/status.h>
 
 NSString *_Nullable RLXEngineActionName(RLXEngineAction action) {
     switch (action) {
@@ -75,18 +74,14 @@ NSError *RLXActionExecutionError(RLXEngineAction action,
                                  NSString *phase,
                                  int status,
                                  NSError *_Nullable underlyingError) {
-    int errorCode = status > 0 && status <= ELAST ? status : EIO;
-    NSString *statusDescription = [NSString stringWithUTF8String:strerror(errorCode)] ?: @"Unknown error";
     NSString *name = RLXEngineActionName(action) ?: @"The requested action";
     NSString *identifier = RLXEngineActionIdentifier(action) ?: @"unknown";
     NSString *failureReason = underlyingError.localizedDescription
-        ?: [NSString
-               stringWithFormat:@"The operation failed during %@ with status %d: %@", phase, status, statusDescription];
+        ?: [NSString stringWithFormat:@"The operation failed during %@: %s.", phase, jbstatus_string(status)];
     RLXEngineDiagnostic *diagnostic = [RLXEngineDiagnostic diagnostic];
     [diagnostic appendKey:@"action" value:identifier];
     [diagnostic appendPhase:phase];
     [diagnostic appendStatus:status];
-    [diagnostic appendKey:@"status_description" value:statusDescription];
     NSMutableDictionary<NSErrorUserInfoKey, id> *userInfo = [@{
         NSLocalizedDescriptionKey : [NSString stringWithFormat:@"%@ failed.", name],
         NSLocalizedFailureReasonErrorKey : failureReason,
@@ -96,7 +91,7 @@ NSError *RLXActionExecutionError(RLXEngineAction action,
     if (underlyingError) {
         userInfo[NSUnderlyingErrorKey] = underlyingError;
     }
-    return [NSError errorWithDomain:NSPOSIXErrorDomain code:errorCode userInfo:userInfo];
+    return [NSError errorWithDomain:NSPOSIXErrorDomain code:jbstatus_errno(status) userInfo:userInfo];
 }
 
 void RLXPublishActionOutput(NSString *message, RLXEngineOutputHandler outputHandler) {

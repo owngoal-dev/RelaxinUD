@@ -34,13 +34,12 @@ int RLXPostJailbreakUpdateBaseBin(NSBundle *resourceBundle, NSString *_Nullable 
 
                     pid_t pid = -1;
                     errno = 0;
-                    int spawnStatus = RLXPostJailbreakSpawnStatus(
-                        exec_cmd_suspended(&pid,
-                                           jbctlPath,
-                                           "update",
-                                           "basebin",
-                                           archivePath.fileSystemRepresentation,
-                                           NULL));
+                    int spawnStatus = exec_cmd_suspended(&pid,
+                                                         jbctlPath,
+                                                         "update",
+                                                         "basebin",
+                                                         archivePath.fileSystemRepresentation,
+                                                         NULL);
                     if (spawnStatus != 0) {
                         RLXPostJailbreakSetFailurePhase(failurePhase, @"basebin_update_spawn");
                         return spawnStatus;

@@ -30,7 +30,7 @@ int RLXPostJailbreakRestartSpringBoard(NSString *_Nullable __strong *_Nullable f
                         spawnStatus = ENOENT;
                     } else {
                         errno = 0;
-                        spawnStatus = RLXPostJailbreakSpawnStatus(exec_cmd_suspended(&pid, sbreloadPath, NULL));
+                        spawnStatus = exec_cmd_suspended(&pid, sbreloadPath, NULL);
                         if (spawnStatus != 0) {
                             RLXPostJailbreakSetFailurePhase(failurePhase, @"sbreload_spawn");
                         }
@@ -48,7 +48,7 @@ int RLXPostJailbreakRestartSpringBoard(NSString *_Nullable __strong *_Nullable f
             }
 
             errno = 0;
-            int waitStatus = RLXPostJailbreakWaitStatus(cmd_wait_for_exit(pid));
+            int waitStatus = cmd_wait_for_exit(pid);
             int fallbackStatus = 0;
             if (waitStatus != 0) {
                 NSString *fallbackPhase = nil;

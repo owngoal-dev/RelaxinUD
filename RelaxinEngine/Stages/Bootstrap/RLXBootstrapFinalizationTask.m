@@ -64,10 +64,10 @@ static int rlx_apply_idownload_policy(BOOL enabled, NSString **labelOut) {
         BOOL enabled = self.context.manifest[RLXEngineManifestIDownloadEnabledKey].boolValue;
         NSString *label = nil;
         int status = rlx_apply_idownload_policy(enabled, &label);
-        NSString *message = [NSString stringWithFormat:@"Applied the iDownload %@ policy to %@ with status %d",
+        NSString *message = [NSString stringWithFormat:@"Applied the iDownload %@ policy to %@: %s",
                                                        enabled ? @"enabled" : @"disabled",
                                                        label ?: @"the missing service",
-                                                       status];
+                                                       jbstatus_string(status)];
         rlx_engine_log(status == 0 ? RLX_ENGINE_LOG_INFO : RLX_ENGINE_LOG_WARNING,
                        RLXIDownloadPolicyLogCategory,
                        message.UTF8String);

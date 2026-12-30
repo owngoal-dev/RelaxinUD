@@ -69,7 +69,7 @@ static int rlx_validate_directory_at_path(NSString *path, NSString *_Nullable *_
     if (lstat(path.fileSystemRepresentation, &metadata) != 0) {
         int status = errno ?: EIO;
         if (detail) {
-            *detail = [NSString stringWithFormat:@"path=%@\nlstat_status=%d", path, status];
+            *detail = [NSString stringWithFormat:@"path=%@\nlstat_status=%s", path, jbstatus_string(status)];
         }
         return status;
     }
@@ -154,9 +154,8 @@ static int rlx_validate_directory_at_path(NSString *path, NSString *_Nullable *_
     int visibilityStatus = JBSetNonDefaultSystemAppsVisible(true);
     if (visibilityStatus != 0) {
         NSString *message = [NSString
-            stringWithFormat:@"failed to expose or verify non-default system apps status=%d (%s); continuing bootstrap",
-                             visibilityStatus,
-                             strerror(visibilityStatus)];
+            stringWithFormat:@"failed to expose or verify non-default system apps status=%s; continuing bootstrap",
+                             jbstatus_string(visibilityStatus)];
         rlx_engine_log(RLX_ENGINE_LOG_ERROR, "RLXBootstrapPreparation", message.UTF8String);
     }
 
@@ -544,13 +543,13 @@ static int rlx_validate_directory_at_path(NSString *path, NSString *_Nullable *_
             if (detail) {
                 *detail = [NSString
                     stringWithFormat:
-                        @"path=%@\n" "expected_type=0%o\n" "expected_mode=0%o\n" "expected_uid=%u\n" "expected_gid=%u\n" "lstat_status=%d",
+                        @"path=%@\n" "expected_type=0%o\n" "expected_mode=0%o\n" "expected_uid=%u\n" "expected_gid=%u\n" "lstat_status=%s",
                         path,
                         (unsigned int)expectation->fileType,
                         (unsigned int)expectation->permissions,
                         expectation->owner,
                         expectation->group,
-                        status];
+                        jbstatus_string(status)];
             }
             return status;
         }

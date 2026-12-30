@@ -26,14 +26,14 @@
 static const char *const RLXSystemHookActivationLogCategory = "SystemHookActivation";
 
 static NSError *rlx_systemhook_activation_error(NSString *phase, int status) {
-    NSString *message = [NSString stringWithFormat:@"failed phase=%@ status=%d", phase, status];
+    NSString *message = [NSString stringWithFormat:@"failed phase=%@ status=%s", phase, jbstatus_string(status)];
     rlx_engine_log(RLX_ENGINE_LOG_ERROR, RLXSystemHookActivationLogCategory, message.UTF8String);
     RLXEngineDiagnostic *diagnostic = [RLXEngineDiagnostic diagnostic];
     [diagnostic appendPhase:phase];
     [diagnostic appendStatus:status];
     return [RLXEngineError errorWithCode:RLXEngineErrorCodeSystemHookActivationFailed
                              description:@"The SystemHook execution environment could not be " "activated."
-                           failureReason:[NSString stringWithFormat:@"%@ failed with status %d.", phase, status]
+                           failureReason:[NSString stringWithFormat:@"%@ failed: %s.", phase, jbstatus_string(status)]
                       recoverySuggestion:@"Reboot the device before retrying the jailbreak."
                               diagnostic:diagnostic];
 }
@@ -51,7 +51,7 @@ static NSError *rlx_systemhook_activation_error(NSString *phase, int status) {
     if (access(systemHookPath, R_OK) != 0) {
         int status = errno ?: ENOENT;
         NSString *message = [NSString
-            stringWithFormat:@"SystemHook is unavailable path=%s status=%d", systemHookPath, status];
+            stringWithFormat:@"SystemHook is unavailable path=%s status=%s", systemHookPath, jbstatus_string(status)];
         rlx_engine_log(RLX_ENGINE_LOG_ERROR, RLXSystemHookActivationLogCategory, message.UTF8String);
         return rlx_systemhook_activation_error(@"locate_systemhook", status);
     }
@@ -78,7 +78,7 @@ static NSError *rlx_systemhook_activation_error(NSString *phase, int status) {
 
     int status = exec_cmd_trusted(JBROOT_PATH("/usr/bin/killall"), "-9", "iconservicesagent", NULL);
     NSString *restartMessage = [NSString
-        stringWithFormat:@"iconservicesagent restart request completed status=%d", status];
+        stringWithFormat:@"iconservicesagent restart request completed status=%s", jbstatus_string(status)];
     rlx_engine_log(status == 0 ? RLX_ENGINE_LOG_INFO : RLX_ENGINE_LOG_WARNING,
                    RLXSystemHookActivationLogCategory,
                    restartMessage.UTF8String);

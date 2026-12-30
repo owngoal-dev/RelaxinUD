@@ -40,7 +40,7 @@ extern int posix_spawnattr_set_ptrauth_task_port_np(posix_spawnattr_t *__restric
 static int spawnPacChild(int argc, char *argv[]) {
     char **argsToPass = malloc(sizeof(char *) * (argc + 2));
     if (!argsToPass)
-        return ENOMEM;
+        return INJECT_NO_CHILD;
     for (int i = 0; i < argc; i++) {
         argsToPass[i] = argv[i];
     }
@@ -54,7 +54,7 @@ static int spawnPacChild(int argc, char *argv[]) {
     if (kr != KERN_SUCCESS) {
         printf("[spawnPacChild] Failed to obtain task port: %d (%s)\n", kr, mach_error_string(kr));
         free(argsToPass);
-        return kr;
+        return INJECT_NO_TASK;
     }
     printf("[spawnPacChild] Got task port %d for pid %d\n", task, targetPid);
 
@@ -63,12 +63,12 @@ static int spawnPacChild(int argc, char *argv[]) {
     if (status == 0)
         status = posix_spawnattr_set_ptrauth_task_port_np(&attr, task);
     if (status != 0) {
-        printf("[spawnPacChild] Failed to configure PAC task port: %d\n", status);
+        printf("[spawnPacChild] Failed to configure PAC task port: %d (%s)\n", status, strerror(status));
         if (attr)
             posix_spawnattr_destroy(&attr);
         mach_port_deallocate(mach_task_self(), task);
         free(argsToPass);
-        return status;
+        return INJECT_NO_CHILD;
     }
 
     uint32_t executablePathSize = 0;
@@ -80,7 +80,7 @@ static int spawnPacChild(int argc, char *argv[]) {
         mach_port_deallocate(mach_task_self(), task);
         free(argsToPass);
         free(executablePath);
-        return ENOENT;
+        return INJECT_NO_CHILD;
     }
 
     pid_t pid;
@@ -91,9 +91,9 @@ static int spawnPacChild(int argc, char *argv[]) {
     free(argsToPass);
     free(executablePath);
 
-    if (rc != KERN_SUCCESS) {
-        printf("[spawnPacChild] posix_spawn failed: %d (%s)\n", rc, mach_error_string(rc));
-        return rc;
+    if (rc != 0) {
+        printf("[spawnPacChild] posix_spawn failed: %d (%s)\n", rc, strerror(rc));
+        return INJECT_NO_CHILD;
     }
 
     int waitStatus = 0;
@@ -101,7 +101,7 @@ static int spawnPacChild(int argc, char *argv[]) {
         if (errno == EINTR)
             continue;
         printf("[spawnPacChild] waitpid failed: %d (%s)\n", errno, strerror(errno));
-        return errno ?: ECHILD;
+        return INJECT_NO_CHILD;
     }
 
     if (WIFEXITED(waitStatus)) {
@@ -114,7 +114,7 @@ static int spawnPacChild(int argc, char *argv[]) {
         printf("[spawnPacChild] Child terminated by signal %d\n", WTERMSIG(waitStatus));
         return exitStatus;
     }
-    return ECHILD;
+    return INJECT_NO_CHILD;
 }
 
 int main(int argc, char *argv[], char *envp[]) {
@@ -123,7 +123,7 @@ int main(int argc, char *argv[], char *envp[]) {
         setlinebuf(stderr);
         if (argc < 3 || argc > 4) {
             printf("Usage: opainject <pid> <path/to/dylib>\n");
-            return -1;
+            return INJECT_BAD_ARGUMENTS;
         }
 
 #ifdef __arm64e__
@@ -144,21 +144,21 @@ int main(int argc, char *argv[], char *envp[]) {
         task_t procTask = MACH_PORT_NULL;
         char *dylibPath = resolvePath(argv[2]);
         if (!dylibPath)
-            return -3;
+            return INJECT_NO_DYLIB;
         if (access(dylibPath, R_OK) < 0) {
-            printf("ERROR: Can't access passed dylib at %s\n", dylibPath);
-            return -4;
+            printf("ERROR: Can't access passed dylib at %s: %s\n", dylibPath, strerror(errno));
+            return INJECT_NO_DYLIB;
         }
 
         // get task port
         kret = task_for_pid(mach_task_self(), targetPid, &procTask);
         if (kret != KERN_SUCCESS) {
             printf("ERROR: task_for_pid failed with error code %d (%s)\n", kret, mach_error_string(kret));
-            return -2;
+            return INJECT_NO_TASK;
         }
         if (!MACH_PORT_VALID(procTask)) {
             printf("ERROR: Got invalid task port (%d)\n", procTask);
-            return -3;
+            return INJECT_NO_TASK;
         }
 
         printf("Got task port %d for pid %d!\n", procTask, targetPid);

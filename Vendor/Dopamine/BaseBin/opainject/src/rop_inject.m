@@ -1,3 +1,4 @@
+#import "rop_inject.h"
 #import <CoreFoundation/CoreFoundation.h>
 #import <dlfcn.h>
 #import <errno.h>
@@ -431,13 +432,13 @@ int injectDylibViaRop(task_t task, pid_t pid, const char *dylibPath, vm_address_
     prepareForMagic(task, allImageInfoAddr);
     if (!ropLoop) {
         printf("[injectDylibViaRop] failed to locate return loop\n");
-        return ENOENT;
+        return INJECT_NO_CALL;
     }
 
     thread_act_t pthread = 0;
     kern_return_t kr = createRemotePthread(task, allImageInfoAddr, &pthread);
     if (kr != KERN_SUCCESS)
-        return kr;
+        return INJECT_NO_CALL;
 
     sandboxFixup(task, pthread, pid, dylibPath, allImageInfoAddr);
 
@@ -446,8 +447,9 @@ int injectDylibViaRop(task_t task, pid_t pid, const char *dylibPath, vm_address_
     // FIND OFFSETS
     vm_address_t libDyldAddr = getRemoteImageAddress(task, allImageInfoAddr, "/usr/lib/system/libdyld.dylib");
     if (!libDyldAddr) {
+        printf("[injectDylibViaRop] failed to locate libdyld\n");
         thread_terminate(pthread);
-        return ENOENT;
+        return INJECT_NO_CALL;
     }
     uint64_t dlopenAddr = remoteDlSym(task, libDyldAddr, "_dlopen");
     uint64_t dlerrorAddr = remoteDlSym(task, libDyldAddr, "_dlerror");
@@ -457,15 +459,16 @@ int injectDylibViaRop(task_t task, pid_t pid, const char *dylibPath, vm_address_
            (unsigned long long)dlerrorAddr);
     if (!dlopenAddr) {
         thread_terminate(pthread);
-        return ENOENT;
+        return INJECT_NO_CALL;
     }
 
     // CALL DLOPEN
     size_t remoteDylibPathSize = 0;
     vm_address_t remoteDylibPath = writeStringToTask(task, (const char *)dylibPath, &remoteDylibPathSize);
     if (!remoteDylibPath) {
+        printf("[injectDylibViaRop] failed to write the path into the process\n");
         thread_terminate(pthread);
-        return ENOMEM;
+        return INJECT_NO_CALL;
     }
 
     void *dlopenRet = NULL;
@@ -473,7 +476,7 @@ int injectDylibViaRop(task_t task, pid_t pid, const char *dylibPath, vm_address_
     vm_deallocate(task, remoteDylibPath, remoteDylibPathSize);
     if (kr != KERN_SUCCESS) {
         thread_terminate(pthread);
-        return kr;
+        return INJECT_NO_CALL;
     }
 
     int status = 0;
@@ -485,7 +488,7 @@ int injectDylibViaRop(task_t task, pid_t pid, const char *dylibPath, vm_address_
         char *errorString = kr == KERN_SUCCESS ? task_copy_string(task, remoteErrorString) : NULL;
         printf("[injectDylibViaRop] dlopen failed, error:\n%s\n", errorString ?: "(unavailable)");
         free(errorString);
-        status = ENOEXEC;
+        status = INJECT_DLOPEN_FAILED;
     }
 
     thread_terminate(pthread);

@@ -47,7 +47,7 @@ You need Xcode 26 or later with its Metal toolchain, and `gtar`, `ldid`, `dpkg-d
 | `make app` | `build/Relaxin.ipa`, signed ad hoc |
 | `make engine` | The frameworks, unsigned |
 | `make basebin` | BaseBin and its packages in `build/BaseBinResources` |
-| `make check` | Looks for exploit code and other platforms, and for values that do not match `info_fields.h`. `PRODUCTS=<path>` includes built files |
+| `make check` | Looks for exploit code and other platforms, for values that do not match `info_fields.h`, and for mixed error codes. `PRODUCTS=<path>` includes built files |
 | `make check-bootstrap` | Checks the bootstrap: signatures, setuid programs, sudo and libraries |
 
 An ad hoc signature works only where the kernel accepts it. iOS on an iPhone does not.

@@ -41,8 +41,7 @@ NSError *_Nullable RLXPostJailbreakRestartUserspace(NSBundle *resourceBundle, BO
 
                     pid_t pid = -1;
                     errno = 0;
-                    int spawnStatus = RLXPostJailbreakSpawnStatus(
-                        exec_cmd_suspended(&pid, jbctlPath, "reboot_userspace", NULL));
+                    int spawnStatus = exec_cmd_suspended(&pid, jbctlPath, "reboot_userspace", NULL);
                     if (spawnStatus != 0) {
                         RLXPostJailbreakSetFailurePhase(&failurePhase, @"userspace_reboot_spawn");
                         return spawnStatus;

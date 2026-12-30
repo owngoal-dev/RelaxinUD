@@ -48,7 +48,8 @@ extern int exec_cmd_roothide_spawn(pid_t *pid,
                                    char *const environment[]);
 
 static NSError *rlx_userspace_reboot_error(NSString *phase, int status, NSString *reason) {
-    NSString *message = [NSString stringWithFormat:@"failed phase=%@ status=%d reason=%@", phase, status, reason];
+    NSString *message = [NSString
+        stringWithFormat:@"failed phase=%@ status=%s reason=%@", phase, jbstatus_string(status), reason];
     rlx_engine_log(RLX_ENGINE_LOG_ERROR, RLXUserspaceRebootLogCategory, message.UTF8String);
     RLXEngineDiagnostic *diagnostic = [RLXEngineDiagnostic diagnostic];
     [diagnostic appendPhase:phase];
@@ -158,9 +159,7 @@ static void rlx_cancel_userspace_reboot_handoff(rlx_userspace_reboot_handoff *ha
         handoff->handoffDescriptor = -1;
     }
     if (handoff->pid > 0) {
-        int status = 0;
-        while (waitpid(handoff->pid, &status, 0) == -1 && errno == EINTR) {
-        }
+        int status = cmd_wait_for_exit(handoff->pid);
         if (carrierStatus) {
             *carrierStatus = status;
         }
@@ -229,8 +228,8 @@ static int rlx_release_userspace_reboot_handoff(rlx_userspace_reboot_handoff *ha
     if (status != 0) {
         return rlx_userspace_reboot_error(@"reboot_spawn",
                                           status,
-                                          [NSString
-                                              stringWithFormat:@"jbctl could not be spawned with status %d.", status]);
+                                          [NSString stringWithFormat:@"jbctl could not be spawned: %s.",
+                                                                     jbstatus_string(status)]);
     }
 
     rlx_engine_log(RLX_ENGINE_LOG_INFO,
@@ -240,10 +239,8 @@ static int rlx_release_userspace_reboot_handoff(rlx_userspace_reboot_handoff *ha
     if (status != 0) {
         int carrierStatus = 0;
         rlx_cancel_userspace_reboot_handoff(&handoff, &carrierStatus);
-        NSString *reason = WIFEXITED(carrierStatus)
-            ? [NSString stringWithFormat:@"jbctl exited with status %d before confirming readiness.",
-                                         WEXITSTATUS(carrierStatus)]
-            : @"jbctl could not confirm readiness.";
+        NSString *reason = [NSString
+            stringWithFormat:@"jbctl did not confirm readiness. How it ended: %s.", jbstatus_string(carrierStatus)];
         return rlx_userspace_reboot_error(@"reboot_ready", status, reason);
     }
 
@@ -271,7 +268,7 @@ static int rlx_release_userspace_reboot_handoff(rlx_userspace_reboot_handoff *ha
     }
     [self.context discardKernelAccess];
     NSString *finalizeMessage = [NSString
-        stringWithFormat:@"phase=kernel_access_finalize status=%d; access retired", status];
+        stringWithFormat:@"phase=kernel_access_finalize status=%s; access retired", jbstatus_string(status)];
     rlx_engine_log(RLX_ENGINE_LOG_INFO, RLXUserspaceRebootLogCategory, finalizeMessage.UTF8String);
 
     pid_t pid = handoff.pid;
@@ -282,7 +279,7 @@ static int rlx_release_userspace_reboot_handoff(rlx_userspace_reboot_handoff *ha
                                           releaseStatus,
                                           [NSString
                                               stringWithFormat:@"The waiting jbctl process could not be released: %s.",
-                                                               strerror(releaseStatus)]);
+                                                               jbstatus_string(releaseStatus)]);
     }
 
     NSString *message = [NSString stringWithFormat:@"phase=reboot_release status=0 pid=%d; request submitted", pid];

@@ -26,7 +26,7 @@ int RLXPostJailbreakRefreshApps(NSString *_Nullable __strong *_Nullable failureP
                     }
 
                     errno = 0;
-                    int status = RLXPostJailbreakWaitStatus(exec_cmd(uicachePath, "-a", NULL));
+                    int status = exec_cmd(uicachePath, "-a", NULL);
                     if (status != 0) {
                         RLXPostJailbreakSetFailurePhase(failurePhase, @"uicache");
                     }

@@ -6,17 +6,17 @@
 //
 
 #import "RLXBootstrapFinalizer.h"
+#import "RLXBootstrapPreparationError.h"
 #import "RLXDebianVersion.h"
 
 #import "Diagnostic/RLXEngineDiagnostic.h"
+#import "Engine/RLXCommand.h"
 #import "Engine/RLXEngine.h"
 #import "Engine/RLXEngineError.h"
 #import "Log/RLXEngineLog.h"
 
 #include <errno.h>
-#include <fcntl.h>
 #include <limits.h>
-#include <spawn.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -34,13 +34,6 @@ static NSDictionary<NSString *, NSString *> *rlx_bundled_package_versions(void) 
     };
 }
 
-static int rlx_status_for_error(NSError *error) {
-    if ([error.domain isEqualToString:NSPOSIXErrorDomain] && error.code > 0 && error.code <= INT_MAX) {
-        return (int)error.code;
-    }
-    return EIO;
-}
-
 static NSString *rlx_rootfs_path(NSString *path) {
     return [@"/rootfs" stringByAppendingPathComponent:path];
 }
@@ -49,22 +42,8 @@ static void rlx_log_finalization(NSString *message) {
     rlx_engine_log(RLX_ENGINE_LOG_INFO, RLXBootstrapFinalizationLogCategory, message.UTF8String);
 }
 
-extern char **environ;
-extern int exec_cmd_roothide_spawn(pid_t *pid,
-                                   const char *path,
-                                   const posix_spawn_file_actions_t *fileActions,
-                                   const posix_spawnattr_t *attributes,
-                                   char *const arguments[],
-                                   char *const environment[]);
-
-static int rlx_run_captured(const char *binary,
-                            char *const arguments[],
-                            BOOL captureStderr,
-                            NSString *_Nullable *_Nullable output) {
-    if (output) {
-        *output = nil;
-    }
-
+static int rlx_install_package(NSString *package, NSString *_Nullable *_Nullable output) {
+    const char *binary = JBROOT_PATH("/usr/bin/dpkg");
     if (!binary) {
         return ENOENT;
     }
@@ -72,94 +51,13 @@ static int rlx_run_captured(const char *binary,
     if (status != 0) {
         return status;
     }
-
-    int outputDescriptors[2];
-    if (pipe(outputDescriptors) != 0) {
-        return errno ?: EIO;
-    }
-    int readDescriptor = fcntl(outputDescriptors[0], F_DUPFD, STDERR_FILENO + 1);
-    int writeDescriptor = fcntl(outputDescriptors[1], F_DUPFD, STDERR_FILENO + 1);
-    if (readDescriptor < 0 || writeDescriptor < 0) {
-        int duplicationStatus = errno ?: EIO;
-        if (readDescriptor >= 0) {
-            close(readDescriptor);
-        }
-        if (writeDescriptor >= 0) {
-            close(writeDescriptor);
-        }
-        close(outputDescriptors[0]);
-        close(outputDescriptors[1]);
-        return duplicationStatus;
-    }
-    close(outputDescriptors[0]);
-    close(outputDescriptors[1]);
-    outputDescriptors[0] = readDescriptor;
-    outputDescriptors[1] = writeDescriptor;
-
-    posix_spawn_file_actions_t fileActions;
-    status = posix_spawn_file_actions_init(&fileActions);
-    if (status != 0) {
-        close(outputDescriptors[0]);
-        close(outputDescriptors[1]);
-        return status;
-    }
-    status = posix_spawn_file_actions_addclose(&fileActions, outputDescriptors[0]);
-    if (status == 0) {
-        status = posix_spawn_file_actions_adddup2(&fileActions, outputDescriptors[1], STDOUT_FILENO);
-    }
-    if (status == 0 && captureStderr) {
-        status = posix_spawn_file_actions_adddup2(&fileActions, outputDescriptors[1], STDERR_FILENO);
-    }
-    if (status == 0) {
-        status = posix_spawn_file_actions_addclose(&fileActions, outputDescriptors[1]);
-    }
-
-    posix_spawnattr_t attributes;
-    if (status == 0) {
-        status = posix_spawnattr_init(&attributes);
-    }
-    if (status == 0) {
-        pid_t pid = -1;
-        status = exec_cmd_roothide_spawn(&pid, binary, &fileActions, &attributes, arguments, environ);
-
-        close(outputDescriptors[1]);
-        outputDescriptors[1] = -1;
-
-        if (status == 0) {
-            NSMutableData *capturedOutput = [NSMutableData data];
-            uint8_t buffer[4096];
-            ssize_t count;
-            while ((count = read(outputDescriptors[0], buffer, sizeof(buffer))) > 0) {
-                [capturedOutput appendBytes:buffer length:(NSUInteger)count];
-            }
-
-            status = cmd_wait_for_exit(pid);
-
-            NSString *renderedOutput = [[NSString alloc] initWithData:capturedOutput encoding:NSUTF8StringEncoding];
-            if (output && renderedOutput.length != 0) {
-                *output = [renderedOutput
-                    stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-            }
-        }
-        posix_spawnattr_destroy(&attributes);
-    }
-    if (outputDescriptors[1] >= 0) {
-        close(outputDescriptors[1]);
-    }
-    close(outputDescriptors[0]);
-    posix_spawn_file_actions_destroy(&fileActions);
-    return status;
-}
-
-static int rlx_install_package(NSString *package, NSString *_Nullable *_Nullable output) {
-    const char *binary = JBROOT_PATH("/usr/bin/dpkg");
     char *const arguments[] = {
         (char *)binary,
         (char *)"-i",
         (char *)package.fileSystemRepresentation,
         NULL,
     };
-    return rlx_run_captured(binary, arguments, YES, output);
+    return rlx_run_command(arguments, output);
 }
 
 static NSError *rlx_finalization_error(NSString *phase,
@@ -172,15 +70,15 @@ static NSError *rlx_finalization_error(NSString *phase,
     if (detail.length) {
         [diagnostic appendRenderedDiagnostic:detail];
     }
-    NSString *message = [NSString stringWithFormat:@"failed phase=%@ status=%d%@",
+    NSString *message = [NSString stringWithFormat:@"failed phase=%@ status=%s%@",
                                                    phase,
-                                                   status,
+                                                   jbstatus_string(status),
                                                    detail.length ? [NSString stringWithFormat:@" %@", detail] : @""];
     rlx_engine_log(RLX_ENGINE_LOG_ERROR, RLXBootstrapFinalizationLogCategory, message.UTF8String);
 
     return [RLXEngineError errorWithCode:RLXEngineErrorCodeBootstrapFinalizationFailed
                              description:@"The bootstrap could not be finalized."
-                           failureReason:[NSString stringWithFormat:@"%@ failed with status %d.", phase, status]
+                           failureReason:[NSString stringWithFormat:@"%@ failed: %s.", phase, jbstatus_string(status)]
                       recoverySuggestion:@"Inspect the bootstrap finalization log before retrying."
                               diagnostic:diagnostic
                          underlyingError:underlying];

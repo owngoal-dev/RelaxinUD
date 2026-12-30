@@ -18,6 +18,7 @@
 #include <unistd.h>
 
 #include <libjailbreak/jbroot.h>
+#include <libjailbreak/status.h>
 
 NSErrorUserInfoKey const RLXBootLogoWriterFailurePhaseErrorKey = @"RLXBootLogoWriterFailurePhase";
 
@@ -30,7 +31,8 @@ static NSError *rlx_boot_logo_writer_error(NSString *phase,
                                            int status,
                                            NSString *reason,
                                            NSError *_Nullable underlyingError) {
-    NSString *message = [NSString stringWithFormat:@"failed phase=%@ status=%d reason=%@", phase, status, reason];
+    NSString *message = [NSString
+        stringWithFormat:@"failed phase=%@ status=%s reason=%@", phase, jbstatus_string(status), reason];
     rlx_post_jailbreak_log(RLX_POST_JAILBREAK_LOG_ERROR, RLXBootLogoLogCategory, message.UTF8String);
 
     NSMutableDictionary<NSErrorUserInfoKey, id> *userInfo = [@{
