@@ -1,0 +1,46 @@
+---
+BasedOnStyle: LLVM
+
+# Indentation and width
+ColumnLimit: 120
+ContinuationIndentWidth: 4
+IndentWidth: 4
+ObjCBlockIndentWidth: 4
+TabWidth: 4
+UseTab: Never
+
+# Declarations and blocks
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+BreakBeforeBraces: Attach
+DerivePointerAlignment: false
+IndentCaseLabels: true
+PointerAlignment: Right
+SeparateDefinitionBlocks: Always
+
+# Includes and comments
+FixNamespaceComments: false
+IncludeBlocks: Preserve
+ReflowComments: false
+SortIncludes: CaseSensitive
+
+# Strings and macros
+BreakAdjacentStringLiterals: false
+BreakStringLiterals: false
+SkipMacroDefinitionBody: true
+
+# Calls and Objective-C messages
+AllowAllArgumentsOnNextLine: false
+AllowAllParametersOfDeclarationOnNextLine: false
+BinPackArguments: false
+BinPackParameters: OnePerLine
+ObjCBreakBeforeNestedBlockParam: false
+PenaltyBreakAssignment: 1000000
+PenaltyBreakBeforeFirstCallParameter: 1000000
+PenaltyReturnTypeOnItsOwnLine: 1000
+
+# Expressions
+AlignOperands: DontAlign
+BreakBeforeBinaryOperators: All
+...

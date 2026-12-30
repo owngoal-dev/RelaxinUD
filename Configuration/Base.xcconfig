@@ -1,0 +1,25 @@
+// Shared project defaults. Target settings live in Targets/.
+
+// Identity, version and signing. BaseBin is built for this name and identifier.
+RELAXIN_APP_NAME = Relaxin
+PRODUCT_BUNDLE_IDENTIFIER = com.aapl.relaxin
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+CODE_SIGN_STYLE = Automatic
+
+// Platform
+SUPPORTED_PLATFORMS = iphoneos
+SUPPORTS_MACCATALYST = NO
+SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO
+SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO
+TARGETED_DEVICE_FAMILY = 1,2
+ARCHS = arm64 arm64e
+IPHONEOS_DEPLOYMENT_TARGET = 16.0
+
+// BaseBin
+RELAXIN_BASEBIN_DEPLOYMENT_TARGET = 16.0
+RELAXIN_BASEBIN_INCLUDE_DIR = $(SRCROOT)/build/BaseBinWork/Vendor/Dopamine/BaseBin/.include
+RELAXIN_BASEBIN_LIBRARY_DIR = $(SRCROOT)/build/BaseBinResources
+
+// Optional settings of one developer, such as the signing team
+#include? "_Local.xcconfig"

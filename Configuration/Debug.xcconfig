@@ -1,0 +1,2 @@
+// Debug uses the shared project settings.
+#include "Base.xcconfig"

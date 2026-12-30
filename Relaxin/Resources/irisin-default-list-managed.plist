@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<array>
+	<dict>
+		<key>source</key>
+		<string>deb https://stripe.owngoal.dev/ 1900 main</string>
+	</dict>
+	<dict>
+		<key>source</key>
+		<string>https://havoc.app</string>
+	</dict>
+	<dict>
+		<key>source</key>
+		<string>https://repo.chariz.com</string>
+	</dict>
+	<dict>
+		<key>source</key>
+		<string>deb http://apt.thebigboss.org/repofiles/cydia stable main</string>
+	</dict>
+	<dict>
+		<key>source</key>
+		<string>https://apt.owngoal.dev</string>
+	</dict>
+	<dict>
+		<key>source</key>
+		<string>https://yourepo.com</string>
+	</dict>
+	<dict>
+		<key>source</key>
+		<string>https://apt.82flex.com</string>
+	</dict>
+</array>
+</plist>
