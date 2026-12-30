@@ -68,11 +68,6 @@ extension HomeView {
         // Starting work must not depend on SwiftUI rendering or completing the transition.
         engineSession.start(
             manifest: manifest,
-            onTrollStoreInstallationRequired: {
-                alert = .trollStoreInstallationRequired(
-                    in: runtime.resourceBundle
-                )
-            },
             onSuccess: {
                 guard removesJailbreak else { return }
                 alert = .jailbreakRemovalComplete(in: runtime.resourceBundle)

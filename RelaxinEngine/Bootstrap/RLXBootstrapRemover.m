@@ -415,38 +415,16 @@ static void rlx_reset_system_app_visibility(void) {
     rlx_engine_log(RLX_ENGINE_LOG_ERROR, "RLXBootstrapRemoval", message.UTF8String);
 }
 
-@interface RLXBootstrapRemover ()
-
-+ (nullable NSError *)removeBootstrapUsingBundledJBCTL:(BOOL)useBundledJBCTL
-                                 carrierRestoreFailure:(BOOL *_Nullable)restoreFailureOut;
-
-@end
-
 @implementation RLXBootstrapRemover
 
 + (nullable NSError *)removeBootstrapReportingRestoreFailure:(BOOL *)restoreFailureOut {
-    return [self removeBootstrapUsingBundledJBCTL:YES carrierRestoreFailure:restoreFailureOut];
-}
-
-+ (int)runTrollStoreRemovalHelper {
-    if (getuid() != 0 || geteuid() != 0 || getgid() != 0 || getegid() != 0) {
-        return EPERM;
-    }
-
-    NSError *error = [self removeBootstrapUsingBundledJBCTL:NO carrierRestoreFailure:NULL];
-    return error ? EXIT_FAILURE : 0;
-}
-
-+ (nullable NSError *)removeBootstrapUsingBundledJBCTL:(BOOL)useBundledJBCTL
-                                 carrierRestoreFailure:(BOOL *_Nullable)restoreFailureOut {
-    if (restoreFailureOut)
-        *restoreFailureOut = NO;
+    *restoreFailureOut = NO;
     rlx_engine_log(RLX_ENGINE_LOG_INFO, "RLXBootstrapRemoval", "Removing Jailbreak");
 
     trustcache_bootstrap_restore *restore = NULL;
     BOOL useStagedJBCTL = NO;
     if (__builtin_available(iOS 18.4, *))
-        useStagedJBCTL = useBundledJBCTL;
+        useStagedJBCTL = YES;
     if (useStagedJBCTL) {
         NSArray<NSString *> *directories = rlx_jailbreak_application_directories_with_records();
         if (directories.count > 0) {
@@ -490,8 +468,7 @@ static void rlx_reset_system_app_visibility(void) {
         int status = trustcache_bootstrap_restore_source(restore);
         trustcache_bootstrap_restore_dispose(restore);
         if (status != 0) {
-            if (restoreFailureOut)
-                *restoreFailureOut = YES;
+            *restoreFailureOut = YES;
             NSString *message = [NSString
                 stringWithFormat:@"signed trustcache carrier restore failed status=%d; full reboot required", status];
             rlx_engine_log(RLX_ENGINE_LOG_ERROR, "RLXBootstrapRemoval", message.UTF8String);

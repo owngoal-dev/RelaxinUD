@@ -66,21 +66,15 @@ bool is_removable_bundle_path(const char *path) {
     return true;
 }
 
-bool has_trollstore_marker(const char *path) {
+bool has_trollstore_lite_marker(const char *path) {
     char *uuidPath = get_app_uuid_path(path);
     if (!uuidPath)
         return false;
 
     char *markerPath = NULL;
-    asprintf(&markerPath, "%s/_TrollStore", uuidPath);
+    asprintf(&markerPath, "%s/_TrollStoreLite", uuidPath);
 
     int ret = access(markerPath, F_OK);
-    if (ret != 0) {
-        free((void *)markerPath);
-        markerPath = NULL;
-        asprintf(&markerPath, "%s/_TrollStoreLite", uuidPath);
-        ret = access(markerPath, F_OK);
-    }
 
     free((void *)markerPath);
     free((void *)uuidPath);
@@ -96,8 +90,8 @@ bool allow_inject_with_safe_mode(const char *path) {
     }
 
     if (is_removable_bundle_path(path)) {
-        if (has_trollstore_marker(path)) {
-            // Always inject into TrollStore apps unless the jailbreak manager blacklists them.
+        if (has_trollstore_lite_marker(path)) {
+            // Always inject into TrollStore Lite apps unless the jailbreak manager blacklists them.
             return true;
         } else {
             return false;

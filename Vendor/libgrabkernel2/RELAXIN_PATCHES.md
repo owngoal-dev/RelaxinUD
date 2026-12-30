@@ -20,7 +20,6 @@ full-firmware download fallback from the robust-download patch is intentionally
 removed; Relaxin never downloads a complete IPSW or OTA archive.
 
 Relaxin verifies each downloaded kernelcache against the digest in the selected
-BuildManifest identity. The engine prefers the current system kernelcache for
-TrollStore installations, then searches the app bundle and configured writable
-data directory for a nonempty regular file named `kernelcache` or prefixed with
+BuildManifest identity. The engine prefers the current system kernelcache,
+then searches the app bundle and configured writable data directory for a nonempty regular file named `kernelcache` or prefixed with
 `kernelcache`, before falling back to a verified network download.

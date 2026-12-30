@@ -235,28 +235,6 @@ bool isRemovableBundlePath(const char *path) {
     return true;
 }
 
-bool hasTrollstoreMarker(const char *path) {
-    char *uuidPath = getAppUUIDPath(path);
-    if (!uuidPath)
-        return false;
-
-    char *markerPath = NULL;
-    asprintf(&markerPath, "%s/_TrollStore", uuidPath);
-
-    int ret = access(markerPath, F_OK);
-    if (ret != 0) {
-        free((void *)markerPath);
-        markerPath = NULL;
-        asprintf(&markerPath, "%s/_TrollStoreLite", uuidPath);
-        ret = access(markerPath, F_OK);
-    }
-
-    free((void *)markerPath);
-    free((void *)uuidPath);
-
-    return ret == 0;
-}
-
 bool hasTrollstoreLiteMarker(const char *path) {
     char *uuidPath = getAppUUIDPath(path);
     if (!uuidPath)
@@ -586,20 +564,12 @@ int exec_cmd_roothide_spawn(pid_t *pidp,
         attrp = &attr;
     }
 
-    int argc = 0;
-    for (int i = 0; argv && argv[i]; i++) {
-        argc++;
-    }
-
     bool needPatchChild = execPatchEnabled;
     if (dlopen("systemhook.dylib", RTLD_NOLOAD)) {
         /*
          * If systemhook is loaded into this process, posix_spawn is already
          * hooked and child patching can be skipped.
          */
-        needPatchChild = false;
-    } else if (argc == 3 && strcmp(argv[1], "trollstore") == 0 && strcmp(argv[2], "delete-bootstrap") == 0) {
-        // TrollStore helpers run without a jailbreak trust service.
         needPatchChild = false;
     }
 

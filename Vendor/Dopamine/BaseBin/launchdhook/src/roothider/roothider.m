@@ -370,7 +370,7 @@ int roothide_launchd___posix_spawn_prehook(pid_t *restrict pidp,
 #ifdef __arm64e__
     if (!__builtin_available(iOS 16.0, *)) {
         if (envbuf_getenv(envp, "_SafeMode") || envbuf_getenv(envp, "_MSSafeMode")) {
-            if (path && isRemovableBundlePath(path) && !hasTrollstoreMarker(path)) {
+            if (path && isRemovableBundlePath(path) && !hasTrollstoreLiteMarker(path)) {
                 isChoicyBlocked = true;
             }
         }

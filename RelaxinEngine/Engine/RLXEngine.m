@@ -7,14 +7,9 @@
 
 #import "RLXEngine.h"
 
-#import "RLXEngineEnvironment.h"
 #import "RLXEngineRunContext.h"
 #import "RLXEngineStageRegistry.h"
 #import "RLXEngineTaskQueue.h"
-
-#import "Bootstrap/RLXBootstrapRemover.h"
-
-#include <errno.h>
 
 NSErrorDomain const RLXEngineErrorDomain = @"com.aapl.relaxin.engine";
 RLXEngineErrorUserInfoKey const RLXEngineFailureStageKey = @"RLXEngineFailureStage";
@@ -33,12 +28,6 @@ RLXEngineManifestKey const RLXEngineManifestRemoveJailbreakEnabledKey = @"remove
 RLXEngineManifestKey const RLXEngineManifestSkipInitialPromptsKey = @"skipInitialPrompts";
 RLXEngineManifestKey const RLXEngineManifestDefaultPasswordKey = @"defaultPassword";
 RLXEngineManifestKey const RLXEngineManifestBootLogoDarkAppearanceKey = @"bootLogoDarkAppearance";
-
-int RLXRunTrollStoreBootstrapRemovalHelper(void) {
-    if (!RLXInstalledThroughTrollStore())
-        return ENOTSUP;
-    return [RLXBootstrapRemover runTrollStoreRemovalHelper];
-}
 
 @implementation RLXEngine {
     RLXEngineTaskQueue *_taskQueue;

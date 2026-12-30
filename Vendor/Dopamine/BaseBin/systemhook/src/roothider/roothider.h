@@ -45,7 +45,7 @@ void abort_with_reason(uint32_t reason_namespace,
 
 pid_t __getppid();
 
-bool has_trollstore_marker(const char *path);
+bool has_trollstore_lite_marker(const char *path);
 bool is_removable_bundle_path(const char *path);
 bool allow_inject_with_safe_mode(const char *path);
 

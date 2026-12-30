@@ -10,8 +10,6 @@
 #import "Controller/RLXPostJailbreakLog.h"
 
 #include <errno.h>
-#include <limits.h>
-#include <mach-o/dyld.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -220,35 +218,6 @@ int RLXPostJailbreakWaitStatus(int status) {
     return WIFEXITED(status) ? WEXITSTATUS(status) : EIO;
 }
 
-BOOL RLXPostJailbreakInstalledThroughTrollStore(void) {
-    static BOOL installedThroughTrollStore;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        NSString *marker = [[NSBundle.mainBundle.bundlePath stringByDeletingLastPathComponent]
-            stringByAppendingPathComponent:@"_TrollStore"];
-        installedThroughTrollStore = [NSFileManager.defaultManager fileExistsAtPath:marker];
-    });
-    return installedThroughTrollStore;
-}
-
-int RLXPostJailbreakSpawnTrollStoreHelper(const char *action) {
-    if (!action || !action[0]) {
-        return EINVAL;
-    }
-    if (!RLXPostJailbreakInstalledThroughTrollStore()) {
-        return ENOTSUP;
-    }
-
-    char executablePath[PATH_MAX];
-    uint32_t pathSize = sizeof(executablePath);
-    if (_NSGetExecutablePath(executablePath, &pathSize) != 0) {
-        return ENAMETOOLONG;
-    }
-
-    int status = exec_cmd_root(executablePath, "trollstore", action, NULL);
-    return status > 0 && WIFEXITED(status) ? WEXITSTATUS(status) : status;
-}
-
 int RLXPostJailbreakLoadRoot(NSString *_Nullable __strong *_Nullable failurePhase) {
     const char *rootPath = jbclient_get_jbroot();
     if (!rootPath || !rootPath[0]) {
@@ -270,7 +239,7 @@ int RLXPostJailbreakLoadRoot(NSString *_Nullable __strong *_Nullable failurePhas
 
 int RLXPostJailbreakRunUnsandboxed(RLXPostJailbreakOperation operation,
                                    NSString *_Nullable __strong *_Nullable failurePhase) {
-    if (RLXPostJailbreakInstalledThroughTrollStore() || !jbclient_roothide_jailbroken()) {
+    if (!jbclient_roothide_jailbroken()) {
         return operation();
     }
 

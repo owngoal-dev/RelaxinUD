@@ -7,7 +7,6 @@
 
 #import "RLXEngineStageRegistry.h"
 
-#import "RLXEngineEnvironment.h"
 #import "RLXEngineRunContext.h"
 #import "RLXEngineTask.h"
 
@@ -106,11 +105,8 @@ static Class rlx_task_class_for_stage(RLXEngineStage stage) {
 
 + (NSArray<RLXEngineTask *> *)tasksForContext:(RLXEngineRunContext *)context {
     BOOL removeJailbreak = context.manifest[RLXEngineManifestRemoveJailbreakEnabledKey].boolValue;
-    NSArray<NSNumber *> *stages = removeJailbreak && RLXInstalledThroughTrollStore()
-        ? @[ @(RLXEngineStageBootstrapRemoval) ]
-        : [self stagesForRemoval:removeJailbreak];
     NSMutableArray<RLXEngineTask *> *tasks = [NSMutableArray array];
-    for (NSNumber *boxedStage in stages) {
+    for (NSNumber *boxedStage in [self stagesForRemoval:removeJailbreak]) {
         RLXEngineStage stage = (RLXEngineStage)boxedStage.integerValue;
         [tasks addObject:[[rlx_task_class_for_stage(stage) alloc] initWithContext:context]];
     }

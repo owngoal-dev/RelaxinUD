@@ -6,8 +6,6 @@
 	<true/>
 	<key>proc_info-allow</key>
 	<true/>
-	<key>com.apple.private.persona-mgmt</key>
-	<true/>
 	<key>com.apple.private.security.no-sandbox</key>
 	<true/>
 	<key>com.apple.private.security.storage-exempt.heritable</key>

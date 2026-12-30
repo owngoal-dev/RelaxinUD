@@ -51,12 +51,8 @@ typedef NS_ERROR_ENUM(RLXEngineErrorDomain, RLXEngineErrorCode){
     RLXEngineErrorCodeSystemHookActivationFailed,
     RLXEngineErrorCodeBootstrapFinalizationFailed,
     RLXEngineErrorCodeUserspaceRebootFailed,
-    RLXEngineErrorCodeTrollStoreInstallationRequired,
     RLXEngineErrorCodeBootstrapRemovalFailed,
 };
-
-/// Application entry point used by the TrollStore root-persona child.
-FOUNDATION_EXPORT int RLXRunTrollStoreBootstrapRemovalHelper(void);
 
 typedef void (^RLXEngineCompletionHandler)(NSError *_Nullable error);
 

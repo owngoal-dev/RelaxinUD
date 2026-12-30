@@ -131,7 +131,6 @@ final class EngineSession: ObservableObject {
     func start(
         manifest: [RLXEngineManifestKey: String],
         after initialDelay: Duration = .zero,
-        onTrollStoreInstallationRequired: @escaping () -> Void = {},
         onSuccess: @escaping () -> Void = {}
     ) {
         guard case .idle = phase else { return }
@@ -175,16 +174,7 @@ final class EngineSession: ObservableObject {
                 phase = .finished
                 onSuccess()
             } catch {
-                let error = error as NSError
-                recordFailure(error)
-                guard error.domain == RLXEngineErrorDomain,
-                      error.code == RLXEngineError.Code.trollStoreInstallationRequired.rawValue
-                else { return }
-                AppLog.info(
-                    Self.self,
-                    "kernelcache download blocked: TrollStore installation required"
-                )
-                onTrollStoreInstallationRequired()
+                recordFailure(error as NSError)
             }
         }
     }

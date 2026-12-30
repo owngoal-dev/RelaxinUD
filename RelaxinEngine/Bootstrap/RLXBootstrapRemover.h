@@ -12,7 +12,6 @@ NS_ASSUME_NONNULL_BEGIN
 @interface RLXBootstrapRemover : NSObject
 
 + (nullable NSError *)removeBootstrapReportingRestoreFailure:(BOOL *)restoreFailureOut;
-+ (int)runTrollStoreRemovalHelper;
 
 @end
 

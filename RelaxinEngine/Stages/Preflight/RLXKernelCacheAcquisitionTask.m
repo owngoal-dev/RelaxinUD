@@ -21,7 +21,6 @@
 
 #import "Diagnostic/RLXEngineDiagnostic.h"
 #import "Engine/RLXEngine.h"
-#import "Engine/RLXEngineEnvironment.h"
 #import "Engine/RLXEngineError.h"
 #import "Engine/RLXEngineRunContext.h"
 #import "KernelAccess/Analysis/RLXKernelOffsetTable.h"
@@ -98,36 +97,6 @@ static NSString *const RLXKernelcacheName = @"kernelcache";
 
     NSError *error = nil;
     if (!kernelcachePath) {
-        NSString *osBuild = target[RLXEngineManifestTargetOSBuildKey];
-        BOOL removesJailbreak = self.context.manifest[RLXEngineManifestRemoveJailbreakEnabledKey].boolValue;
-        BOOL requiresTrollStore = !removesJailbreak
-            && ([osBuild isEqualToString:@"21A326"] || [osBuild isEqualToString:@"21A327"]);
-        BOOL installedThroughTrollStore = RLXInstalledThroughTrollStore();
-        BOOL passedInstallationPreflight = !requiresTrollStore || installedThroughTrollStore;
-        NSString *message = [NSString
-            stringWithFormat:
-                @"kernelcache download preflight build=%@ removes_jailbreak=%d " "requires_trollstore=%d installed_through_trollstore=%d passed=%d",
-                osBuild ?: @"unavailable",
-                removesJailbreak,
-                requiresTrollStore,
-                installedThroughTrollStore,
-                passedInstallationPreflight];
-        rlx_engine_log(RLX_ENGINE_LOG_INFO, "RLXEngine", message.UTF8String);
-        if (!passedInstallationPreflight) {
-            RLXEngineDiagnostic *diagnostic = [RLXEngineDiagnostic diagnosticWithStage:@"obtain_kernelcache"];
-            [diagnostic appendKey:@"build" value:osBuild fallback:@"unavailable"];
-            [diagnostic appendKey:@"removes_jailbreak" boolValue:removesJailbreak];
-            [diagnostic appendKey:@"requires_trollstore" boolValue:requiresTrollStore];
-            [diagnostic appendKey:@"installed_through_trollstore" boolValue:installedThroughTrollStore];
-            [diagnostic appendKey:@"download_started" boolValue:NO];
-            return [RLXEngineError
-                     errorWithCode:RLXEngineErrorCodeTrollStoreInstallationRequired
-                       description:@"TrollStore installation is required."
-                     failureReason:
-                         @"This factory-installed iOS build has no local kernelcache source available to a re-signed app."
-                recoverySuggestion:@"Install the TIPA version of Relaxin with TrollStore."
-                        diagnostic:diagnostic];
-        }
         kernelcachePath = [self downloadedKernelcacheForTarget:target offsetTable:offsetTable error:&error];
     }
     if (!kernelcachePath) {

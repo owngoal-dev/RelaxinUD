@@ -514,7 +514,7 @@ int systemwide_process_checkin(audit_token_t *processToken,
         }
     }
     // Relaxin is spawned with saved root; remove its sandbox and grant CS_PLATFORM_BINARY.
-    // This lets its buttons work when jailbroken, even if the app was not installed by TrollStore.
+    // This lets its buttons work when jailbroken.
     else if (isRemovableBundlePath(procPath) && is_relaxin_executable_path(procPath)) {
         // platformize
         status = proc_csflags_set(proc, CS_PLATFORM_BINARY);

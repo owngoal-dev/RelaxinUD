@@ -36,20 +36,6 @@ extension HomeView {
                     kind: .suspendsApplication
                 )
             }
-
-            static func trollStoreInstallationRequired(in resourceBundle: Bundle) -> Alert {
-                Alert(
-                    title: String(
-                        localized: "TrollStore Installation Required",
-                        bundle: resourceBundle
-                    ),
-                    message: String(
-                        localized: "This device is running a factory-installed version of iOS 17.0. Its kernelcache is only available on the device, and a re-signed IPA cannot read it. Remove this copy, then use TrollStore to install the TIPA version of Relaxin.",
-                        bundle: resourceBundle
-                    ),
-                    kind: .suspendsApplication
-                )
-            }
         }
     }
 }

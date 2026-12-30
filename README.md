@@ -20,6 +20,7 @@ The jailbreak environment of Relaxin, without any exploit.
 - Everything that hid the jailbreak from apps
 - tvOS, visionOS and Relaxin Lite
 - Sileo
+- Installing Relaxin with TrollStore. BaseBin still knows apps from TrollStore Lite, which needs no exploit
 
 ## What is still missing
 
