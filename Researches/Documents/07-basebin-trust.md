@@ -158,7 +158,7 @@ flowchart TD
 | `+0x08` | `runtime[1]` | 配置掩码位，必须满足 `(runtime[1] & ~0x00010101) == 0` |
 | `+0x10` | `runtime[2]` | 静态 trustcache 节点指针 `staticNodeAddress`，规范化后需 8 字节对齐且 `>= 0xFFFF000000000000`，节点 `type` 必须为 `0`（Static）且模块头合法 |
 | `+0x18` | `runtime[3]` | 可选 engineering 节点指针：为 `0` 或合法对齐内核指针 |
-| `+0x20` | `runtime[4]` | **`listSlot`**（可加载 trustcache 链表头指针槽位地址），若所指头节点非空，则头节点 `type` 必须位于 `[2, 0x17]` 且模块头合法 |
+| `+0x20` | `runtime[4]` | **`listSlot`**（可加载 trustcache 链表头指针槽位地址），若所指头节点非空，则头节点 `type` 必须位于 `[2, 0x1B]` 且模块头合法 |
 
 指针规范化（`tcnk_canonical_pointer`）统一采用 `kernel_pointer_mask()`（由 `T1SZ_BOOT` 生成：`UINT64_MAX << (64 - T1SZ_BOOT)`）与符号位 `0x0080000000000000`，兼容带 PAC 标签的内核/TXM 指针。
 
@@ -170,9 +170,7 @@ flowchart TD
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | iOS 15.x | `0x0` | `0x0`（无） | `0x0`（无） | `0x0`（无） | `0x8` | `0x10` | 最小化单链表；无法通过 `tcnl_layout_validate`（要求 `typeOffset != 0`） |
 | iOS 16.0 – 18.1b4 | `0x0` | `0x8` | `0x10` | `0x18` | `0x20` | `0x28` | 双向链表，显式记录模块字节大小 `size` |
-| iOS 18.1b5 – 18.3（XNU >= 11215.40.59） | `0x0` | `0x8` | `0x10` | `0x0`（移除） | `0x18` | `0x28` | 移除显式 `size`，改由 `tcnl_resolve_module_size` 按 `24 + length * stride` 推导 |
-| iOS 18.4+（含 iOS 26/27） | `0x0` | `0x0`（移除） | `0x10` | `0x0`（无） | `0x18` | `0x28` | 移除 `prevptr`，回到单向链表但保留 `type` 与 `fileptr` |
-| 非 SPTM 兼容回退 | `0x0` | `0x0` | `0x8` | `0x10` | 继承 | 继承 | `tcnk_runtime_candidate` 在 `!uses_sptm && !moduleSizeOffset` 时自动尝试验证该布局 |
+| iOS 18.1b5+（XNU >= 11215.40.59，含 iOS 26/27） | `0x0` | `0x0`（移除） | `0x8` | `0x10` | `0x18` | `0x20` | 移除 `prevptr`，其后字段前移 `0x8`；PPL 与 TXM 相同（18.1.1 – 27.3.1 实测） |
 
 ### 3.3 右对齐零填充模型与 `RLTC` 元数据标记
 

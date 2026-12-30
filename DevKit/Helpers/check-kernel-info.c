@@ -511,6 +511,50 @@ static void test_measured_page_table_facts(void) {
     gUnameVersion = savedVersion;
 }
 
+/* A node of the list of trust caches. The code that reads it is the same in PPL and in TXM. */
+static void test_measured_trust_cache_node(void) {
+    static const struct {
+        const char *release;
+        const char *version;
+        uint32_t previous, type, size, module, nodeSize;
+    } layouts[] = {
+        {"23.0.0", "xnu-10002.2.13~1", 0x8, 0x10, 0x18, 0x20, 0x28},
+        {"23.6.0", "xnu-10063.142.1~1", 0x8, 0x10, 0x18, 0x20, 0x28},
+        {"24.0.0", "xnu-11215.2.5~62", 0x8, 0x10, 0x18, 0x20, 0x28},
+        {"24.1.0", "xnu-11215.42.1~1", 0, 0x8, 0x10, 0x18, 0x20},
+        {"24.3.0", "xnu-11215.82.4~20", 0, 0x8, 0x10, 0x18, 0x20},
+        {"24.4.0", "xnu-11417.102.9~20", 0, 0x8, 0x10, 0x18, 0x20},
+        {"25.0.0", "xnu-12377.2.8~1", 0, 0x8, 0x10, 0x18, 0x20},
+        {"25.6.0", "xnu-12377.162.14~4", 0, 0x8, 0x10, 0x18, 0x20},
+        {"27.0.0", "xnu-13432.2.10~2", 0, 0x8, 0x10, 0x18, 0x20},
+        {"27.3.0", "xnu-13432.62.1~10", 0, 0x8, 0x10, 0x18, 0x20},
+    };
+
+    const char *savedRelease = gUnameRelease;
+    const char *savedVersion = gUnameVersion;
+    for (size_t index = 0; index < sizeof(layouts) / sizeof(layouts[0]); index++) {
+        struct system_info info = {0};
+        gUnameRelease = layouts[index].release;
+        gUnameVersion = layouts[index].version;
+        jbinfo_set_fixed_fields(&info);
+
+#define EXPECT_OFFSET(field, wanted) \
+    expect(info.kernelStruct.trustcache.field == (wanted), \
+           layouts[index].release, \
+           (int)info.kernelStruct.trustcache.field, \
+           "trustcache." #field)
+        EXPECT_OFFSET(nextptr, 0);
+        EXPECT_OFFSET(prevptr, layouts[index].previous);
+        EXPECT_OFFSET(type, layouts[index].type);
+        EXPECT_OFFSET(size, layouts[index].size);
+        EXPECT_OFFSET(fileptr, layouts[index].module);
+        EXPECT_OFFSET(struct_size, layouts[index].nodeSize);
+#undef EXPECT_OFFSET
+    }
+    gUnameRelease = savedRelease;
+    gUnameVersion = savedVersion;
+}
+
 static void expect_darwin_parse(const char *input, bool wantValid, uint64_t major, uint64_t minor, uint64_t patch) {
     struct darwin_version_info parsed = {0};
     bool ok = jbinfo_parse_darwin_version(input, &parsed);
@@ -662,6 +706,7 @@ int main(int argc, char *argv[]) {
     test_measured_txm_layouts();
     test_measured_signature_path();
     test_measured_page_table_facts();
+    test_measured_trust_cache_node();
 #ifdef __arm64e__
     test_measured_ppl_layouts();
 #endif

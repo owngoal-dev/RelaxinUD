@@ -212,7 +212,7 @@ RootHide 架构没有采用传统的固定路径 `/var/jb`，而是通过随机 
 
 #### 1. 统一抽象 PPL 与 SPTM/TXM 信任缓存链表根
 `tcnk_resolve_list_slot`（`trustcache_nokcall_kernel.c`）自动屏蔽两代安全监控器的差异：
-- **PPL 设备**（`!system_info_uses_sptm()`）：锚点符号为 `ksymbol(ppl_trust_cache_rt)`；若内核布局未提供 `moduleSizeOffset`，还支持探测备用 `carrierLayout`（`typeOffset = 0x8`, `moduleSizeOffset = 0x10`）并用静态信任缓存节点（type 0）校验。
+- **PPL 设备**（`!system_info_uses_sptm()`）：锚点符号为 `ksymbol(ppl_trust_cache_rt)`，节点布局与 TXM 相同，并用静态信任缓存节点（type 0）校验。
 - **SPTM + TXM 设备**（`system_info_uses_sptm()`）：锚点符号为 `ksymbol_txm(txm_trustcache_root)`（由 Stage 04 运行时固件提取与二趟 XPF 解析得到）。
 
 两者指向的运行时结构前 5 个 `uint64_t` 均符合 `tcnk_runtime_shape_is_valid`：`runtime[2]` 为静态信任缓存节点，`runtime[3]` 为可选工程节点，`runtime[4]`（`+0x20` 处）即为动态信任缓存单链表的头指针槽位 `listSlot`。

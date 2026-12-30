@@ -22,7 +22,8 @@
 #define TCNK_POINTER_MINIMUM UINT64_C(0xFFFF000000000000)
 #define TCNK_POINTER_SIGN_BIT UINT64_C(0x0080000000000000)
 #define TCNK_SHARED_CARRIER_TYPE UINT8_C(2)
-#define TCNK_NODE_TYPE_LAST UINT8_C(0x17)
+// The highest type that is loaded: 0x18 up to iOS 26.0, 0x19 from iOS 26.2, 0x1B from iOS 27.0
+#define TCNK_NODE_TYPE_LAST UINT8_C(0x1B)
 
 typedef tcnl_node_view tcnk_node;
 
@@ -64,8 +65,8 @@ static int tcnk_validate_node(const tcnl_layout *layout,
                               uint8_t minimumType,
                               uint8_t maximumType);
 static bool tcnk_runtime_shape_is_valid(const uint64_t runtime[5]);
-static int tcnk_runtime_candidate(tcnl_layout *layout, uint64_t runtimeAddress, uint64_t *listSlotOut);
-static int tcnk_resolve_list_slot(tcnl_layout *layout, uint64_t *listSlotOut);
+static int tcnk_runtime_candidate(const tcnl_layout *layout, uint64_t runtimeAddress, uint64_t *listSlotOut);
+static int tcnk_resolve_list_slot(const tcnl_layout *layout, uint64_t *listSlotOut);
 
 static int tcnk_debug_status(const char *phase, int status) {
 #if DEBUG
@@ -301,7 +302,7 @@ static bool tcnk_runtime_shape_is_valid(const uint64_t runtime[5]) {
     return runtime && runtime[0] && (runtime[1] & ~TCNK_RUNTIME_CONFIG_MASK) == 0 && runtime[2] && runtime[4];
 }
 
-static int tcnk_runtime_candidate(tcnl_layout *layout, uint64_t runtimeAddress, uint64_t *listSlotOut) {
+static int tcnk_runtime_candidate(const tcnl_layout *layout, uint64_t runtimeAddress, uint64_t *listSlotOut) {
     if (!runtimeAddress || !listSlotOut)
         return EINVAL;
     uint64_t runtime[5] = {0};
@@ -329,20 +330,6 @@ static int tcnk_runtime_candidate(tcnl_layout *layout, uint64_t runtimeAddress, 
         return EFAULT;
     }
 
-    if (!system_info_uses_sptm() && !layout->moduleSizeOffset) {
-        tcnl_layout carrierLayout = {
-            .nodeSize = layout->nodeSize,
-            .nextOffset = layout->nextOffset,
-            .previousOffset = 0,
-            .typeOffset = 0x8,
-            .moduleSizeOffset = 0x10,
-            .moduleOffset = layout->moduleOffset,
-        };
-        if (tcnl_layout_validate(&carrierLayout) == 0
-            && tcnk_validate_node(&carrierLayout, staticNodeAddress, 0, 0) == 0) {
-            *layout = carrierLayout;
-        }
-    }
     status = tcnk_validate_node(layout, staticNodeAddress, 0, 0);
     if (status != 0)
         return status;
@@ -366,7 +353,7 @@ static int tcnk_runtime_candidate(tcnl_layout *layout, uint64_t runtimeAddress, 
     return 0;
 }
 
-static int tcnk_resolve_list_slot(tcnl_layout *layout, uint64_t *listSlotOut) {
+static int tcnk_resolve_list_slot(const tcnl_layout *layout, uint64_t *listSlotOut) {
     if (!listSlotOut)
         return EINVAL;
     *listSlotOut = 0;

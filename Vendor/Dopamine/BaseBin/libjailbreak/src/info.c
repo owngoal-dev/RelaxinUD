@@ -522,10 +522,12 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
         return;
 
     // iOS 18.1 beta 5+
-    // No more size
-    info->kernelStruct.trustcache.size = 0x0;
+    // No more prev, so everything after it shifted by 0x8
+    info->kernelStruct.trustcache.prevptr = 0x0;
+    info->kernelStruct.trustcache.type = 0x8;
+    info->kernelStruct.trustcache.size = 0x10;
     info->kernelStruct.trustcache.fileptr = 0x18;
-    info->kernelStruct.trustcache.struct_size = 0x28;
+    info->kernelStruct.trustcache.struct_size = 0x20;
 
     if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 24, 4, 0))
         return;
@@ -546,8 +548,6 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
 #else
     info->kernelStruct.task.task_can_transfer_memory_ownership = 0x568;
 #endif
-    // No more prev (Fully back to iOS 15 format, lol)
-    info->kernelStruct.trustcache.prevptr = 0x0;
 
     // p_original_ppid was removed from proc
     info->kernelStruct.proc.svuid = 0x38;
