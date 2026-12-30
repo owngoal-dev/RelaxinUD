@@ -61,10 +61,9 @@ typedef void (^RLXKernelAccessDiagnosticDetails)(RLXEngineDiagnostic *diagnostic
 /**
  * Restates a failure as one the kernel-access build reports.
  *
- * The build never writes to the kernel, so any failure folded into it keeps
- * `kernel_state_may_be_dirty` false and attaches the non-reboot recovery
- * suggestion, stating the field in the diagnostic (setting rather than
- * appending when the failure already carries it).
+ * The build never writes to the kernel, so any failure folded into it appends
+ * `kernel_state_may_be_dirty=false` and attaches the non-reboot recovery
+ * suggestion.
  *
  * Takes over the receiver's diagnostic rather than copying it; a failure is
  * built once and consumed once, and the receiver is dropped here.
@@ -75,21 +74,19 @@ typedef void (^RLXKernelAccessDiagnosticDetails)(RLXEngineDiagnostic *diagnostic
 
 @end
 
-/// The recovery suggestion every kernel-access failure attaches.
-NSString *rlx_kernel_access_recovery_suggestion(BOOL kernelStateMayBeDirty);
+/// The recovery suggestion every kernel-access build failure attaches.
+NSString *rlx_kernel_access_recovery_suggestion(void);
 
 /**
  * Builds the failure every stage of the kernel-access build reports.
  *
- * `kernelStateMayBeDirty` drives both the recovery suggestion and the
- * `kernel_state_may_be_dirty` diagnostic field the task queue later rewrites
- * once cleanup has run, so it is the caller's statement about whether the
- * kernel can still be left as it was found.
+ * The build never writes to the kernel, so this always records
+ * `kernel_state_may_be_dirty=false` (which the task queue may later supersede
+ * if run-end cleanup fails) and attaches the non-reboot recovery suggestion.
  */
 RLXKernelAccessFailure *rlx_kernel_access_failure(NSString *phase,
                                                   int status,
                                                   NSString *reason,
-                                                  BOOL kernelStateMayBeDirty,
                                                   RLXKernelAccessDiagnosticDetails _Nullable details);
 
 NS_ASSUME_NONNULL_END

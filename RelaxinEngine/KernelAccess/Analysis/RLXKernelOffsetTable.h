@@ -42,9 +42,6 @@ NS_ASSUME_NONNULL_BEGIN
 /// Number of device/build pairs the bundled table covers. Zero when absent.
 @property(nonatomic, readonly) NSUInteger coverageCount;
 
-/// When the bundled table was generated, or nil when there is no table.
-@property(nonatomic, readonly, nullable) NSString *generatedAt;
-
 @end
 
 NS_ASSUME_NONNULL_END

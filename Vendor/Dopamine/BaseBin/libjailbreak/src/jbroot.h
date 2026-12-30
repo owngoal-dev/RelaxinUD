@@ -39,6 +39,5 @@ __attribute__((__overloadable__)) static inline NSString *_Nullable __jbroot_con
 	)
 
 #define JBROOT_PATH(path) __jbroot_convert_path((path), __BUFFER_FOR_CHAR_P(path))
-#define ROOTFS_PATH(path) __jbroot_convert_path((path), __BUFFER_FOR_CHAR_P(path))
 
 #endif

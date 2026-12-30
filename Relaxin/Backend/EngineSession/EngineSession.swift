@@ -130,7 +130,6 @@ final class EngineSession: ObservableObject {
 
     func start(
         manifest: [RLXEngineManifestKey: String],
-        after initialDelay: Duration = .zero,
         onSuccess: @escaping () -> Void = {}
     ) {
         guard case .idle = phase else { return }
@@ -141,7 +140,6 @@ final class EngineSession: ObservableObject {
             defer {
                 idleTimerLease.end()
             }
-            try? await Task.sleep(for: initialDelay)
             guard let backgroundTask = EngineBackgroundTaskLease.acquire() else {
                 recordFailure(
                     EngineBackgroundTaskFailure.unavailable.error(

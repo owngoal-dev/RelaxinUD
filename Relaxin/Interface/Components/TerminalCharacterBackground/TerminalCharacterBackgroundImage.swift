@@ -5,7 +5,6 @@
 //  Copyright © 2026 Relaxin contributors. All rights reserved.
 //
 
-import SwiftUI
 import UIKit
 
 /// Rasterizes the terminal character pattern once, at screen resolution.

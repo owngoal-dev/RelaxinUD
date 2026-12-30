@@ -162,8 +162,6 @@ static int check_layout(const struct system_info *info, const char **fieldOut) {
 
     if (!info->kernelStruct.proc_ro.t_flags_ro && !info->kernelStruct.task.flags)
         return fail(ENOTSUP, jbinfo_name(kernelStruct.task.flags), fieldOut);
-    if (info->kernelStruct.label.sandbox + sizeof(uint64_t) > 0x20)
-        return fail(ERANGE, jbinfo_name(kernelStruct.label.sandbox), fieldOut);
 
     uint32_t size = info->kernelStruct.trustcache.struct_size;
     if (info->kernelStruct.trustcache.prevptr && info->kernelStruct.trustcache.prevptr + sizeof(uint64_t) > size)

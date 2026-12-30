@@ -393,7 +393,6 @@ validate_build() {
         "$staged_root/systemhook.dylib"
         "$staged_root/watchdoghook.dylib"
         "$staged_root/boomerang"
-        "$staged_root/bootstrapper"
         "$staged_root/idownloadd"
         "$staged_root/jailbreakd"
         "$staged_root/hookd"
@@ -413,11 +412,6 @@ validate_build() {
     require_architectures "$staged_root/forkfix.dylib" arm64e
     require_minimum_ios "$staged_root/forkfix.dylib" arm64e
 
-    if ! otool -L "$staged_root/opainject" |
-        grep -F "/System/Library/PrivateFrameworks/CoreSymbolication.framework/CoreSymbolication" >/dev/null; then
-        echo "error: opainject lost its CoreSymbolication dependency" >&2
-        exit 65
-    fi
     while IFS='|' read -r relative_path install_name rpaths; do
         require_dylib_contract \
             "$staged_root/$relative_path" \
@@ -448,7 +442,6 @@ libjailbreak.dylib|_gSystemInfo
 libjailbreak.dylib|_jbinfo_get_serialized
 systemhook.dylib|___posix_spawn_hook
 launchdhook.dylib|_boomerang_recover_primitives
-launchdhook.dylib|_jbserver_local_start
 fallback/CydiaSubstrate.framework/CydiaSubstrate|_EKHookMemoryRaw
 watchdoghook.dylib|_IOServiceOpen_hook
 roothidehooks.dylib|_cfprefsd_init
@@ -490,9 +483,6 @@ IDOWNLOAD_VROOT_IMPORTS
         "$staged_root/boomerang" \
         "$basebin_root/boomerang/entitlements.plist"
     require_entitlements \
-        "$staged_root/bootstrapper" \
-        "$basebin_root/bootstrapper/entitlements.plist"
-    require_entitlements \
         "$staged_root/idownloadd" \
         "$basebin_root/idownloadd/entitlements.plist"
     require_entitlements \
@@ -530,7 +520,6 @@ IDOWNLOAD_VROOT_IMPORTS
             "basebin/LaunchDaemons/$STARTUP_PLIST_NAME" \
             basebin/basebin.tc \
             basebin/boomerang \
-            basebin/bootstrapper \
             basebin/fallback/ \
             basebin/fallback/CydiaSubstrate.framework/ \
             basebin/fallback/CydiaSubstrate.framework/.this_is_ellekit_not_substrate \

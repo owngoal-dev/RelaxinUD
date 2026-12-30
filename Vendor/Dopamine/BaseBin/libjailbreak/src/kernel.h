@@ -9,10 +9,6 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-#define CPSR_KERN_INTR_EN  (0x401000 | ((uint32_t)kconstant(kernel_el) << 2))
-#define CPSR_KERN_INTR_DIS (0x4013c0 | ((uint32_t)kconstant(kernel_el) << 2))
-#define CPSR_USER_INTR_DIS 0x13C0
-
 #define PERM_KRW_URW 0x7 // R/W for kernel and user
 
 #define P_SUGID 0x00000100

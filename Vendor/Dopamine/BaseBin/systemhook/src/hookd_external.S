@@ -23,23 +23,4 @@ _hook_trampoline_template_jmpback:
 _hook_trampoline_template_target:
 	.quad 0
 _hook_trampoline_template_end:
-
-.global ___bsdthread_create_reimpl
-___bsdthread_create_reimpl:
-	MOV             X16, #0x168
-	SVC             0x80
-	B.CC            err_ret
-#ifdef __arm64e__
-	PACIBSP
-#endif
-	STP             X29, X30, [SP,#-0x10]!
-	MOV             X29, SP
-	BL              _cerror_nocancel
-	MOV             SP, X29
-	LDP             X29, X30, [SP],#0x10
-#ifdef __arm64e__
-	RETAB
-#endif
-err_ret:
-	RET
 #endif

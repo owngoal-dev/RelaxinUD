@@ -117,6 +117,5 @@ TCNC_INTERNAL int tcnc_append(tcnc_controller *controller, const tcnm_entry *ent
 TCNC_INTERNAL int tcnc_query(tcnc_controller *controller, const uint8_t hash[TCNM_HASH_SIZE], bool *foundOut);
 TCNC_INTERNAL int tcnc_copy_info(tcnc_controller *controller, tcnc_info *infoOut);
 TCNC_INTERNAL void tcnc_info_dispose(tcnc_info *info);
-TCNC_INTERNAL int tcnc_signed_sources_present(tcnc_controller *controller, bool *osPresentOut, bool *appPresentOut);
 
 #endif

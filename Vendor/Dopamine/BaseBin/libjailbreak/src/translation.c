@@ -231,10 +231,6 @@ uint64_t kernel_l1_index_mask(void) {
     return ~kernel_pointer_mask() & ~((1ULL << ARM_16K_TT_L1_SHIFT) - 1);
 }
 
-bool translation_uses_sptm_context(void) {
-    return gTranslationContext.usesSptmContext;
-}
-
 bool translation_init_levels(void) {
     if (vm_real_kernel_page_size != ARM_16K_TT_L3_SIZE) {
         return false;

@@ -2,30 +2,6 @@
 
 #include <stdbool.h>
 
-uint32_t generate_movk(uint8_t x, uint16_t val, uint16_t lsl) {
-    uint32_t base = 0b11110010100000000000000000000000;
-
-    uint32_t hw = 0;
-    if (lsl == 16) {
-        hw = 0b01 << 21;
-    } else if (lsl == 32) {
-        hw = 0b10 << 21;
-    } else if (lsl == 48) {
-        hw = 0b11 << 21;
-    }
-
-    uint32_t imm16 = (uint32_t)val << 5;
-    uint32_t rd = x & 0x1F;
-
-    return base | hw | imm16 | rd;
-}
-
-uint32_t generate_br(uint8_t x) {
-    uint32_t base = 0b11010110000111110000000000000000;
-    uint32_t rn = ((uint32_t)x & 0x1F) << 5;
-    return base | rn;
-}
-
 bool decode_adrp(uint32_t inst, uint8_t *rd_out, int32_t *imm_out) {
     if ((inst & 0x9F000000) != 0x90000000)
         return false;

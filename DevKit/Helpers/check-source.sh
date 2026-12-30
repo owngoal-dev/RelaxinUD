@@ -31,7 +31,6 @@ OTHER_PLATFORMS_NAMED=(
     ':!Vendor/SwiftTerm'
     ':!Vendor/ZIPFoundation'
     ':!Vendor/Dopamine/BaseBin/_external/include'
-    ':!Vendor/Dopamine/BaseBin/XPF/external/ios/include'
 )
 
 report() {

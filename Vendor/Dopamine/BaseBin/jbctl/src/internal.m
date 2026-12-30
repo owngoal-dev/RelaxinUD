@@ -228,16 +228,7 @@ static int remove_jailbreak_and_reboot(void) {
 }
 
 int jbctl_handle_internal(const char *command, int argc, char *argv[]) {
-    if (!strcmp(command, "fix_app_network")) {
-        if (argc != 2)
-            return EINVAL;
-        NSString *bundleIdentifier = [NSString stringWithUTF8String:argv[1]];
-        if (bundleIdentifier.length == 0) {
-            fprintf(stderr, "ERROR: Bundle identifier must be a non-empty UTF-8 string.\n");
-            return EINVAL;
-        }
-        return fix_app_network(@[ bundleIdentifier ]);
-    } else if (!strcmp(command, "unregister_apps")) {
+    if (!strcmp(command, "unregister_apps")) {
         if (argc < 2)
             return EINVAL;
         NSUInteger unregisteredCount = 0;

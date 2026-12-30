@@ -27,9 +27,6 @@ NS_ASSUME_NONNULL_BEGIN
                          resourceBundle:(NSBundle *)resourceBundle
                        dataDirectoryURL:(NSURL *)dataDirectoryURL;
 
-/// Precomputed offsets for this device and build, when the run was given them.
-@property(nonatomic, strong, readonly, nullable) RLXKernelOffsetProfile *offsetProfile;
-
 /// Why the last `-build` failed, in KernelAccess terms. The kernel stage is
 /// what turns it into an engine error.
 @property(nonatomic, strong, readonly, nullable) RLXKernelAccessFailure *buildFailure;

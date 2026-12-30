@@ -16,7 +16,6 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (instancetype)initWithResourceBundle:(NSBundle *)resourceBundle
                  temporaryDirectoryURL:(NSURL *)temporaryDirectoryURL
-        additionalPackageResourceNames:(NSArray<NSString *> *)packageResourceNames
                    skipsInitialPrompts:(BOOL)skipsInitialPrompts
                        defaultPassword:(nullable NSString *)defaultPassword NS_DESIGNATED_INITIALIZER;
 - (instancetype)init NS_UNAVAILABLE;

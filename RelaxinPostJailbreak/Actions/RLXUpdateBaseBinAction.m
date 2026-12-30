@@ -33,7 +33,6 @@ int RLXPostJailbreakUpdateBaseBin(NSBundle *resourceBundle, NSString *_Nullable 
                     }
 
                     pid_t pid = -1;
-                    errno = 0;
                     int spawnStatus = exec_cmd_suspended(&pid,
                                                          jbctlPath,
                                                          "update",

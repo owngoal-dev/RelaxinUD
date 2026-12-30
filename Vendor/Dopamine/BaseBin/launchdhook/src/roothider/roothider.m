@@ -93,13 +93,6 @@ static int apply_trollstore_lite_spawn_custom_trust(pid_t pid, const char *path)
     return status;
 }
 
-extern int posix_spawnattr_setexceptionports_np(posix_spawnattr_t *__restrict,
-                                                exception_mask_t,
-                                                mach_port_t,
-                                                exception_behavior_t,
-                                                thread_state_flavor_t)
-    __OSX_AVAILABLE_STARTING(__MAC_10_5, __IPHONE_2_0);
-
 // From launchdhook/spawn_hook.c.
 extern int platform_set_process_debugged(uint64_t pid, bool fullyDebugged);
 extern int __posix_spawn_hook(pid_t *restrict pid,
@@ -365,20 +358,8 @@ int roothide_launchd___posix_spawn_prehook(pid_t *restrict pidp,
         return __posix_spawn_orig_wrapper(pidp, path, desc, argv, envp);
     }
 
-    // Preserve the no-injection path selected by Choicy and RootHide.
-    bool isChoicyBlocked = false;
-#ifdef __arm64e__
-    if (!__builtin_available(iOS 16.0, *)) {
-        if (envbuf_getenv(envp, "_SafeMode") || envbuf_getenv(envp, "_MSSafeMode")) {
-            if (path && isRemovableBundlePath(path) && !hasTrollstoreLiteMarker(path)) {
-                isChoicyBlocked = true;
-            }
-        }
-    }
-#endif
-
-    bool isRootHideBlacklisted = isBlacklistedPath(path);
-    if (isChoicyBlocked || isRootHideBlacklisted) {
+    // Preserve the no-injection path selected by RootHide.
+    if (isBlacklistedPath(path)) {
         bool isTrollStoreLite = hasTrollstoreLiteMarker(path);
         int trustStatus = trust_trollstore_lite_bundle_before_spawn(path);
         if (trustStatus != 0)

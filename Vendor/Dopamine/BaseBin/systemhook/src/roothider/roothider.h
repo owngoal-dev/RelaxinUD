@@ -13,13 +13,6 @@ void abort_with_reason(uint32_t reason_namespace,
                        const char *reason_string,
                        uint64_t reason_flags);
 
-#define ABORT(...) do { \
-	const char* info = NULL; \
-	asprintf(&info, __VA_ARGS__); \
-	fprintf(stderr, "%s:%d: abort `%s'\n", __FILE_NAME__, __LINE__, info); \
-	abort_with_reason(OS_REASON_DYLD, DYLD_EXIT_REASON_OTHER, info, 0); \
-} while(0)
-
 #define ASSERT(e)	(__builtin_expect(!(e), 0) ?\
  ((void)fprintf(stderr, "%s:%d: failed ASSERTion `%s'\n", __FILE_NAME__, __LINE__, #e),\
  abort_with_reason(OS_REASON_DYLD,DYLD_EXIT_REASON_OTHER, #e, 0)), abort() : (void)0)
@@ -40,8 +33,6 @@ void abort_with_reason(uint32_t reason_namespace,
 #define SYSTEMHOOK_LOG_ERROR(...) JBLogError(__VA_ARGS__)
 #define SYSTEMHOOK_LOG_DEBUG(...) JBLogDebug(__VA_ARGS__)
 #endif
-
-#define PROCASSERT(progname, e) do { const char* name=getprogname(); if(name && strcmp(name, progname)==0) {ASSERT(e);} } while(0)
 
 pid_t __getppid();
 

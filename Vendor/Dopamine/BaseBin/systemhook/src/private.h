@@ -159,6 +159,4 @@ struct _posix_spawn_args_desc {
     char *conclave_id;
 };
 
-extern bool _dyld_get_image_uuid(const struct mach_header *mh, uuid_t uuid);
-
 #endif

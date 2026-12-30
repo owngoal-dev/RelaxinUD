@@ -244,9 +244,6 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     info->kernelStruct.ucred.label = 0x78;
     info->kernelStruct.ucred.audit_session = 0x80;
 
-    // label
-    info->kernelStruct.label.sandbox = 0x10;
-
     if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 21, 0, 0))
         return;
 

@@ -23,12 +23,6 @@ enum HardwareButtonEvent {
 final class HardwareButtonEventMonitor {
     static let interactionNotification = Notification.Name("RelaxinHardwareButtonInteraction")
 
-    enum Usage {
-        case generalInterface
-        /// Valid only while the app has an active camera capture session.
-        case activeCameraCapture
-    }
-
     typealias Handler = (HardwareButtonEvent) -> Void
 
     @MainActor
@@ -41,7 +35,6 @@ final class HardwareButtonEventMonitor {
 
     init(
         attachedTo view: UIView,
-        usage: Usage,
         handler: @escaping Handler
     ) {
         let forwardEvent: Handler = { event in
@@ -53,13 +46,8 @@ final class HardwareButtonEventMonitor {
             }
             handler(event)
         }
-        if case .activeCameraCapture = usage,
-           #available(iOS 17.2, *)
-        {
-            backend = NativeBackend(view: view, handler: forwardEvent)
-            AppLog.info(Self.self, "using native capture event backend")
-        } else if #available(iOS 17.2, *),
-                  let sceneBackend = SceneBackend(view: view, handler: forwardEvent)
+        if #available(iOS 17.2, *),
+           let sceneBackend = SceneBackend(view: view, handler: forwardEvent)
         {
             // On 17.3.1, SpringBoard rejects the legacy registration for non-Apple apps.
             backend = sceneBackend

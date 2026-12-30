@@ -16,7 +16,6 @@
 #include <libjailbreak/status.h>
 #include <mach-o/loader.h>
 #include <stdint.h>
-#include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
