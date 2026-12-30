@@ -37,6 +37,7 @@ VENDOR_DIRECTORY="$ROOT_DIR/Vendor"
 VENDOR_DOPAMINE="$VENDOR_DIRECTORY/Dopamine"
 VENDOR_CAPTAINHOOK="$VENDOR_DIRECTORY/CaptainHook"
 VENDOR_ELLEKIT="$VENDOR_DIRECTORY/ElleKit"
+VENDOR_VMAPPLEPHYRW="$VENDOR_DIRECTORY/libvmapplephyrw"
 WORK_DIRECTORY="$ROOT_DIR/build/BaseBinWork"
 CACHE_DIRECTORY="$ROOT_DIR/build/BaseBinCaches"
 OUTPUT_DIRECTORY="$ROOT_DIR/build/BaseBinResources"
@@ -161,6 +162,7 @@ calculate_basebin_input_fingerprint() {
                 Vendor/Dopamine \
                 Vendor/CaptainHook \
                 Vendor/ElleKit \
+                Vendor/libvmapplephyrw \
                 Configuration/Base.xcconfig \
                 .env.sh \
                 DevKit/Helpers/build-basebin-resources.sh |
@@ -722,6 +724,8 @@ rsync -a \
     "$WORK_DIRECTORY/Vendor/Dopamine/"
 rsync -a --exclude .DS_Store "$VENDOR_CAPTAINHOOK/" \
     "$WORK_DIRECTORY/Vendor/CaptainHook/"
+rsync -a --exclude .DS_Store "$VENDOR_VMAPPLEPHYRW/" \
+    "$WORK_DIRECTORY/Vendor/libvmapplephyrw/"
 
 STARTUP_PLIST="$WORK_DIRECTORY/Vendor/Dopamine/BaseBin/_external/basebin/LaunchDaemons/$STARTUP_PLIST_NAME"
 plutil -replace Label -string "$APP_BUNDLE_IDENTIFIER.startup" "$STARTUP_PLIST"

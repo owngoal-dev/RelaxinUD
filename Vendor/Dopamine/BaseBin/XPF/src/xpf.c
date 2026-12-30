@@ -203,6 +203,12 @@ XPFSet gSPTMPhysmapSet = {
     .metrics = {"kernelSymbol.libsptm_frame_table", NULL},
 };
 
+XPFSet gSPTMSet = {
+    .name = "sptm",
+    .supported = xpf_sptm_supported,
+    .metrics = {"kernelSymbol.sptm_args", NULL},
+};
+
 XPFSet gStructLegacySet = {.name = "struct",
                            .supported = xpf_task_uses_legacy_layout,
                            .metrics = {"kernelStruct.proc.struct_size",
@@ -272,6 +278,7 @@ XPFSet *gSets[] = {
     &gSandboxSet,
     &gPhysmapSet,
     &gSPTMPhysmapSet,
+    &gSPTMSet,
     &gStructLegacySet,
     &gStructSecurityConfigSet,
     &gTrustcache16Set,
@@ -357,6 +364,7 @@ int xpf_start_with_kernel_path(const char *kernelPath) {
 }
 
 int xpf_start_with_image_paths(const char *kernelPath, const char *optSptmPath, const char *optTxmPath) {
+    xpf_clear_error();
     gXPF.kernelFd = -1;
     gXPF.sptmFd = -1;
     gXPF.txmFd = -1;
@@ -662,6 +670,7 @@ int xpf_offset_dictionary_add_set(xpc_object_t xdict, XPFSet *set) {
     }
 
     for (int i = 0; set->metrics[i]; i++) {
+        xpf_clear_error();
         uint64_t resolved = xpf_item_resolve(set->metrics[i]);
         if (resolved) {
             xpc_dictionary_set_uint64(xdict, set->metrics[i], resolved);
@@ -679,10 +688,13 @@ int xpf_offset_dictionary_add_set(xpc_object_t xdict, XPFSet *set) {
 }
 
 xpc_object_t xpf_construct_offset_dictionary(const char *sets[]) {
+    xpf_clear_error();
     xpc_object_t offsetDictionary = xpc_dictionary_create_empty();
 
-    if (xpf_offset_dictionary_add_set(offsetDictionary, &gBaseSet) != 0)
+    if (xpf_offset_dictionary_add_set(offsetDictionary, &gBaseSet) != 0) {
+        xpc_release(offsetDictionary);
         return NULL;
+    }
 
     uint32_t setCount = (sizeof(gSets) / sizeof(XPFSet *));
 
@@ -722,6 +734,13 @@ void xpf_set_error(const char *error, ...) {
         free(gXPFError);
     }
     gXPFError = newError;
+}
+
+void xpf_clear_error(void) {
+    if (gXPFError) {
+        free(gXPFError);
+        gXPFError = NULL;
+    }
 }
 
 const char *xpf_get_error(void) {
@@ -821,4 +840,5 @@ void xpf_stop(void) {
     }
 
     gXPF = (struct s_XPF){0};
+    xpf_clear_error();
 }

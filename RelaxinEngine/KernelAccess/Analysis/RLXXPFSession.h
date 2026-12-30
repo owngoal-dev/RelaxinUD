@@ -19,13 +19,14 @@ NS_ASSUME_NONNULL_BEGIN
 
 /**
  * Returns the values by their names in libjailbreak's info_fields.h, or nil
- * with the failure. They go to `kernel_access_init` and `jbinfo_build`. For a
- * kernel with SPTM the caller adds `kernelSymbol.sptm_args`, which XPF does not
- * look for.
+ * with the failure. They go to `kernel_access_init` and `jbinfo_build`.
  *
- * `sets` names the XPF sets that have to be found. The IOSurface set and the
- * Developer Mode storage of TXM are added where XPF finds them. SPTM and TXM
- * images are only needed for what is in them.
+ * `sets` names the XPF sets that have to be found. For a kernel with SPTM those
+ * about SPTM are required as well, so the result has `kernelSymbol.sptm_args`
+ * exactly if the kernel has SPTM. The IOSurface set and the Developer Mode
+ * storage of TXM are added where XPF finds them. SPTM and TXM images are only
+ * needed for what is in them: without the one of TXM, `trustcache` cannot be
+ * found on such a kernel.
  *
  * Only one analysis can run at a time, because XPF keeps its state in globals.
  */

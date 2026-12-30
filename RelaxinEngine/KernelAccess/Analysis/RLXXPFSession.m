@@ -143,7 +143,7 @@ static RLXKernelAccessFailure *rlx_xpf_failure(NSString *description,
     return message ? [NSString stringWithUTF8String:message] : @"XPF did not provide an error message.";
 }
 
-- (nullable xpc_object_t)offsetsForSets:(NSArray<NSString *> *)sets
+- (nullable xpc_object_t)offsetsForSets:(NSArray<NSString *> *)requestedSets
                                 failure:(RLXKernelAccessFailure *_Nullable *_Nullable)failure {
     if (!rlx_xpf_kernel_matches_compiled_architecture(gXPF.kernelIsArm64e)) {
         if (failure) {
@@ -158,6 +158,10 @@ static RLXKernelAccessFailure *rlx_xpf_failure(NSString *description,
         return nil;
     }
 
+    NSArray<NSString *> *sets = requestedSets;
+    if (gXPF.isSPTMDevice) {
+        sets = [sets arrayByAddingObjectsFromArray:@[ @"sptm", @"sptm_physmap" ]];
+    }
     const char *names[sets.count + 1];
     for (NSUInteger index = 0; index < sets.count; index++) {
         names[index] = sets[index].UTF8String;
@@ -187,6 +191,7 @@ static RLXKernelAccessFailure *rlx_xpf_failure(NSString *description,
         [self logMissingSupplement:@"IOSurface kalloc"];
     }
     if (gXPF.txm) {
+        xpf_clear_error();
         uint64_t storage = xpf_item_resolve(jbinfo_name(kernelSymbol.txm_developer_mode_storage));
         if (storage) {
             xpc_dictionary_set_uint64(offsets, jbinfo_name(kernelSymbol.txm_developer_mode_storage), storage);
@@ -247,6 +252,7 @@ static RLXKernelAccessFailure *rlx_xpf_failure(NSString *description,
                                                              resourceBundle:resourceBundle
                                                                     failure:&failure];
     xpc_object_t offsets = [session offsetsForSets:sets failure:&failure];
+    [session stopAndClose];
     if (!offsets) {
         rlx_engine_log(RLX_ENGINE_LOG_ERROR, "RLXKernelAccess", failure.failureDescription.UTF8String);
         if (failureOut) {
