@@ -112,18 +112,26 @@ static uint64_t xpf_find_pmap_query_trust_cache_safe(void) {
     uint32_t blAny = 0, blAnyMask = 0;
     arm64_gen_b_l(OPT_BOOL(true), OPT_UINT64_NONE, OPT_UINT64_NONE, &blAny, &blAnyMask);
 
-    uint64_t blAddr = pfsec_find_next_inst(gXPF.kernelPPLTextSection,
-                                           pmap_lookup_in_loaded_trust_caches_internal,
-                                           30,
-                                           blAny,
-                                           blAnyMask);
-    XPF_ASSERT(blAddr);
+    // Since iOS 27, a call of memcpy comes first. It is outside of the PPL, the function that we look for is not
+    uint64_t pplStart = gXPF.kernelPPLTextSection->info.vmaddr;
+    uint64_t pplEnd = pplStart + gXPF.kernelPPLTextSection->info.size;
+    uint64_t searchStart = pmap_lookup_in_loaded_trust_caches_internal;
+    uint64_t searchEnd = searchStart + (30 * sizeof(uint32_t));
+    while (searchStart < searchEnd) {
+        uint64_t blAddr = pfsec_find_next_inst(gXPF.kernelPPLTextSection,
+                                               searchStart,
+                                               (uint32_t)((searchEnd - searchStart) / sizeof(uint32_t)),
+                                               blAny,
+                                               blAnyMask);
+        XPF_ASSERT(blAddr);
 
-    uint32_t blInst = pfsec_read32(gXPF.kernelPPLTextSection, blAddr);
-
-    uint64_t pmap_query_trust_cache_safe = 0;
-    arm64_dec_b_l(blInst, blAddr, &pmap_query_trust_cache_safe, NULL);
-    return pmap_query_trust_cache_safe;
+        uint64_t target = 0;
+        arm64_dec_b_l(pfsec_read32(gXPF.kernelPPLTextSection, blAddr), blAddr, &target, NULL);
+        if (target >= pplStart && target < pplEnd)
+            return target;
+        searchStart = blAddr + sizeof(uint32_t);
+    }
+    return 0;
 }
 
 static uint64_t xpf_find_ppl_trust_cache_rt(void) {
