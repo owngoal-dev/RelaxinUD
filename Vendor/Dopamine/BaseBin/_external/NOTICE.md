@@ -22,8 +22,8 @@ those broad inventories in the App's generated license report.
   license.
 - `include/roothide.h` and `lib/libroothide.tbd` come from the RootHide header
   and linker-interface repositories. `lib/libvrootapi.tbd` is the link-only
-  interface generated from the pinned RootHide Procursus runtime recorded in
-  `Vendor/Procursus/ORIGIN.md`. The linker-interface repository license
+  interface generated from the `roothide` package pinned in
+  `DevKit/Bootstrap/resources.txt`. The linker-interface repository license
   classifies otherwise unattributed files as public domain under the Unlicense,
   reproduced below.
 - `lib/libellekit.tbd` is a link-only interface for the separately attributed

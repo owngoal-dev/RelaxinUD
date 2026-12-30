@@ -18,4 +18,7 @@ FOUNDATION_EXPORT int RLXPostJailbreakRunUnsandboxed(RLXPostJailbreakOperation o
 FOUNDATION_EXPORT int RLXPostJailbreakRunAsEffectiveRoot(RLXPostJailbreakOperation operation,
                                                          NSString *_Nullable __strong *_Nullable failurePhase);
 
+/// Whether the root has what setting a password takes: base, dash, sed, system-cmds and uikittools.
+FOUNDATION_EXPORT BOOL RLXPostJailbreakPasswordToolsInstalled(void);
+
 NS_ASSUME_NONNULL_END

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Download the files in DevKit/Bootstrap/resources.txt into build/BootstrapResources.
+# Download the packages in DevKit/Bootstrap/resources.txt into build/BootstrapResources.
 # A file that already matches its SHA-256 is left alone.
+#
+# usage: fetch-resources.sh [name...]
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -20,6 +22,7 @@ download() {
 
 while read -r name sha256 url suffix; do
     case "$name" in '' | '#'*) continue ;; esac
+    [ "$#" -eq 0 ] || [[ " $* " == *" $name "* ]] || continue
     if [ "$sha256" = latest ]; then
         url="$url/releases/latest/download"
         sums="$(download "$url/SHA256SUMS" || true)"

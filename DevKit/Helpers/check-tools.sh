@@ -58,9 +58,6 @@ print_install_hint() {
         ldid)
             echo "note: ldid: brew install ldid" >&2
             ;;
-        zstd)
-            echo "note: zstd: brew install zstd" >&2
-            ;;
         gtar)
             echo "note: gtar: brew install gnu-tar" >&2
             ;;

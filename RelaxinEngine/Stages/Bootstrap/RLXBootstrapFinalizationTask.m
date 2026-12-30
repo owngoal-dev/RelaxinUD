@@ -8,6 +8,7 @@
 #import "RLXBootstrapFinalizationTask.h"
 
 #import "Bootstrap/RLXBootstrapFinalizer.h"
+#import "Engine/RLXCommand.h"
 #import "Engine/RLXEngineRunContext.h"
 #import "Log/RLXEngineLog.h"
 
@@ -26,7 +27,7 @@ static NSString *_Nullable rlx_installed_idownload_label(void) {
     return label.length > 0 ? label : nil;
 }
 
-static int rlx_apply_idownload_policy(BOOL enabled, NSString **labelOut) {
+static int rlx_apply_idownload_policy(BOOL enabled, NSString **labelOut, NSString **outputOut) {
     NSString *label = rlx_installed_idownload_label();
     if (!label) {
         return ENOENT;
@@ -35,12 +36,7 @@ static int rlx_apply_idownload_policy(BOOL enabled, NSString **labelOut) {
     if (labelOut) {
         *labelOut = label;
     }
-    NSString *serviceTarget = [@"system/" stringByAppendingString:label];
-    const char *launchctlPath = JBROOT_PATH("/usr/bin/launchctl");
-    if (!launchctlPath) {
-        return ENOENT;
-    }
-    return exec_cmd_trusted(launchctlPath, enabled ? "enable" : "disable", serviceTarget.UTF8String, NULL);
+    return rlx_run_icli(@[ @"svc", enabled ? @"enable" : @"disable", label ], outputOut);
 }
 
 @implementation RLXBootstrapFinalizationTask
@@ -63,11 +59,14 @@ static int rlx_apply_idownload_policy(BOOL enabled, NSString **labelOut) {
     if (!error) {
         BOOL enabled = self.context.manifest[RLXEngineManifestIDownloadEnabledKey].boolValue;
         NSString *label = nil;
-        int status = rlx_apply_idownload_policy(enabled, &label);
-        NSString *message = [NSString stringWithFormat:@"Applied the iDownload %@ policy to %@: %s",
-                                                       enabled ? @"enabled" : @"disabled",
-                                                       label ?: @"the missing service",
-                                                       jbstatus_string(status)];
+        NSString *output = nil;
+        int status = rlx_apply_idownload_policy(enabled, &label, &output);
+        NSString *message = [NSString
+            stringWithFormat:@"Applied the iDownload %@ policy to %@: %s%@",
+                             enabled ? @"enabled" : @"disabled",
+                             label ?: @"the missing service",
+                             jbstatus_string(status),
+                             status == 0 ? @"" : [@"\n" stringByAppendingString:output ?: @""]];
         rlx_engine_log(status == 0 ? RLX_ENGINE_LOG_INFO : RLX_ENGINE_LOG_WARNING,
                        RLXIDownloadPolicyLogCategory,
                        message.UTF8String);

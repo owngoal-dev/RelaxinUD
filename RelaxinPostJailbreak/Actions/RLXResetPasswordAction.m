@@ -16,6 +16,23 @@
 #include <libjailbreak/jbroot.h>
 #include <libjailbreak/util.h>
 
+BOOL RLXPostJailbreakPasswordToolsInstalled(void) {
+    const char *const paths[] = {
+        "/etc/master.passwd",
+        "/usr/bin/dash",
+        "/usr/bin/sed",
+        "/usr/bin/uialert",
+        "/usr/sbin/pw",
+    };
+    for (size_t index = 0; index < sizeof(paths) / sizeof(paths[0]); index++) {
+        const char *path = JBROOT_PATH(paths[index]);
+        if (!path || access(path, F_OK) != 0) {
+            return NO;
+        }
+    }
+    return YES;
+}
+
 int RLXPostJailbreakResetMobilePassword(NSBundle *resourceBundle,
                                         NSString *_Nullable __strong *_Nullable failurePhase) {
     NSString *passwordBody = [resourceBundle
@@ -38,16 +55,15 @@ int RLXPostJailbreakResetMobilePassword(NSBundle *resourceBundle,
                     const char *uialertPath = JBROOT_PATH("/usr/bin/uialert");
                     const char *sedPath = JBROOT_PATH("/usr/bin/sed");
                     const char *pwPath = JBROOT_PATH("/usr/sbin/pw");
-                    if (!dashPath || !uialertPath || !sedPath || !pwPath) {
-                        RLXPostJailbreakSetFailurePhase(failurePhase, @"password_tool_path");
+                    if (!RLXPostJailbreakPasswordToolsInstalled()) {
+                        RLXPostJailbreakSetFailurePhase(failurePhase, RLXPostJailbreakPasswordToolsPhase);
                         spawnStatus = ENOENT;
                         return spawnStatus;
                     }
-                    if (access(dashPath, X_OK) != 0 || access(uialertPath, X_OK) != 0 || access(sedPath, X_OK) != 0
-                        || access(pwPath, X_OK) != 0) {
-                        RLXPostJailbreakSetFailurePhase(failurePhase, @"password_tool_path");
-                        spawnStatus = errno ?: EACCES;
-                        return spawnStatus;
+
+                    // The first password after the packages were installed: the accounts are not set up yet.
+                    if (access(JBROOT_PATH("/prep_bootstrap.sh"), F_OK) == 0) {
+                        (void)exec_cmd(JBROOT_PATH("/basebin/jbctl"), "internal", "prep_bootstrap", NULL);
                     }
 
                     const char *command

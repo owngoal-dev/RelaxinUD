@@ -4,7 +4,6 @@ SHELL := /bin/bash
 ROOT_DIR      := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 CONFIGURATION ?= Release
 DERIVED_DATA  ?= $(ROOT_DIR)/build/DerivedData
-BOOTSTRAP     ?= $(ROOT_DIR)/build/BootstrapResources/bootstrap-iphoneos-arm64e.tar.zst
 
 .PHONY: all help app resources basebin check check-bootstrap licenses format format-lint clean
 
@@ -12,14 +11,14 @@ all: app
 
 help:
 	@echo "make app          Build, sign and pack build/Relaxin.ipa"
-	@echo "make resources    Download the bootstrap, Irisin and Umbra"
+	@echo "make resources    Download Irisin, icli and the roothide package"
 	@echo "make basebin      Build BaseBin and its packages into build/BaseBinResources"
 	@echo "                  CONFIGURATION=Debug for a debug build"
 	@echo "make check        Fail if exploit code or another platform is back, or if"
 	@echo "                  kernel values or error codes are mixed up"
 	@echo "                  PRODUCTS=<path> to check built files as well"
-	@echo "make check-bootstrap  Check the signatures, setuid programs, sudo and libraries"
-	@echo "                  of the archive in BOOTSTRAP=<path>"
+	@echo "make check-bootstrap  Check the permissions, signatures and libraries of the"
+	@echo "                  archive that a new jailbreak root starts from"
 	@echo "make licenses     Collect the licences in Vendor for the app"
 	@echo "make format       Format the C, Objective-C and Swift sources"
 	@echo "make format-lint  Check their format"
@@ -46,8 +45,9 @@ check:
 	@"$(ROOT_DIR)/DevKit/Helpers/check-kernel-info.py"
 	@"$(ROOT_DIR)/DevKit/Helpers/check-status.sh"
 
-check-bootstrap:
-	@"$(ROOT_DIR)/DevKit/Helpers/check-bootstrap.py" "$(BOOTSTRAP)"
+check-bootstrap: resources
+	@"$(ROOT_DIR)/DevKit/Helpers/build-root-archive.py" build/BootstrapResources/roothide.deb build/BootstrapResources/root.tar
+	@"$(ROOT_DIR)/DevKit/Helpers/check-bootstrap.py" build/BootstrapResources/root.tar
 
 licenses:
 	@"$(ROOT_DIR)/DevKit/Helpers/scan-licenses.sh"

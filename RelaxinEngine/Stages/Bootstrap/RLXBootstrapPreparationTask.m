@@ -25,8 +25,7 @@
     RLXBootstrapPreparer *preparer = [[RLXBootstrapPreparer alloc]
          initWithKernelAccess:self.context.kernelAccess
         tweakInjectionEnabled:tweakInjectionEnabled
-               resourceBundle:self.context.runtimeEnvironment.resourceBundle
-        temporaryDirectoryURL:self.context.runtimeEnvironment.temporaryDirectoryURL];
+               resourceBundle:self.context.runtimeEnvironment.resourceBundle];
     NSError *error = [preparer prepare];
     if (!error) {
         rlx_engine_log(RLX_ENGINE_LOG_INFO, "RLXEngine", "bootstrap preparation complete");

@@ -15,6 +15,7 @@
 #import "Log/RLXEngineLog.h"
 
 #include <errno.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <unistd.h>
 
@@ -76,12 +77,7 @@ static NSError *rlx_systemhook_activation_error(NSString *phase, int status) {
                    RLXSystemHookActivationLogCategory,
                    "configured SystemHook injection environment; restarting iconservicesagent");
 
-    int status = exec_cmd_trusted(JBROOT_PATH("/usr/bin/killall"), "-9", "iconservicesagent", NULL);
-    NSString *restartMessage = [NSString
-        stringWithFormat:@"iconservicesagent restart request completed status=%s", jbstatus_string(status)];
-    rlx_engine_log(status == 0 ? RLX_ENGINE_LOG_INFO : RLX_ENGINE_LOG_WARNING,
-                   RLXSystemHookActivationLogCategory,
-                   restartMessage.UTF8String);
+    killall("/System/Library/CoreServices/iconservicesagent", SIGKILL);
 
     rlx_engine_log(RLX_ENGINE_LOG_INFO,
                    RLXSystemHookActivationLogCategory,

@@ -234,7 +234,7 @@ int main(int argc, char *argv[]) {
 
     if (getuid() != 0 && geteuid() == 0) {
         // When jailbroken, the Dopamine app cannot have UID 0 because it cannot drop it without losing it.
-        // In some cases (for example, when spawning dpkg), jbctl must restore UID 0.
+        // In some cases (for example, when setting up the accounts), jbctl must restore UID 0.
         setuid(0);
     }
     if (getuid() == 0 && (getgid() != 0 || getegid() != 0) && setgid(0) != 0) {

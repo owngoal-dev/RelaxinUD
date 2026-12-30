@@ -19,6 +19,8 @@
 #include <libjailbreak/jbclient_xpc.h>
 #include <libjailbreak/util.h>
 
+NSString *const RLXPostJailbreakPasswordToolsPhase = @"password_tools";
+
 NSString *_Nullable RLXPostJailbreakActionName(RLXPostJailbreakAction action) {
     switch (action) {
         case RLXPostJailbreakActionRestartSpringBoard:
@@ -80,7 +82,10 @@ static NSString *rlx_post_jailbreak_localized_message(NSString *key, NSBundle *r
     return [resourceBundle localizedStringForKey:key value:key table:nil];
 }
 
-static NSString *rlx_post_jailbreak_failure_message_key(RLXPostJailbreakAction action) {
+static NSString *rlx_post_jailbreak_failure_message_key(RLXPostJailbreakAction action, NSString *phase) {
+    if ([phase isEqualToString:RLXPostJailbreakPasswordToolsPhase]) {
+        return @"To set a password, first install base, dash, sed, system-cmds and uikittools in Irisin.";
+    }
     switch (action) {
         case RLXPostJailbreakActionRestartSpringBoard:
             return @"Restart SpringBoard failed.";
@@ -147,7 +152,7 @@ NSError *RLXPostJailbreakActionExecutionError(RLXPostJailbreakAction action,
         ?: [NSString stringWithFormat:@"The operation failed during %@: %s.", phase, jbstatus_string(status)];
     NSMutableDictionary<NSErrorUserInfoKey, id> *userInfo = [@{
         NSLocalizedDescriptionKey :
-            rlx_post_jailbreak_localized_message(rlx_post_jailbreak_failure_message_key(action), resourceBundle),
+            rlx_post_jailbreak_localized_message(rlx_post_jailbreak_failure_message_key(action, phase), resourceBundle),
         NSLocalizedFailureReasonErrorKey : failureReason,
         NSLocalizedRecoverySuggestionErrorKey :
             rlx_post_jailbreak_localized_message(@"Verify the jailbreak runtime is active, then try again.",

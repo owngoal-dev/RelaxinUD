@@ -15,6 +15,8 @@
 #import "Engine/RLXEngineError.h"
 #import "Log/RLXEngineLog.h"
 
+#import <RelaxinPostJailbreak/RLXPostJailbreakExecution.h>
+
 #include <errno.h>
 #include <limits.h>
 #include <sys/stat.h>
@@ -26,6 +28,7 @@
 
 static const char *const RLXBootstrapFinalizationLogCategory = "BootstrapFinalization";
 static const NSInteger RLXBootstrapInstallVersion = 2;
+static NSString *const RLXPrepBootstrapPath = @"/prep_bootstrap.sh";
 
 static NSDictionary<NSString *, NSString *> *rlx_bundled_package_versions(void) {
     return @{
@@ -34,30 +37,8 @@ static NSDictionary<NSString *, NSString *> *rlx_bundled_package_versions(void) 
     };
 }
 
-static NSString *rlx_rootfs_path(NSString *path) {
-    return [@"/rootfs" stringByAppendingPathComponent:path];
-}
-
 static void rlx_log_finalization(NSString *message) {
     rlx_engine_log(RLX_ENGINE_LOG_INFO, RLXBootstrapFinalizationLogCategory, message.UTF8String);
-}
-
-static int rlx_install_package(NSString *package, NSString *_Nullable *_Nullable output) {
-    const char *binary = JBROOT_PATH("/usr/bin/dpkg");
-    if (!binary) {
-        return ENOENT;
-    }
-    int status = jbclient_trust_file_by_path(binary);
-    if (status != 0) {
-        return status;
-    }
-    char *const arguments[] = {
-        (char *)binary,
-        (char *)"-i",
-        (char *)package.fileSystemRepresentation,
-        NULL,
-    };
-    return rlx_run_command(arguments, output);
 }
 
 static NSError *rlx_finalization_error(NSString *phase,
@@ -174,15 +155,22 @@ static NSError *rlx_finalization_error(NSString *phase,
     self.root = @(root);
 
     NSFileManager *fileManager = NSFileManager.defaultManager;
-    NSString *prepBootstrap = [self pathInRoot:@"/prep_bootstrap.sh"];
-    BOOL firstFinalization = [fileManager fileExistsAtPath:prepBootstrap];
+    NSString *installedMarker = [self pathInRoot:@"/.installed_relaxin"];
+    BOOL firstFinalization = ![fileManager fileExistsAtPath:installedMarker];
     rlx_log_finalization(
         [NSString stringWithFormat:@"begin route=%@ root=%@", firstFinalization ? @"initial" : @"update", self.root]);
 
-    NSError *error = firstFinalization ? [self performInitialFinalization] : [self updateBootstrapLinks];
+    NSError *error = [self recordFirmwareVersion];
     if (error) {
         return error;
     }
+
+    error = firstFinalization ? [self installPackageManager] : [self updateBootstrapLinks];
+    if (error) {
+        return error;
+    }
+
+    [self prepareAccounts];
 
     error = [self updateBundledPackages];
     if (error) {
@@ -199,7 +187,6 @@ static NSError *rlx_finalization_error(NSString *phase,
         return error;
     }
 
-    NSString *installedMarker = [self pathInRoot:@"/.installed_relaxin"];
     [[NSString stringWithFormat:@"%ld", (long)RLXBootstrapInstallVersion] writeToFile:installedMarker atomically:YES
                                                                              encoding:NSUTF8StringEncoding
                                                                                 error:nil];
@@ -208,11 +195,76 @@ static NSError *rlx_finalization_error(NSString *phase,
     return nil;
 }
 
-- (nullable NSError *)performInitialFinalization {
-    rlx_log_finalization(@"phase=prep_bootstrap begin");
-    if (_defaultPassword) {
-        rlx_log_finalization(@"phase=set_default_password begin");
+/// Lists iOS as the installed package firmware, which others depend on. The package
+/// darwintools has a program for this, but Irisin has to be installed before it.
+- (nullable NSError *)recordFirmwareVersion {
+    NSDictionary *system = [NSDictionary
+        dictionaryWithContentsOfFile:@"/System/Library/CoreServices/SystemVersion.plist"];
+    NSString *version = system[@"ProductVersion"];
+    NSString *path = [self pathInRoot:@"/Library/dpkg/status"];
+    NSError *underlying = nil;
+    NSString *status = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:&underlying];
+    if (!version || !status) {
+        int code = version ? rlx_status_for_error(underlying) : ENOENT;
+        return rlx_finalization_error(@"read_firmware_version", code, path, underlying);
     }
+
+    NSMutableString *updated = [NSMutableString string];
+    for (NSString *record in [status componentsSeparatedByString:@"\n\n"]) {
+        NSString *text = [record stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
+        if ([text hasPrefix:@"Package: firmware\n"]) {
+            if ([[text componentsSeparatedByString:@"\n"]
+                    containsObject:[@"Version: " stringByAppendingString:version]]) {
+                return nil;
+            }
+        } else if (text.length > 0) {
+            [updated appendFormat:@"%@\n\n", text];
+        }
+    }
+    [updated appendString:[@[
+                 @"Package: firmware",
+                 @"Essential: yes",
+                 @"Status: install ok installed",
+                 @"Priority: required",
+                 @"Section: System",
+                 @"Architecture: all",
+                 [@"Version: " stringByAppendingString:version],
+                 @"Description: iOS itself",
+                 @"\n",
+             ] componentsJoinedByString:@"\n"]];
+    if (![updated writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:&underlying]) {
+        return rlx_finalization_error(@"record_firmware_version", rlx_status_for_error(underlying), path, underlying);
+    }
+    return nil;
+}
+
+- (nullable NSError *)installPackageManager {
+    rlx_log_finalization(@"phase=install_irisin begin");
+    NSError *error = [RLXBootstrapFinalizer installBundledPackageNamed:@"irisin" resourceBundle:_resourceBundle];
+    if (!error) {
+        error = [RLXBootstrapFinalizer writeRecommendationsForPackage:@"irisin" resourceBundle:_resourceBundle];
+    }
+    if (error) {
+        return error;
+    }
+
+    [NSFileManager.defaultManager removeItemAtPath:@"/var/mobile/Library/SplashBoard/Snapshots/wiki.qaq.irisin"
+                                             error:nil];
+    return nil;
+}
+
+/// Sets the login shells and the password. The script needs packages that are installed in
+/// Irisin, so it stays in the root until they are there, and removes itself when it is done.
+- (void)prepareAccounts {
+    if (![NSFileManager.defaultManager fileExistsAtPath:[self pathInRoot:RLXPrepBootstrapPath]]) {
+        return;
+    }
+    if (!RLXPostJailbreakPasswordToolsInstalled()) {
+        rlx_log_finalization(@"phase=prep_bootstrap waits for its packages");
+        return;
+    }
+
+    rlx_log_finalization(@"phase=prep_bootstrap begin");
     NSString *passwordBody = [_resourceBundle
         localizedStringForKey:
             @"In order to use command line tools like “sudo” after jailbreaking, you will need to set a terminal passcode. (This cannot be empty)"
@@ -223,9 +275,9 @@ static NSError *rlx_finalization_error(NSString *phase,
     NSString *setButton = [_resourceBundle localizedStringForKey:@"Set" value:nil table:nil];
     NSString *setTitle = [_resourceBundle localizedStringForKey:@"Set Password" value:nil table:nil];
     int status = exec_cmd_trusted(
-        JBROOT_PATH("/bin/sh"),
+        JBROOT_PATH("/usr/bin/dash"),
         "-c",
-        "export RELAXIN_PASSWORD_BODY=\"$1\" RELAXIN_PASSWORD_FIELD=\"$2\" " "RELAXIN_REPEAT_PASSWORD_FIELD=\"$3\" RELAXIN_SET_PASSWORD_BUTTON=\"$4\" " "RELAXIN_SET_PASSWORD_TITLE=\"$5\" NO_PASSWORD_PROMPT=\"$6\" " "RELAXIN_DEFAULT_PASSWORD=\"$7\"; " "exec /bin/sh /prep_bootstrap.sh",
+        "export RELAXIN_PASSWORD_BODY=\"$1\" RELAXIN_PASSWORD_FIELD=\"$2\" " "RELAXIN_REPEAT_PASSWORD_FIELD=\"$3\" RELAXIN_SET_PASSWORD_BUTTON=\"$4\" " "RELAXIN_SET_PASSWORD_TITLE=\"$5\" NO_PASSWORD_PROMPT=\"$6\" " "RELAXIN_DEFAULT_PASSWORD=\"$7\"; " "exec /usr/bin/dash \"$8\"",
         "relaxin-prep",
         passwordBody.UTF8String,
         passwordField.UTF8String,
@@ -234,40 +286,16 @@ static NSError *rlx_finalization_error(NSString *phase,
         setTitle.UTF8String,
         _skipsInitialPrompts ? "1" : "",
         _defaultPassword.UTF8String ?: "",
+        RLXPrepBootstrapPath.UTF8String,
         NULL);
     if (status != 0) {
-        return rlx_finalization_error(@"prep_bootstrap", status, nil, nil);
+        // The jailbreak works without a password, so this is no reason to stop.
+        NSString *message = [NSString stringWithFormat:@"phase=prep_bootstrap status=%s", jbstatus_string(status)];
+        rlx_engine_log(RLX_ENGINE_LOG_WARNING, RLXBootstrapFinalizationLogCategory, message.UTF8String);
     }
-    if (_defaultPassword) {
-        rlx_log_finalization(@"phase=set_default_password completed");
-    }
-
-    rlx_log_finalization(@"phase=install_irisin begin");
-    NSError *error = [RLXBootstrapFinalizer installBundledPackageNamed:@"irisin" resourceBundle:_resourceBundle];
-    if (!error) {
-        error = [RLXBootstrapFinalizer writeRecommendationsForPackage:@"irisin" resourceBundle:_resourceBundle];
-    }
-    if (error) {
-        return error;
-    }
-
-    rlx_log_finalization(@"phase=install_umbra begin");
-    error = [RLXBootstrapFinalizer installBundledPackageNamed:@"umbra" resourceBundle:_resourceBundle];
-    if (error) {
-        return error;
-    }
-
-    NSFileManager *fileManager = NSFileManager.defaultManager;
-    for (NSString *path in @[
-             @"/var/mobile/Library/SplashBoard/Snapshots/com.roothide.manager",
-             @"/var/mobile/Library/SplashBoard/Snapshots/wiki.qaq.umbra",
-             @"/var/mobile/Library/SplashBoard/Snapshots/wiki.qaq.irisin",
-         ]) {
-        [fileManager removeItemAtPath:path error:nil];
-    }
-    return nil;
 }
 
+/// Points links at the root's new path. The first packages bring the tools for it.
 - (nullable NSError *)updateBootstrapLinks {
     rlx_log_finalization(@"phase=update_symlinks begin");
     for (NSString *path in @[ @"/bin/sh", @"/usr/bin/sh" ]) {
@@ -280,6 +308,12 @@ static NSError *rlx_finalization_error(NSString *phase,
         }
     }
 
+    NSFileManager *fileManager = NSFileManager.defaultManager;
+    if (![fileManager fileExistsAtPath:[self pathInRoot:@"/bin/sh"]]
+        || ![fileManager fileExistsAtPath:[self pathInRoot:@"/usr/bin/find"]]) {
+        rlx_log_finalization(@"phase=update_symlinks skipped, no shell or find yet");
+        return nil;
+    }
     int status = exec_cmd_trusted(JBROOT_PATH("/bin/sh"), "/usr/libexec/updatelinks.sh", NULL);
     if (status != 0) {
         return rlx_finalization_error(@"updatelinks", status, nil, nil);
@@ -364,13 +398,10 @@ static NSError *rlx_finalization_error(NSString *phase,
     }
 
     NSString *unpackedPath = [_temporaryDirectoryURL.path stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
-    int status = exec_cmd_trusted(JBROOT_PATH("/usr/bin/dpkg-deb"),
-                                  "-R",
-                                  rlx_rootfs_path(package).fileSystemRepresentation,
-                                  rlx_rootfs_path(unpackedPath).fileSystemRepresentation,
-                                  NULL);
+    NSString *output = nil;
+    int status = rlx_run_icli(@[ @"pkg", @"extract", package, unpackedPath ], &output);
     if (status != 0) {
-        return rlx_finalization_error(@"unpack_libroot", status, nil, nil);
+        return rlx_finalization_error(@"unpack_libroot", status, output, nil);
     }
 
     NSString *source = [unpackedPath stringByAppendingPathComponent:@"/var/jb/usr/lib/libroot.dylib"];
@@ -388,23 +419,11 @@ static NSError *rlx_finalization_error(NSString *phase,
     if (!package) {
         return rlx_finalization_error(@"locate_package", ENOENT, [NSString stringWithFormat:@"package=%@", name], nil);
     }
-    NSString *rootfsPackage = rlx_rootfs_path(package);
 
-    NSString *commandOutput = nil;
-    int status;
-    if (getuid() == 0) {
-        status = rlx_install_package(rootfsPackage, &commandOutput);
-    } else {
-        status = exec_cmd(JBROOT_PATH("/basebin/jbctl"),
-                          "internal",
-                          "install_pkg",
-                          rootfsPackage.fileSystemRepresentation,
-                          NULL);
-    }
+    NSString *output = nil;
+    int status = rlx_run_icli(@[ @"pkg", @"install", package ], &output);
     if (status != 0) {
-        NSString *detail = commandOutput.length
-            ? [NSString stringWithFormat:@"package=%@\ndpkg_output=%@", name, commandOutput]
-            : [NSString stringWithFormat:@"package=%@", name];
+        NSString *detail = [NSString stringWithFormat:@"package=%@\nicli_output=%@", name, output ?: @""];
         return rlx_finalization_error(@"install_package", status, detail, nil);
     }
     return nil;
@@ -441,7 +460,7 @@ static NSError *rlx_finalization_error(NSString *phase,
     NSString *rootPath = [self pathInRoot:path];
     struct stat attributes = {0};
     if (lstat(rootPath.fileSystemRepresentation, &attributes) != 0) {
-        return errno ?: EIO;
+        return errno == ENOENT ? 0 : errno;
     }
     if (!S_ISLNK(attributes.st_mode)) {
         return 0;

@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Check a bootstrap archive on the Mac, before anything runs it.
+"""Check the archive that a new jailbreak root starts from, on the Mac.
 
-usage: check-bootstrap.py <bootstrap.tar.zst | bootstrap.tar>
+usage: check-bootstrap.py <root.tar>
 
-Covers the code signatures, the platform, the setuid programs, sudo and its
-rules, and whether every library resolves. It cannot tell whether a device
-accepts the files: that needs a run in the guest.
+Covers what the engine and BaseBin need by path, the owners and permissions,
+the code signatures, the platform, and whether every library resolves. It
+cannot tell whether a device accepts the files: that needs a run in the guest.
 """
 
 import os
-import plistlib
 import re
 import subprocess
 import sys
@@ -20,34 +19,19 @@ from concurrent.futures import ThreadPoolExecutor
 MACHO_MAGIC = (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf")
 PLATFORM_IOS = "2"
 
-# Every setuid program, all root:root. One more or one less is an error.
-SETUID = {f"usr/bin/{name}" for name in ("chpass", "login", "newgrp", "passwd", "quota", "su", "sudo")}
-
-# What the engine and BaseBin call by path.
-REQUIRED = [
-    "bin/sh",
-    "prep_bootstrap.sh",
-    "usr/bin/apt-get",
-    "usr/bin/dpkg",
-    "usr/bin/dpkg-deb",
-    "usr/bin/killall",
-    "usr/bin/launchctl",
-    "usr/bin/uialert",
-    "usr/bin/uicache",
-    "usr/lib/libroothide.dylib",
-    "usr/lib/roothideinit.dylib",
-    "var/lib/dpkg/status",
-    *sorted(SETUID),
-]
-
-# Without these, a setuid program stays in a sandbox or loses its libraries.
-SUDO_ENTITLEMENTS = [
-    "platform-application",
-    "com.apple.private.security.no-container",
-    "com.apple.private.security.no-sandbox",
-    "com.apple.private.skip-library-validation",
-]
-SUDO_RULE = r"%mobile\s+ALL\s*=\s*\(ALL(:ALL)?\)\s+ALL"
+# What the engine and BaseBin use by path, with its mode and owner.
+REQUIRED = {
+    "Library/LaunchDaemons": (0o755, 0),
+    "Library/dpkg/info": (0o755, 0),
+    "Library/dpkg/status": (0o644, 0),
+    "prep_bootstrap.sh": (0o755, 0),
+    "tmp": (0o1777, 0),
+    "usr/lib/libroothide.dylib": (0o755, 0),
+    "usr/lib/libvrootapi.dylib": (0o755, 0),
+    "usr/lib/roothideinit.dylib": (0o755, 0),
+    "var/mobile": (0o755, 501),
+    "var/mobile/Library/Preferences": (0o755, 501),
+}
 
 errors = []
 
@@ -61,50 +45,24 @@ def output(*command):
     return subprocess.run(command, capture_output=True).stdout.decode(errors="replace")
 
 
-def member_path(name):
-    return name[2:] if name.startswith("./") else name
-
-
-def read_members(tar_path):
+def check_members(tar_path):
     with tarfile.open(tar_path) as archive:
-        return {member_path(member.name): member for member in archive}
+        members = {member.name: member for member in archive}
+    for path, (mode, owner) in REQUIRED.items():
+        member = members.get(path)
+        if member is None:
+            errors.append(f"missing: {path}")
+            continue
+        found = (member.mode, member.uid, member.gid)
+        check(found == (mode, owner, owner), f"{path} is {found[0]:o} {found[1]}:{found[2]}, not {mode:o} {owner}:{owner}")
+    for path, member in members.items():
+        check(not member.mode & 0o6000, f"setuid or setgid: {path}")
 
 
-def check_members(members):
-    setuid = {path for path, member in members.items() if member.isfile() and member.mode & 0o6000}
-    for path in sorted(setuid - SETUID):
-        errors.append(f"unexpected setuid or setgid file: {path}")
-    for path in sorted(SETUID & members.keys()):
-        member = members[path]
-        check(
-            member.mode & 0o7777 == 0o4755 and member.uid == 0 and member.gid == 0,
-            f"{path} is {member.mode & 0o7777:o} {member.uid}:{member.gid}, not 4755 0:0",
-        )
-
-
-def check_required(root):
-    for path in REQUIRED:
-        check(os.path.lexists(os.path.join(root, path)), f"missing: {path}")
-
-
-def check_text_files(root):
-    rules = ""
-    folder = os.path.join(root, "etc/sudoers.d")
-    names = [os.path.join(root, "etc/sudoers")]
-    if os.path.isdir(folder):
-        names += [os.path.join(folder, name) for name in sorted(os.listdir(folder))]
-    for name in names:
-        if os.path.isfile(name):
-            with open(name, errors="replace") as file:
-                rules += file.read() + "\n"
-    check(re.search(rf"^\s*{SUDO_RULE}\s*$", rules, re.M), "sudoers has no rule that lets mobile use sudo")
-
-    status = os.path.join(root, "var/lib/dpkg/status")
-    if os.path.isfile(status):
-        with open(status, errors="replace") as file:
-            packages = re.findall(r"^Package: (\S+)$", file.read(), re.M)
-        check(packages, "the dpkg database is empty")
-        check("sileo" not in packages, "Sileo is installed, only Irisin is allowed")
+def check_database(root):
+    with open(os.path.join(root, "Library/dpkg/status")) as file:
+        packages = re.findall(r"^Package: (\S+)$", file.read(), re.M)
+    check(packages == ["roothide"], f"the dpkg database lists {packages}, not only roothide")
 
 
 def find_machos(root):
@@ -169,54 +127,31 @@ def check_machos(root):
         files = list(pool.map(inspect, find_machos(root)))
     check(files, "no Mach-O file in the archive")
 
-    sudo_rpaths = [rpath for file in files if file["path"].endswith("/usr/bin/sudo") for rpath in file["rpaths"]]
     for file in files:
         name = os.path.relpath(file["path"], root)
         check(file["signature"], f"bad signature: {name}: {file['reason'].replace(root + '/', '')}")
         check(file["platforms"] == {PLATFORM_IOS}, f"not built for iOS: {name}: {sorted(file['platforms'])}")
-        # sudo loads its plugins, so they use its search paths.
-        plugin = name.startswith("usr/libexec/sudo/")
-        rpaths = file["rpaths"] + ([path.replace("@loader_path", os.path.join(root, "usr/bin")) for path in sudo_rpaths] if plugin else [])
         for library in sorted(file["libraries"]):
-            check(resolves(root, os.path.dirname(file["path"]), library, rpaths), f"unresolved library: {name}: {library}")
+            check(resolves(root, os.path.dirname(file["path"]), library, file["rpaths"]), f"unresolved library: {name}: {library}")
     return len(files)
-
-
-def check_sudo(root):
-    for name in ("usr/bin/sudo", "usr/bin/su"):
-        path = os.path.join(root, name)
-        if not os.path.isfile(path):
-            continue
-        data = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", path], capture_output=True).stdout
-        entitlements = plistlib.loads(data) if data.strip() else {}
-        for key in SUDO_ENTITLEMENTS:
-            check(entitlements.get(key) is True, f"{name} lacks the entitlement {key}")
 
 
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__.strip())
     archive = sys.argv[1]
+    check_members(archive)
     with tempfile.TemporaryDirectory(prefix="relaxinbase-bootstrap.") as work:
-        tar_path = archive
-        if archive.endswith(".zst"):
-            tar_path = os.path.join(work, "bootstrap.tar")
-            subprocess.run(["zstd", "-dqo", tar_path, archive], check=True)
-        root = os.path.realpath(os.path.join(work, "root"))
-        os.mkdir(root)
-        members = read_members(tar_path)
-        subprocess.run(["tar", "-xf", tar_path, "-C", root], check=True)
-        check_required(root)
-        check_members(members)
-        check_text_files(root)
+        root = os.path.realpath(work)
+        subprocess.run(["tar", "-xf", archive, "-C", root], check=True)
+        check_database(root)
         count = check_machos(root)
-        check_sudo(root)
 
     for error in errors:
         print(f"error: {error}", file=sys.stderr)
     if errors:
         sys.exit(1)
-    print(f"Bootstrap is sound: {count} signed iOS binaries, {len(SETUID)} setuid programs, every library resolves.")
+    print(f"The root archive is sound: {count} signed iOS binaries, every library resolves.")
 
 
 main()

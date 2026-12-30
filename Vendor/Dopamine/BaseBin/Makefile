@@ -163,6 +163,7 @@ codesign-basebin: subprojects
 	@$(CODESIGN) $(CODESIGN_FLAGS) --entitlements boomerang/entitlements.plist .build/boomerang
 	@$(CODESIGN) $(CODESIGN_FLAGS) --entitlements bootstrapper/entitlements.plist .build/bootstrapper
 	@$(CODESIGN) $(CODESIGN_FLAGS) --entitlements idownloadd/entitlements.plist .build/idownloadd
+	@$(CODESIGN) $(CODESIGN_FLAGS) --entitlements icli.entitlements .build/icli
 	@$(CODESIGN) $(CODESIGN_FLAGS) --entitlements jailbreakd/entitlements.plist .build/jailbreakd
 	@$(CODESIGN) $(CODESIGN_FLAGS) --entitlements hookd/entitlements.plist .build/hookd
 	@$(CODESIGN) $(CODESIGN_FLAGS) --entitlements jbctl/entitlements.plist .build/jbctl
@@ -179,6 +180,7 @@ codesign-basebin: subprojects
 		.build/watchdoghook.dylib \
 		.build/boomerang \
 		.build/bootstrapper \
+		.build/icli \
 		.build/idownloadd \
 		.build/jailbreakd \
 		.build/hookd \

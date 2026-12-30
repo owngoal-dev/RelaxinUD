@@ -285,21 +285,20 @@ static NSError *_Nullable rlx_execute_post_jailbreak_action(
                 ^int {
                     NSString *daemonPath = nil;
                     label = rlx_installed_idownload_label(&daemonPath);
-                    const char *launchctlPath = JBROOT_PATH("/usr/bin/launchctl");
-                    if (!label || !daemonPath || !launchctlPath) {
+                    const char *icliPath = JBROOT_PATH("/basebin/icli");
+                    if (!label || !daemonPath || !icliPath) {
                         return ENOENT;
                     }
-                    NSString *serviceTarget = [@"system/" stringByAppendingString:label];
 
                     if (enabled) {
-                        int enableStatus = exec_cmd_trusted(launchctlPath, "enable", serviceTarget.UTF8String, NULL);
+                        int enableStatus = exec_cmd(icliPath, "svc", "enable", label.UTF8String, NULL);
                         return enableStatus == 0
-                            ? exec_cmd(launchctlPath, "load", daemonPath.fileSystemRepresentation, NULL)
+                            ? exec_cmd(icliPath, "svc", "load", daemonPath.fileSystemRepresentation, NULL)
                             : enableStatus;
                     }
 
-                    int unloadStatus = exec_cmd(launchctlPath, "unload", daemonPath.fileSystemRepresentation, NULL);
-                    int disableStatus = exec_cmd_trusted(launchctlPath, "disable", serviceTarget.UTF8String, NULL);
+                    int unloadStatus = exec_cmd(icliPath, "svc", "unload", daemonPath.fileSystemRepresentation, NULL);
+                    int disableStatus = exec_cmd(icliPath, "svc", "disable", label.UTF8String, NULL);
                     return unloadStatus != 0 ? unloadStatus : disableStatus;
                 },
                 NULL);

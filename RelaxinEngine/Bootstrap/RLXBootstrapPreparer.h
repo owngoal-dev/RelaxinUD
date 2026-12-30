@@ -16,8 +16,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 - (instancetype)initWithKernelAccess:(nullable RLXKernelAccess *)kernelAccess
                tweakInjectionEnabled:(BOOL)tweakInjectionEnabled
-                      resourceBundle:(NSBundle *)resourceBundle
-               temporaryDirectoryURL:(NSURL *)temporaryDirectoryURL NS_DESIGNATED_INITIALIZER;
+                      resourceBundle:(NSBundle *)resourceBundle NS_DESIGNATED_INITIALIZER;
 - (instancetype)init NS_UNAVAILABLE;
 + (instancetype)new NS_UNAVAILABLE;
 

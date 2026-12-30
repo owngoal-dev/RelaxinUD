@@ -5,8 +5,8 @@
 #
 # Reads the Git index, so stage new files first. Every product given is a file
 # or a directory. Its Mach-O files, also those inside tar and deb archives, are
-# checked for the same names. Irisin and Umbra come from their own releases and
-# know other platforms, so only the names of exploits count there.
+# checked for the same names. Irisin comes from its own release and knows other
+# platforms, so only the names of exploits count there.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -76,7 +76,7 @@ check_product() {
                     tar -xf "$file" -C "$unpacked"
                 fi
                 case "${file##*/}" in
-                    irisin.deb | umbra.deb) names="$EXPLOIT_NAMES" ;;
+                    irisin.deb) names="$EXPLOIT_NAMES" ;;
                     *) names="$2" ;;
                 esac
                 check_product "$unpacked" "$names"

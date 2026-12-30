@@ -4,7 +4,7 @@ DEFINES_MODULE = YES
 SUPPORTED_PLATFORMS = iphoneos
 
 // BaseBin headers and libraries
-HEADER_SEARCH_PATHS = $(inherited) "$(SRCROOT)/RelaxinEngine" "$(RELAXIN_BASEBIN_INCLUDE_DIR)" "$(SRCROOT)/Vendor/zstd/lib"
+HEADER_SEARCH_PATHS = $(inherited) "$(SRCROOT)/RelaxinEngine" "$(RELAXIN_BASEBIN_INCLUDE_DIR)"
 LIBRARY_SEARCH_PATHS = $(inherited) "$(RELAXIN_BASEBIN_LIBRARY_DIR)"
 
 // Linker flags

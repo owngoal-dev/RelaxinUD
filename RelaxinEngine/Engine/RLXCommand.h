@@ -16,4 +16,8 @@ NS_ASSUME_NONNULL_BEGIN
 FOUNDATION_EXTERN __attribute__((visibility("hidden"))) int rlx_run_command(char *const _Nonnull arguments[_Nonnull],
                                                                             NSString *_Nullable *_Nullable output);
 
+/// Runs `icli` from BaseBin the same way. It takes real paths, not paths inside the root.
+FOUNDATION_EXTERN __attribute__((visibility("hidden"))) int rlx_run_icli(NSArray<NSString *> *arguments,
+                                                                         NSString *_Nullable *_Nullable output);
+
 NS_ASSUME_NONNULL_END
