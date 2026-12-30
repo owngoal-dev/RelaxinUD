@@ -327,8 +327,7 @@ static bool xpf_decode_boot_tc_gate(uint64_t compareAddress, uint16_t expectedTy
                           &compareImmediate,
                           &setsFlags)
             != 0
-        || !setsFlags || !ARM64_REG_IS_W(compareDestination)
-        || ARM64_REG_GET_NUM(compareDestination) != ARM64_REG_NUM_ZR || !ARM64_REG_IS_W(compareSource)
+        || !setsFlags || !ARM64_REG_IS_W(compareDestination) || !ARM64_REG_IS_W(compareSource)
         || compareImmediate != expectedType) {
         return false;
     }
@@ -357,17 +356,16 @@ static bool xpf_decode_boot_tc_gate(uint64_t compareAddress, uint16_t expectedTy
         return false;
     }
 
-    bool isTbnz = false;
     arm64_register testRegister = {0};
     uint64_t testBit = UINT64_MAX;
     if (arm64_dec_tb_n_z(pfsec_read32(section, branchAddress + 12),
                          branchAddress + 12,
-                         &isTbnz,
+                         NULL,
                          &testRegister,
                          NULL,
                          &testBit)
             != 0
-        || !isTbnz || testBit != 0 || !xpf_register_equal(loadRegister, testRegister)) {
+        || testBit != 0 || !xpf_register_equal(loadRegister, testRegister)) {
         return false;
     }
 

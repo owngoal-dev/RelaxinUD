@@ -159,17 +159,45 @@ uint64_t pfsec_arm64_resolve_adrp_ldr_str_add_reference_auto(PFSection *section,
     return pfsec_arm64_resolve_adrp_ldr_str_add_reference(section, adrpAddr, ldrStrAddAddr);
 }
 
+static int pfsec_read_vmaddr_anywhere(PFSection *section, uint64_t vmaddr, void *outBuf, size_t size) {
+    if (pfsec_read_at_address(section, vmaddr, outBuf, size) == 0) {
+        return 0;
+    }
+
+    MachO *macho = pfsec_get_macho(section);
+    if (macho) {
+        return macho_read_at_vmaddr(macho, vmaddr, size, outBuf);
+    }
+
+    DyldSharedCache *sharedCache = pfsec_get_dsc(section);
+    if (sharedCache) {
+        return dsc_read_from_vmaddr(sharedCache, vmaddr, size, outBuf);
+    }
+
+    return -1;
+}
+
 uint64_t pfsec_arm64_resolve_stub(PFSection *section, uint64_t stubAddr) {
-    // A stub is usually:
-    // adrp x16, ?
-    // ldr x16, ?
-    // br x16
+    // Classic 3-instruction stub:
+    //   adrp x16, #page
+    //   ldr  x16, [x16, #off]
+    //   br   x16
+    //
+    // arm64e __auth_stubs 4-instruction stub:
+    //   adrp x17, #page
+    //   add  x17, x17, #off
+    //   ldr  x16, [x17]
+    //   braa x16, x17
+    uint32_t inst[4] = {0};
+    bool has4 = (pfsec_read_vmaddr_anywhere(section, stubAddr, inst, sizeof(inst)) == 0);
+    bool has3 = has4 || (pfsec_read_vmaddr_anywhere(section, stubAddr, inst, 3 * sizeof(uint32_t)) == 0);
+    if (!has3) {
+        return stubAddr;
+    }
 
-    // First, check if what we have actually is a stub
-    uint32_t inst[3];
-    pfsec_read_at_address(section, stubAddr, inst, sizeof(inst));
+    uint64_t ptrAddr = 0;
 
-    uint32_t stubInst[3], stubMask[3];
+    uint32_t stubInst[3] = {0}, stubMask[3] = {0};
     arm64_gen_adr_p(OPT_BOOL(true), OPT_UINT64_NONE, OPT_UINT64_NONE, ARM64_REG_X(16), &stubInst[0], &stubMask[0]);
     arm64_gen_ldr_imm(0,
                       LDR_STR_TYPE_UNSIGNED,
@@ -178,26 +206,53 @@ uint64_t pfsec_arm64_resolve_stub(PFSection *section, uint64_t stubAddr) {
                       OPT_UINT64_NONE,
                       &stubInst[1],
                       &stubMask[1]);
-    stubInst[2] = 0xd61f0200;
+    stubInst[2] = 0xd61f0200; // br x16
     stubMask[2] = 0xffffffff;
 
-    if ((inst[0] & stubMask[0]) == stubInst[0] || (inst[1] & stubMask[1]) == stubInst[1]
-        || (inst[2] & stubMask[2]) == stubInst[2]) {
-        // This is a stub, resolve it
-        uint64_t ptrAddr = pfsec_arm64_resolve_adrp_ldr_str_add_reference(section, stubAddr, stubAddr + 4);
-        if (ptrAddr) {
-            uint64_t targetAddr = 0;
+    if ((inst[0] & stubMask[0]) == stubInst[0] && (inst[1] & stubMask[1]) == stubInst[1]
+        && (inst[2] & stubMask[2]) == stubInst[2]) {
+        uint64_t adrpTarget = 0;
+        uint64_t ldrImm = 0;
+        if (arm64_dec_adr_p(inst[0], stubAddr, &adrpTarget, NULL, NULL) == 0
+            && arm64_dec_ldr_imm(inst[1], NULL, NULL, &ldrImm, NULL, NULL) == 0) {
+            ptrAddr = adrpTarget + ldrImm;
+        }
+    } else if (has4) {
+        uint32_t authStubInst[4] = {0}, authStubMask[4] = {0};
+        arm64_gen_adr_p(OPT_BOOL(true),
+                        OPT_UINT64_NONE,
+                        OPT_UINT64_NONE,
+                        ARM64_REG_X(17),
+                        &authStubInst[0],
+                        &authStubMask[0]);
+        arm64_gen_add_imm(ARM64_REG_X(17), ARM64_REG_X(17), OPT_UINT64_NONE, &authStubInst[1], &authStubMask[1]);
+        arm64_gen_ldr_imm(0,
+                          LDR_STR_TYPE_UNSIGNED,
+                          ARM64_REG_X(16),
+                          ARM64_REG_X(17),
+                          OPT_UINT64(0),
+                          &authStubInst[2],
+                          &authStubMask[2]);
+        authStubInst[3] = 0xd71f0a11; // braa x16, x17
+        authStubMask[3] = 0xffffffff;
 
-            MachO *macho = pfsec_get_macho(section);
-            if (macho) {
-                macho_read_at_vmaddr(macho, ptrAddr, sizeof(targetAddr), &targetAddr);
-            } else {
-                DyldSharedCache *sharedCache = pfsec_get_dsc(section);
-                if (sharedCache) {
-                    dsc_read_from_vmaddr(sharedCache, ptrAddr, sizeof(targetAddr), &targetAddr);
-                }
+        if ((inst[0] & authStubMask[0]) == authStubInst[0] && (inst[1] & authStubMask[1]) == authStubInst[1]
+            && (inst[2] & authStubMask[2]) == authStubInst[2] && (inst[3] & authStubMask[3]) == authStubInst[3]) {
+            uint64_t adrpTarget = 0;
+            uint16_t addImm = 0;
+            if (arm64_dec_adr_p(inst[0], stubAddr, &adrpTarget, NULL, NULL) == 0
+                && arm64_dec_add_imm(inst[1], NULL, NULL, &addImm) == 0) {
+                ptrAddr = adrpTarget + (uint64_t)addImm;
             }
+        }
+    }
 
+    if (ptrAddr) {
+        uint64_t targetAddr = 0;
+        if (pfsec_read_vmaddr_anywhere(section, ptrAddr, &targetAddr, sizeof(targetAddr)) == 0 && targetAddr) {
+            if (section->pointerDecoder) {
+                targetAddr = section->pointerDecoder(section, ptrAddr, targetAddr);
+            }
             return targetAddr;
         }
     }
