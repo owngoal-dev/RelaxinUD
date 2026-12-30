@@ -56,11 +56,11 @@
         [diagnostic appendKey:@"offset_table" boolValue:offsetProfile != nil];
         [diagnostic appendStatus:status];
         [diagnostic appendKey:@"access" boolValue:kernelAccess.active];
-        [diagnostic appendKernelStateMayBeDirty:YES];
+        [diagnostic appendKernelStateMayBeDirty:NO];
         return [RLXEngineError errorWithCode:RLXEngineErrorCodeKernelAccessUnavailable
                                  description:@"Kernel access could not be built."
                                failureReason:@"Kernel access did not become active."
-                          recoverySuggestion:@"Reboot the device before trying again."
+                          recoverySuggestion:rlx_kernel_access_recovery_suggestion(NO)
                                   diagnostic:diagnostic];
     }
 
