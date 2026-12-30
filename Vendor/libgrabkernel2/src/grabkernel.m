@@ -122,13 +122,13 @@ kernelcacheIdentityFromManifest(NSData *buildManifestData,
         unsigned long long manifestChipID = 0;
         unsigned long long manifestBoardID = 0;
         BOOL matchesHardwareIdentity =
-            expectedChipID && expectedBoardID
+            expectedChipID != nil && expectedBoardID != nil
             && manifestIntegerValue(identity[@"ApChipID"], &manifestChipID)
             && manifestIntegerValue(identity[@"ApBoardID"], &manifestBoardID)
             && manifestChipID == expectedChipID.unsignedLongLongValue
             && manifestBoardID == expectedBoardID.unsignedLongLongValue;
         BOOL matchesBoardConfiguration =
-            !expectedChipID && !expectedBoardID
+            expectedChipID == nil && expectedBoardID == nil
             && [identity[@"Info"][@"DeviceClass"] isEqualToString:boardconfig.lowercaseString];
         if (matchesHardwareIdentity || matchesBoardConfiguration) {
             NSDictionary<NSString *, id> *kernelcache =

@@ -8,7 +8,7 @@
 import Foundation
 import RelaxinEngine
 
-struct RelaxinRuntime {
+struct RelaxinRuntime: @unchecked Sendable {
     let environment: RLXRuntimeEnvironment
 
     static let native = RelaxinRuntime(environment: .default)

@@ -35,6 +35,7 @@ char *resolvePath(char *pathToResolve) {
     }
 }
 
+#ifdef __arm64e__
 extern int posix_spawnattr_set_ptrauth_task_port_np(posix_spawnattr_t *__restrict attr, mach_port_t port);
 
 static int spawnPacChild(int argc, char *argv[]) {
@@ -116,6 +117,7 @@ static int spawnPacChild(int argc, char *argv[]) {
     }
     return INJECT_NO_CHILD;
 }
+#endif
 
 int main(int argc, char *argv[], char *envp[]) {
     @autoreleasepool {

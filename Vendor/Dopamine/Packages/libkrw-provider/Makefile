@@ -1,7 +1,7 @@
 TARGET = libkrw-relaxin.dylib
 DEB_ARCH ?= iphoneos-arm64e
 CC = clang
-CFLAGS = -I../../BaseBin/.include -Isrc -isysroot $(shell xcrun --sdk $(PLATFORM_SDK) --show-sdk-path) $(ARCH_FLAGS) $(MIN_VERSION_FLAG) -fobjc-arc -O2
+CFLAGS = -Wall -I../../BaseBin/.include -Isrc -isysroot $(shell xcrun --sdk $(PLATFORM_SDK) --show-sdk-path) $(ARCH_FLAGS) $(MIN_VERSION_FLAG) -fobjc-arc -O2
 LDFLAGS = -dynamiclib -rpath @loader_path/.jbroot/usr/lib -L../../BaseBin/.build -ljailbreak
 
 all: $(TARGET) sign

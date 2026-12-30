@@ -1,6 +1,8 @@
 #ifndef ELLEKIT_HOOKD
 #define ELLEKIT_HOOKD
 
+#include <stdint.h>
+
 /* 0 exposes the Frida memory API; 1 restores the legacy syscall and thread hooks. */
 #ifndef RELAXIN_LEGACY_FRIDA_HOOKS
 #define RELAXIN_LEGACY_FRIDA_HOOKS 0

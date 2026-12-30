@@ -504,7 +504,7 @@ int xpf_start_with_image_paths(const char *kernelPath, const char *optSptmPath, 
                                                            strlen(versionSearchString),
                                                            sizeof(uint8_t));
     pfmetric_run(gXPF.kernelConstSection, versionMetric, ^(uint64_t vmaddr, bool *stop) {
-        int r = pfsec_read_string(gXPF.kernelConstSection, vmaddr, &gXPF.kernelVersionString);
+        (void)pfsec_read_string(gXPF.kernelConstSection, vmaddr, &gXPF.kernelVersionString);
         *stop = true;
     });
     pfmetric_free(versionMetric);
@@ -516,7 +516,7 @@ int xpf_start_with_image_paths(const char *kernelPath, const char *optSptmPath, 
                                                                  strlen(infoPlistString),
                                                                  sizeof(uint8_t));
         pfmetric_run(gXPF.kernelInfoPlistSection, infoPlistMetric, ^(uint64_t vmaddr, bool *stop) {
-            int r = pfsec_read_string(gXPF.kernelInfoPlistSection, vmaddr, &gXPF.kernelInfoPlist);
+            (void)pfsec_read_string(gXPF.kernelInfoPlistSection, vmaddr, &gXPF.kernelInfoPlist);
             *stop = true;
         });
         pfmetric_free(infoPlistMetric);
@@ -695,8 +695,6 @@ xpc_object_t xpf_construct_offset_dictionary(const char *sets[]) {
         xpc_release(offsetDictionary);
         return NULL;
     }
-
-    uint32_t setCount = (sizeof(gSets) / sizeof(XPFSet *));
 
     for (int i = 0; sets[i]; i++) {
         bool foundUnsupported = false;

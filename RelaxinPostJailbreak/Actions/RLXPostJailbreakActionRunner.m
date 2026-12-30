@@ -112,7 +112,7 @@ static NSString *rlx_post_jailbreak_diagnostic(RLXPostJailbreakAction action,
         [@"action=" stringByAppendingString:identifier],
         [@"phase=" stringByAppendingString:phase],
     ]];
-    if (status) {
+    if (status != nil) {
         [lines addObject:[NSString stringWithFormat:@"status=%s", jbstatus_string(status.intValue)]];
     }
     return [lines componentsJoinedByString:@"\n"];

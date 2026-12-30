@@ -12,6 +12,7 @@ CFLAGS := \
 	-F../_external/frameworks \
 	-Iprivate/include \
 	-fobjc-arc \
+	-Wall \
 	-DTHEOS_LEAN_AND_MEAN \
 	-DDEBUG=$(DEBUG) \
 	-O2

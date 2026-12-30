@@ -131,11 +131,12 @@
         return err(@"Server does not support range requests!");
     }
 
-    self->_size = response.expectedContentLength;
-    if (self->_size == NSURLResponseUnknownLength) {
+    long long expectedLength = response.expectedContentLength;
+    if (expectedLength == NSURLResponseUnknownLength || expectedLength < 0) {
         log(@"Size is unknown!");
         return err(@"Size is unknown!");
     }
+    self->_size = (NSUInteger)expectedLength;
 
     if (self->_size == 0) {
         log(@"Size is zero!");
@@ -231,7 +232,7 @@
     self->_fileHeaders = [[NSMutableDictionary alloc] initWithCapacity:self->_centralDirectoryCount];
 
     zip_central_directory_file_header* current = &self->_centralDirectory[0];
-    for (int i = 0; i < self->_centralDirectoryCount; i++) {
+    for (NSUInteger i = 0; i < self->_centralDirectoryCount; i++) {
         if (current->signature != ZIP_CENTRAL_DIRECTORY_FILE_HEADER_SIGNATURE) {
             log(@"Central directory signature is invalid!");
             log(@"Signature: %x", current->signature);
@@ -293,13 +294,14 @@
             requiredZip64ExtraFieldSize += sizeof(uint32_t);
         }
 
-        zip_extra_field* end = zip_first_extra_field(fileHeader) + fileHeader->extra_field_length;
+        const uint8_t* extraFieldEnd = (const uint8_t*)zip_first_extra_field(fileHeader) + fileHeader->extra_field_length;
         zip_extra_field* current = zip_first_extra_field(fileHeader);
 
-        while (current < end) {
-            if (current->data_size + sizeof(zip_extra_field) > end - current) {
+        while ((const uint8_t*)current < extraFieldEnd) {
+            size_t remaining = (size_t)(extraFieldEnd - (const uint8_t*)current);
+            if (sizeof(zip_extra_field) > remaining || current->data_size > remaining - sizeof(zip_extra_field)) {
                 log(@"Extra field size is too large!");
-                return err(@"Extra field size is too large! Expected at most %lu, got %u", end - current, current->data_size);
+                return err(@"Extra field size is too large! Expected at most %zu, got %u", remaining, current->data_size);
             }
             if (current->header_id == ZIP_EXTRA_FIELD_ZIP64_HEADER_ID) {
                 zip_extra_field_zip64* zip64ExtraField = (zip_extra_field_zip64*)current;
@@ -333,7 +335,6 @@
                 if (diskNumberStart == UINT16_MAX) {
                     diskNumberStart = *(uint32_t*)currentField;
                     log(@"New disk number start: %u", diskNumberStart);
-                    currentField += sizeof(uint32_t);
                 }
 
                 break;
@@ -342,7 +343,7 @@
             current = zip_next_extra_field(current);
         }
 
-        if (current == end) {
+        if ((const uint8_t*)current >= extraFieldEnd) {
             log(@"ZIP64 extra field not found!");
             return err(@"ZIP64 extra field not found!");
         }

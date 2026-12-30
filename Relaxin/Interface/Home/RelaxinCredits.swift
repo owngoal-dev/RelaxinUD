@@ -11,15 +11,15 @@ enum RelaxinCredits {
     static let discordURL = URL(string: "https://discord.gg/vqhDEep2mN")!
     static let ownGoalStudioPicksURL = URL(string: "https://owngoal.dev")!
 
-    private struct Entry {
+    private struct Entry: Sendable {
         let name: String
         let destination: URL?
-        let style: (String) -> String
+        let style: @Sendable (String) -> String
 
         init(
             _ name: String,
             destination: URL? = nil,
-            style: @escaping (String) -> String = TerminalStyle.accent
+            style: @escaping @Sendable (String) -> String = TerminalStyle.accent
         ) {
             self.name = name
             self.destination = destination
