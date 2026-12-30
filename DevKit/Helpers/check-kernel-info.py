@@ -98,6 +98,24 @@ def test_passes():
                 compile_c(physrw_test, *physrw_flags, *architecture, *physrw_code)
                 if subprocess.run([physrw_test]).returncode != 0:
                     return False
+
+        (include_dir / "libjailbreak").symlink_to(SOURCES)
+        forkfix_test = Path(directory) / "forkfix-test"
+        launchdhook_src = ROOT / "Vendor/Dopamine/BaseBin/launchdhook/src"
+        forkfix_code = [
+            ROOT / "DevKit/Helpers/check-forkfix.c",
+            launchdhook_src / "jbserver/fork_fix_reprotect.c",
+        ]
+        forkfix_flags = [
+            "-fsanitize=address,undefined",
+            f"-I{include_dir}",
+            f"-I{launchdhook_src}",
+            f"-I{launchdhook_src / 'jbserver'}",
+        ]
+        for architecture in ([], ["-D__arm64e__=1"]):
+            compile_c(forkfix_test, *forkfix_flags, *architecture, *forkfix_code)
+            if subprocess.run([forkfix_test]).returncode != 0:
+                return False
     return True
 
 

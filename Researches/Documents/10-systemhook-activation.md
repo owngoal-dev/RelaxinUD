@@ -232,7 +232,8 @@ flowchart LR
 2. **SPTM 信任租约保护窗口**：当 `gUsesSPTM == true` 时，`ffsys_fork()` 前先通过 `JBSERVER_MACH_FORK_FIX_PREPARE` 在 PID 1 建立引用计数的 `fork_trust_lease`（调用 `cs_fork_trust_prepare`）；`ffsys_fork()` 返回后父进程第一时间调用 `JBSERVER_MACH_FORK_FIX_RESTORE` 归还租约（引用计数归零时调用 `cs_trust_restore`）。
 3. **双管道同步与 `vm_map_entry` 增量对齐**：
    - 子进程向 `childToParentPipe` 写 1 字节后阻塞在 `parentToChildPipe` 的 `ffsys_read`。
-   - 父进程收到通知后发送 `JBSERVER_MACH_FORK_FIX` 携带 `childPID`。PID 1 的 `systemwide_fork_fix`（`jbdomain_systemwide.c:1174-1218`）先单趟扫描 `allproc` 定位父子 `proc` 并校验 `childProc->pptr == parentProc`，然后调用 `cs_allow_invalid(childProc, false)`，再以双指针遍历父子 `vm_map_entry` 链表（步数上限 `16384`，遇并发变化最多重试 4 轮）：对每个区间覆盖一致的子表项，仅按字节差异写回 `PROT`、`MAXPROT`、`USED_FOR_TPRO`（arm64e）与 `XNU_USER_DEBUG`（iOS 16+），并进行读回校验（`fork_fix_write_changed_flag_bytes`）。
+   - 父进程收到通知后发送 `JBSERVER_MACH_FORK_FIX` 携带 `childPID`。PID 1 的 `systemwide_fork_fix`（`jbdomain_systemwide.c`）先单趟扫描 `allproc` 定位父子 `proc` 并校验 `childProc->pptr == parentProc`，然后调用 `cs_allow_invalid(childProc, false)`，再以双指针遍历父子 `vm_map_entry` 链表（步数上限 `16384`，遇并发变化最多重试 4 轮）：对每个区间覆盖一致的子表项，仅按字节差异写回 `PROT`、`MAXPROT`、`USED_FOR_TPRO`（arm64e）与 `XNU_USER_DEBUG`（iOS 16+），并进行读回校验（`fork_fix_write_changed_flag_bytes`）。
+   - **iOS 27+ `hookd` 可执行页重保护（`fork_fix_reprotect.c`）**：在 iOS 27（`xnu-13432+`）上，仅靠直接写回 `vm_map_entry` 标志位仍会在子进程首次执行已改写 COW 代码页时触发 `EXC_BAD_ACCESS` / `SIGBUS (0x32 / KERN_CODESIGN_ERROR)`。`fork_fix_pass()` 在同步标志位的同时收集所有带 `XNU_USER_DEBUG` 且具备可执行权限与可写上限的子表项区间（自动合并相邻同权限区间），随后经 PID 1 的 `hookd` 通道按 `HOOKD_MSG_MAX_SIZE` 分批对子进程执行 `RW -> 原可执行权限` 过渡，使 XNU `vm_map_protect()` 完整建立子进程的页保护状态。
    - 修复成功后父进程写 1 字节唤醒子进程；任意环节失败则写入 `/var/log/forkfix-failures.log` 并 `SIGKILL` 回收子进程。
 
 ### 3.5 专项系统组件协同：`roothidehooks`、`watchdoghook` 与 `idownloadd`
