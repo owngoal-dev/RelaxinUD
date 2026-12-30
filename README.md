@@ -52,7 +52,7 @@ With an offset table, all values come from the table, and the kernelcache and th
 
 ## Building
 
-Relaxin builds for devices only, not for the simulator. You need a Mac with Apple silicon, Xcode 26 or later with its Metal toolchain, and `gtar`, `ldid` and `dpkg-deb` in `PATH`. The build downloads `trustcache` itself.
+Relaxin builds for arm64e devices only, not for arm64 and not for the simulator. BaseBin has both architectures, because its libraries are loaded into arm64 apps as well. You need a Mac with Apple silicon, Xcode 26 or later with its Metal toolchain, and `gtar`, `ldid` and `dpkg-deb` in `PATH`. The build downloads `trustcache` itself.
 
 | Command | Result |
 | --- | --- |

@@ -16,14 +16,6 @@
 
 #include <dlfcn.h>
 
-static BOOL rlx_xpf_kernel_matches_compiled_architecture(BOOL arm64eKernel) {
-#if defined(__arm64e__)
-    return arm64eKernel;
-#else
-    return !arm64eKernel;
-#endif
-}
-
 /* Takes over the reference that XPF returns, so that ARC releases it. */
 static xpc_object_t rlx_xpf_take(xpc_object_t object) {
     if (object)
@@ -145,10 +137,10 @@ static RLXKernelAccessFailure *rlx_xpf_failure(NSString *description,
 
 - (nullable xpc_object_t)offsetsForSets:(NSArray<NSString *> *)requestedSets
                                 failure:(RLXKernelAccessFailure *_Nullable *_Nullable)failure {
-    if (!rlx_xpf_kernel_matches_compiled_architecture(gXPF.kernelIsArm64e)) {
+    if (!gXPF.kernelIsArm64e) {
         if (failure) {
             *failure = rlx_xpf_failure(@"The kernelcache does not fit this device.",
-                                       @"Its architecture is not the one that the app runs with.",
+                                       @"It is not an arm64e kernel, and Relaxin runs on arm64e only.",
                                        ^(RLXEngineDiagnostic *diagnostic) {
                                            [diagnostic appendKey:@"arm64e" boolValue:gXPF.kernelIsArm64e];
                                            [diagnostic appendKey:@"xnu" value:@(gXPF.xnuBuild ?: "")

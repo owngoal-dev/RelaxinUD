@@ -104,15 +104,9 @@ static void rlx_stop_boomerang_server(RLXBoomerangServerContext *context, pthrea
                                                        kernelAccess.isActive ? @"true" : @"false",
                                                        kernelAccess.isBootstrapIdentityActive ? @"true" : @"false"]);
     }
-#if defined(__arm64e__)
     BOOL primitivesReady = gPrimitives.kreadbuf && gPrimitives.kwritebuf && gPrimitives.physreadbuf
         && gPrimitives.physwritebuf && gPrimitives.protectedKwrite32 && gPrimitives.kvtophys;
     const char *protection = system_info_uses_sptm() ? "sptm" : "ppl";
-#else
-    BOOL primitivesReady = gPrimitives.physreadbuf && gPrimitives.physwritebuf && gPrimitives.physaccess_mapped
-        && gPrimitives.vtophys;
-    const char *protection = "non-ppl";
-#endif
     if (!gSystemInfo.jailbreakInfo.rootPath || !gSystemInfo.jailbreakInfo.rootPath[0]
         || !gSystemInfo.jailbreakInfo.jbrand || !primitivesReady) {
         return rlx_launchd_handoff_error(
