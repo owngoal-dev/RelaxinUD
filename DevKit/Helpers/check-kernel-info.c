@@ -261,6 +261,48 @@ static void test_measured_layouts(void) {
     gCpuFamily = 0;
 }
 
+/* The same, for the map of a task and its entries. */
+static void test_measured_map_layouts(void) {
+    static const struct {
+        const char *release;
+        const char *version;
+        uint32_t first, count, flags, switchProtect, csDebugged;
+        uint32_t entryFlags, protection, maxProtection, userDebug;
+    } layouts[] = {
+        {"24.3.0", "xnu-11215.82.4~20", 0x18, 0x30, 0xD8, 4, 15, 0x48, 7, 11, 28},
+        {"24.4.0", "xnu-11417.102.9~20", 0x18, 0x30, 0xD8, 4, 15, 0x48, 7, 11, 28},
+        {"25.3.0", "xnu-12377.82.2~13", 0x18, 0x30, 0xD8, 4, 15, 0x48, 7, 11, 27},
+        {"25.4.0", "xnu-12377.102.10~3", 0x20, 0x40, 0xE8, 3, 13, 0x38, 7, 11, 27},
+        {"25.6.0", "xnu-12377.162.14~4", 0x20, 0x40, 0xE8, 3, 13, 0x38, 7, 11, 27},
+        {"27.0.0", "xnu-13432.2.10~2", 0x0, 0x28, 0xF8, 2, 11, 0x38, 4, 8, 23},
+        {"27.3.0", "xnu-13432.62.1~10", 0x0, 0x28, 0xF8, 2, 11, 0x38, 4, 8, 23},
+    };
+
+    const char *savedRelease = gUnameRelease;
+    const char *savedVersion = gUnameVersion;
+    for (size_t index = 0; index < sizeof(layouts) / sizeof(layouts[0]); index++) {
+        struct system_info info = {0};
+        gUnameRelease = layouts[index].release;
+        gUnameVersion = layouts[index].version;
+        jbinfo_set_fixed_fields(&info);
+
+        uint32_t header = info.kernelStruct.vm_map.hdr;
+#define EXPECT_VALUE(value, wanted) expect((value) == (wanted), layouts[index].release, (int)(value), #value)
+        EXPECT_VALUE(header + info.kernelStruct.vm_map_header.first, layouts[index].first);
+        EXPECT_VALUE(header + info.kernelStruct.vm_map_header.nentries, layouts[index].count);
+        EXPECT_VALUE(info.kernelStruct.vm_map.flags, layouts[index].flags);
+        EXPECT_VALUE(info.kernelStruct.vm_map.flags_switch_protect, layouts[index].switchProtect);
+        EXPECT_VALUE(info.kernelStruct.vm_map.flags_cs_debugged, layouts[index].csDebugged);
+        EXPECT_VALUE(info.kernelStruct.vm_map_entry.flags, layouts[index].entryFlags);
+        EXPECT_VALUE(info.kernelStruct.vm_map_entry.flags_prot, layouts[index].protection);
+        EXPECT_VALUE(info.kernelStruct.vm_map_entry.flags_maxprot, layouts[index].maxProtection);
+        EXPECT_VALUE(info.kernelStruct.vm_map_entry.flags_xnu_user_debug, layouts[index].userDebug);
+#undef EXPECT_VALUE
+    }
+    gUnameRelease = savedRelease;
+    gUnameVersion = savedVersion;
+}
+
 static void expect_darwin_parse(const char *input, bool wantValid, uint64_t major, uint64_t minor, uint64_t patch) {
     struct darwin_version_info parsed = {0};
     bool ok = jbinfo_parse_darwin_version(input, &parsed);
@@ -408,6 +450,7 @@ int main(int argc, char *argv[]) {
     test_wrong_values();
     test_fixed_fields();
     test_measured_layouts();
+    test_measured_map_layouts();
     test_darwin_version_handling();
     test_hand_over(requirements, requirementsSize);
     return gFailures != 0;

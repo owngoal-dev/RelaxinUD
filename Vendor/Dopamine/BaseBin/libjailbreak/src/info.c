@@ -182,6 +182,8 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
 
     // vm_map
     info->kernelStruct.vm_map.hdr = 0x10;
+    info->kernelStruct.vm_map.flags_switch_protect = 4;
+    info->kernelStruct.vm_map.flags_cs_debugged = 15;
 
     // pmap
     info->kernelStruct.pmap.tte = 0x0;
@@ -217,7 +219,7 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
         + (info->kernelConstant.PT_INDEX_MAX * sizeof(uint64_t));
 
     // vm_map_header
-    info->kernelStruct.vm_map_header.links = 0x0;
+    info->kernelStruct.vm_map_header.first = 0x8;
     info->kernelStruct.vm_map_header.nentries = 0x20;
 
     // vm_map_entry
@@ -561,6 +563,20 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     info->kernelStruct.vm_map_entry.flags_xnu_user_debug = 27;
     info->kernelStruct.IOMachPort.object = 0x20;
 
+    if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 25, 4, 0))
+        return;
+
+    // iOS 26.4+
+    // vm_map
+    info->kernelStruct.vm_map.hdr = 0x18;
+    info->kernelStruct.vm_map.flags = 0xE8;
+    info->kernelStruct.vm_map.flags_switch_protect = 3;
+    info->kernelStruct.vm_map.flags_cs_debugged = 13;
+
+    // vm_map_header / vm_map_entry
+    info->kernelStruct.vm_map_header.nentries = 0x28;
+    info->kernelStruct.vm_map_entry.flags = 0x38;
+
     if (!darwin_version_at_least(hasDarwinVersion, darwinVersion, 25, 5, 0))
         return;
 
@@ -595,6 +611,19 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
 
     // task
     info->kernelStruct.task.task_can_transfer_memory_ownership = 0x578 + taskJitboxAdjust;
+
+    // vm_map
+    // The entries are a list that ends with NULL. The map starts with its first and its last entry
+    info->kernelStruct.vm_map.hdr = 0x0;
+    info->kernelStruct.vm_map.flags = 0xF8;
+    info->kernelStruct.vm_map.flags_switch_protect = 2;
+    info->kernelStruct.vm_map.flags_cs_debugged = 11;
+    info->kernelStruct.vm_map_header.first = 0x0;
+
+    // vm_map_entry
+    info->kernelStruct.vm_map_entry.flags_prot = 4;
+    info->kernelStruct.vm_map_entry.flags_maxprot = 8;
+    info->kernelStruct.vm_map_entry.flags_xnu_user_debug = 23;
 }
 
 uint64_t get_vm_real_kernel_page_size(void) {

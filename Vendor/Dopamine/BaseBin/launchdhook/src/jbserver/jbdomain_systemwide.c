@@ -682,10 +682,7 @@ static int fork_fix_read_map(struct fork_fix_attempt *attempt,
                            sizeof(*entryCount));
     if (status != 0)
         return status;
-    return fork_fix_read_pointer(attempt,
-                                 stage,
-                                 header + koffsetof(vm_map_header, links) + koffsetof(vm_map_links, next),
-                                 firstEntry);
+    return fork_fix_read_pointer(attempt, stage, header + koffsetof(vm_map_header, first), firstEntry);
 }
 
 static uint64_t fork_fix_dependent_address(uint64_t address, uint64_t previousValue) {

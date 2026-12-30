@@ -181,13 +181,15 @@ KSTRUCT_BEGIN(ipc_port)
 KSTRUCT_END(ipc_port)
 
 KSTRUCT_BEGIN(vm_map)
-    KFIELD(uint32_t, kernelStruct.vm_map, hdr, FIXED, NEEDED, 8)
+    KFIELD(uint32_t, kernelStruct.vm_map, hdr, FIXED, OPTIONAL, 8)
     KFIELD(uint32_t, kernelStruct.vm_map, pmap, FOUND, NEEDED, 8)
     KFIELD(uint32_t, kernelStruct.vm_map, flags, FIXED, NEEDED, 4)
+    KFIELD(uint32_t, kernelStruct.vm_map, flags_switch_protect, FIXED, NEEDED, 1)
+    KFIELD(uint32_t, kernelStruct.vm_map, flags_cs_debugged, FIXED, NEEDED, 1)
 KSTRUCT_END(vm_map)
 
 KSTRUCT_BEGIN(vm_map_header)
-    KFIELD(uint32_t, kernelStruct.vm_map_header, links, FIXED, OPTIONAL, 1)
+    KFIELD(uint32_t, kernelStruct.vm_map_header, first, FIXED, OPTIONAL, 8)
     KFIELD(uint32_t, kernelStruct.vm_map_header, nentries, FIXED, NEEDED, 4)
 KSTRUCT_END(vm_map_header)
 
