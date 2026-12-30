@@ -409,6 +409,10 @@ int xpf_start_with_image_paths(const char *kernelPath, const char *optSptmPath, 
         if (!machoCandidate) {
             machoCandidate = fat_find_slice(candidate, CPU_TYPE_ARM64, 0xC0000002);
         }
+        if (!machoCandidate) {
+            // arm64e.x1 (A20 Pro)
+            machoCandidate = fat_find_slice(candidate, CPU_TYPE_ARM64, 0xC000000C);
+        }
     }
     if (!machoCandidate) {
         xpf_set_error("Failed to load kernel macho");
