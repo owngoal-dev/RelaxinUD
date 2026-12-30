@@ -593,6 +593,11 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     info->kernelStruct.pmap.txm_trust_level = 0x90;
     info->kernelStruct.txm_code_signature.fork_trust_pair = 0x129;
 
+#ifdef __arm64e__
+    // pmap_cs_code_directory
+    info->kernelStruct.pmap_cs_code_directory.trust = 0x234;
+#endif
+
     // vm_map
     info->kernelStruct.vm_map.hdr = 0x18;
     info->kernelStruct.vm_map.flags = 0xE8;
@@ -650,6 +655,14 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
 
     // txm_code_signature
     info->kernelStruct.txm_code_signature.fork_trust_pair = 0x139;
+
+#ifdef __arm64e__
+    // pmap_cs_code_directory
+    info->kernelStruct.pmap_cs_code_directory.signing_identifier = 0x190;
+    info->kernelStruct.pmap_cs_code_directory.team_identifier = 0x198;
+    info->kernelStruct.pmap_cs_code_directory.main_binary = 0x1A0;
+    info->kernelStruct.pmap_cs_code_directory.trust = 0x244;
+#endif
 
     // vm_map
     // The entries are a list that ends with NULL. The map starts with its first and its last entry

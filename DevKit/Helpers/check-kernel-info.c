@@ -374,6 +374,52 @@ static void test_measured_txm_layouts(void) {
     gCpuFamily = 0;
 }
 
+#ifdef __arm64e__
+/* The same, for what PPL keeps of a process and its code. Only kernels without SPTM have it. */
+static void test_measured_ppl_layouts(void) {
+    static const struct {
+        const char *release;
+        const char *version;
+        uint32_t signingIdentifier, teamIdentifier, mainBinary, trust;
+    } layouts[] = {
+        {"23.2.0", "xnu-10002.62.3~1", 0x180, 0x188, 0x190, 0x1EC},
+        {"24.6.0", "xnu-11417.140.69~1", 0x180, 0x188, 0x190, 0x1EC},
+        {"25.3.0", "xnu-12377.82.2~13", 0x180, 0x188, 0x190, 0x1EC},
+        {"25.4.0", "xnu-12377.102.10~3", 0x180, 0x188, 0x190, 0x234},
+        {"25.6.0", "xnu-12377.162.14~4", 0x180, 0x188, 0x190, 0x234},
+        {"27.0.0", "xnu-13432.2.10~2", 0x190, 0x198, 0x1A0, 0x244},
+        {"27.3.0", "xnu-13432.62.1~10", 0x190, 0x198, 0x1A0, 0x244},
+    };
+
+    const char *savedRelease = gUnameRelease;
+    const char *savedVersion = gUnameVersion;
+    for (size_t index = 0; index < sizeof(layouts) / sizeof(layouts[0]); index++) {
+        for (uint32_t kernelLevel = 1; kernelLevel <= 2; kernelLevel++) {
+            struct system_info info = {0};
+            uint32_t shift = kernelLevel == 2 ? 8 : 0;
+            info.kernelConstant.kernel_el = kernelLevel;
+            gUnameRelease = layouts[index].release;
+            gUnameVersion = layouts[index].version;
+            jbinfo_set_fixed_fields(&info);
+
+#define EXPECT_OFFSET(field, wanted) \
+    expect(info.kernelStruct.field == (wanted), layouts[index].release, (int)info.kernelStruct.field, #field)
+            EXPECT_OFFSET(pmap.pmap_cs_main, 0x90 + shift);
+            EXPECT_OFFSET(pmap.sw_asid, 0xBE + shift);
+            EXPECT_OFFSET(pmap.wx_allowed, 0xC2 + shift);
+            EXPECT_OFFSET(pmap_cs_region.cd_entry, 0x28);
+            EXPECT_OFFSET(pmap_cs_code_directory.signing_identifier, layouts[index].signingIdentifier);
+            EXPECT_OFFSET(pmap_cs_code_directory.team_identifier, layouts[index].teamIdentifier);
+            EXPECT_OFFSET(pmap_cs_code_directory.main_binary, layouts[index].mainBinary);
+            EXPECT_OFFSET(pmap_cs_code_directory.trust, layouts[index].trust);
+#undef EXPECT_OFFSET
+        }
+    }
+    gUnameRelease = savedRelease;
+    gUnameVersion = savedVersion;
+}
+#endif
+
 static void expect_darwin_parse(const char *input, bool wantValid, uint64_t major, uint64_t minor, uint64_t patch) {
     struct darwin_version_info parsed = {0};
     bool ok = jbinfo_parse_darwin_version(input, &parsed);
@@ -523,6 +569,9 @@ int main(int argc, char *argv[]) {
     test_measured_layouts();
     test_measured_map_layouts();
     test_measured_txm_layouts();
+#ifdef __arm64e__
+    test_measured_ppl_layouts();
+#endif
     test_darwin_version_handling();
     test_hand_over(requirements, requirementsSize);
     return gFailures != 0;
