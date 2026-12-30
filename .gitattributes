@@ -1,0 +1,5 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Keep pinned upstream iDownload sources byte-for-byte intact.
+Vendor/Dopamine/BaseBin/idownloadd/Dependencies/iDownload/Sources/iDownload/*.swift whitespace=-trailing-space
