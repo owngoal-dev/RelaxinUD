@@ -49,7 +49,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 /**
  * Appends an already-rendered diagnostic, splitting it back into entries so
- * that `containsKey:` and `setBoolValue:forEveryKey:` see through it.
+ * that `setBoolValue:forEveryKey:` sees through it.
  *
  * An empty string appends one empty line, which is what concatenating it into
  * a `…\n%@` format produced before.
@@ -65,14 +65,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 #pragma mark - Revision
 
-/// Whether any entry carries this key, regardless of its value.
-- (BOOL)containsKey:(NSString *)key;
-
-/**
- * Rewrites the value of every entry carrying `key`, and does nothing when no
- * entry carries it. A caller that wants the key stated regardless pairs this
- * with `containsKey:` and appends.
- */
+/// Rewrites the value of every entry carrying `key`, and does nothing when no
+/// entry carries it.
 - (void)setBoolValue:(BOOL)value forEveryKey:(NSString *)key;
 
 #pragma mark - Rendering

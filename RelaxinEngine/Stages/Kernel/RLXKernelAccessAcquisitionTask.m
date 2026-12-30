@@ -13,7 +13,6 @@
 #import "Engine/RLXEngineRunContext.h"
 #import "KernelAccess/Access/RLXKernelAccessFailure.h"
 #import "KernelAccess/Access/RLXKernelAccessInternal.h"
-#import "KernelAccess/Analysis/RLXKernelOffsetTable.h"
 #import "KernelAccess/RLXKernelAccess.h"
 #import "Log/RLXEngineLog.h"
 #import "RLXKernelAccessFailureError.h"
@@ -60,7 +59,7 @@
         return [RLXEngineError errorWithCode:RLXEngineErrorCodeKernelAccessUnavailable
                                  description:@"Kernel access could not be built."
                                failureReason:@"Kernel access did not become active."
-                          recoverySuggestion:rlx_kernel_access_recovery_suggestion(NO)
+                          recoverySuggestion:rlx_kernel_access_recovery_suggestion()
                                   diagnostic:diagnostic];
     }
 

@@ -7,7 +7,6 @@
 
 import Darwin
 import Foundation
-import UIKit
 
 enum DeviceInfo {
     private static let timebaseInfo: mach_timebase_info_data_t? = {
@@ -19,7 +18,15 @@ enum DeviceInfo {
     }()
 
     static let osVersion: String =
-        sysctlString(named: "kern.osproductversion") ?? UIDevice.current.systemVersion
+        sysctlString(named: "kern.osproductversion") ?? fallbackOSVersion
+
+    private static var fallbackOSVersion: String {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        if version.patchVersion > 0 {
+            return "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
+        }
+        return "\(version.majorVersion).\(version.minorVersion)"
+    }
 
     static let osBuild: String? = sysctlString(named: "kern.osversion")
 

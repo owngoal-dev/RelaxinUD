@@ -49,6 +49,7 @@ static void jb_log_get_log_file_path(const char *suffix, char path[PATH_MAX]) {
              suffix);
 }
 
+#if DEBUG
 static const char *jb_log_get_debug_log_file_path(void) {
     static char path[PATH_MAX] = {0};
     static dispatch_once_t onceToken;
@@ -57,6 +58,7 @@ static const char *jb_log_get_debug_log_file_path(void) {
     });
     return path;
 }
+#endif
 
 static const char *jb_log_get_error_log_file_path(void) {
     static char path[PATH_MAX] = {0};

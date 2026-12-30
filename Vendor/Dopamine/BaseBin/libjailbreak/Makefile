@@ -3,7 +3,7 @@ TARGET = libjailbreak.dylib
 CC = xcrun --sdk $(PLATFORM_SDK) clang
 VMAPPLEPHYRW = ../../../libvmapplephyrw
 
-CFLAGS = -framework Foundation -framework CoreServices -framework Security $(IOKIT_LDFLAGS) -framework IOSurface -framework IOMobileFramebuffer -framework CoreGraphics -framework ImageIO -lMobileGestalt -I../.include -I../_external/modules/litehook/src -I../_external/include/libarchive -I$(VMAPPLEPHYRW)/include -isysroot $(shell xcrun --sdk $(PLATFORM_SDK) --show-sdk-path) $(ARCH_FLAGS) $(MIN_VERSION_FLAG) -fobjc-arc -dynamiclib -install_name @loader_path/$(TARGET) -O2
+CFLAGS = -Wall -framework Foundation -framework IOSurface -framework IOMobileFramebuffer -framework CoreGraphics -framework ImageIO -lMobileGestalt -I../.include -I../_external/modules/litehook/src -I../_external/include/libarchive -I$(VMAPPLEPHYRW)/include -isysroot $(shell xcrun --sdk $(PLATFORM_SDK) --show-sdk-path) $(ARCH_FLAGS) $(MIN_VERSION_FLAG) -fobjc-arc -dynamiclib -install_name @loader_path/$(TARGET) -O2
 DEBUG ?= 0
 CFLAGS += -DDEBUG=$(DEBUG)
 RELAXIN_DISABLE_A15_PLUS_FULL_PHYSRW ?= 1

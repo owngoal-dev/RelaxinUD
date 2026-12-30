@@ -6,6 +6,7 @@
 #include <choma/MachO.h>
 #include <choma/MachOByteOrder.h>
 #include <choma/PatchFinder.h>
+#include <errno.h>
 #include <mach/machine.h>
 
 #include "common.h"
@@ -120,47 +121,73 @@ static char *xpf_platform_version_from_info_plist(const char *plist) {
     return result;
 }
 
+static bool xpf_parse_decimal_component(const char *cursor, uint64_t *valueOut, const char **nextOut) {
+    if (!cursor || !valueOut || !nextOut || *cursor < '0' || *cursor > '9')
+        return false;
+
+    errno = 0;
+    char *end = NULL;
+    unsigned long long value = strtoull(cursor, &end, 10);
+    if (errno != 0 || end == cursor)
+        return false;
+
+    *valueOut = (uint64_t)value;
+    *nextOut = end;
+    return true;
+}
+
+bool xpf_darwin_version_at_least(uint64_t major, uint64_t minor, uint64_t patch) {
+    if (!gXPF.darwinVersion)
+        return false;
+
+    uint64_t parsedMajor = 0;
+    uint64_t parsedMinor = 0;
+    uint64_t parsedPatch = 0;
+    const char *cursor = gXPF.darwinVersion;
+    if (!xpf_parse_decimal_component(cursor, &parsedMajor, &cursor) || *cursor != '.')
+        return false;
+    cursor++;
+
+    if (!xpf_parse_decimal_component(cursor, &parsedMinor, &cursor))
+        return false;
+
+    if (*cursor == '.') {
+        cursor++;
+        if (!xpf_parse_decimal_component(cursor, &parsedPatch, &cursor))
+            return false;
+    }
+
+    if (*cursor != '\0')
+        return false;
+
+    if (parsedMajor != major)
+        return parsedMajor > major;
+    if (parsedMinor != minor)
+        return parsedMinor > minor;
+    return parsedPatch >= patch;
+}
+
 bool xpf_supported_always(void) {
     return true;
 }
 
 // iOS 15 and above
 bool xpf_supported_15up(void) {
-    return strcmp(gXPF.darwinVersion, "21.0.0") >= 0;
-}
-
-// iOS 15 and below
-bool xpf_supported_15down(void) {
-    return strcmp(gXPF.darwinVersion, "22.0.0") < 0;
+    return xpf_darwin_version_at_least(21, 0, 0);
 }
 
 // iOS 16 and above
 bool xpf_supported_16up(void) {
-    return strcmp(gXPF.darwinVersion, "22.0.0") >= 0;
-}
-
-// iOS 16 and below
-bool xpf_supported_16down(void) {
-    return strcmp(gXPF.darwinVersion, "23.0.0") < 0;
-}
-
-// iOS 17 and above
-bool xpf_supported_17up(void) {
-    return strcmp(gXPF.darwinVersion, "24.0.0") >= 0;
+    return xpf_darwin_version_at_least(22, 0, 0);
 }
 
 static bool xpf_task_uses_legacy_layout(void) {
     return (gXPF.xnuBuild && strcmp(gXPF.xnuBuild, "12377.0.81.0.3~311") == 0)
-        || strcmp(gXPF.darwinVersion, "25.0.0") < 0;
+        || !xpf_darwin_version_at_least(25, 0, 0);
 }
 
 static bool xpf_task_has_security_config(void) {
     return !xpf_task_uses_legacy_layout();
-}
-
-// iOS 15.x and 16.x
-bool xpf_supported_1516(void) {
-    return xpf_supported_15up() && xpf_supported_16down();
 }
 
 bool xpf_sptm_supported(void) {
@@ -247,12 +274,6 @@ XPFSet gSandboxSet = {.name = "sandbox",
                           NULL,
                       }};
 
-XPFSet gPhysRWSet = {.name = "physrw",
-                     .supported = xpf_supported_always,
-                     .metrics = {
-                         NULL,
-                     }};
-
 XPFSet gDevModeSet = {
     .name = "devmode",
     .supported = xpf_supported_16up,
@@ -283,7 +304,6 @@ XPFSet *gSets[] = {
     &gStructSecurityConfigSet,
     &gTrustcache16Set,
     &gTrustcacheSPTMSet,
-    &gPhysRWSet,
     &gDevModeSet,
     &gIOSurfaceSet,
 };
@@ -409,6 +429,10 @@ int xpf_start_with_image_paths(const char *kernelPath, const char *optSptmPath, 
         if (!machoCandidate) {
             machoCandidate = fat_find_slice(candidate, CPU_TYPE_ARM64, 0xC0000002);
         }
+        if (!machoCandidate) {
+            // arm64e.x1 (A20 Pro)
+            machoCandidate = fat_find_slice(candidate, CPU_TYPE_ARM64, 0xC000000C);
+        }
     }
     if (!machoCandidate) {
         xpf_set_error("Failed to load kernel macho");
@@ -422,7 +446,6 @@ int xpf_start_with_image_paths(const char *kernelPath, const char *optSptmPath, 
     gXPF.kernelIsFileset = macho_get_filetype(gXPF.kernel) == MH_FILESET;
 
     gXPF.kernelTextSection = xpf_pfsec_init("com.apple.kernel", "__TEXT_EXEC", "__text");
-    gXPF.kernelPinstSection = xpf_pfsec_init("com.apple.kernel", "__LAST", "__pinst");
 
     // check if SPTM devices or not
     gXPF.kernelPPLTextSection = xpf_pfsec_init("com.apple.kernel", "__PPLTEXT", "__text");
@@ -437,25 +460,15 @@ int xpf_start_with_image_paths(const char *kernelPath, const char *optSptmPath, 
     gXPF.kernelBootdataInit = xpf_pfsec_init("com.apple.kernel", "__BOOTDATA", "__init");
 
     if (gXPF.kernelIsFileset) {
-        gXPF.kernelAMFITextSection = xpf_pfsec_init("com.apple.driver.AppleMobileFileIntegrity",
-                                                    "__TEXT_EXEC",
-                                                    "__text");
-        gXPF.kernelAMFIStringSection = xpf_pfsec_init("com.apple.driver.AppleMobileFileIntegrity",
-                                                      "__TEXT",
-                                                      "__cstring");
-        gXPF.kernelAMFIDataSection = xpf_pfsec_init("com.apple.driver.AppleMobileFileIntegrity", "__DATA", "__data");
         gXPF.kernelSandboxTextSection = xpf_pfsec_init("com.apple.security.sandbox", "__TEXT_EXEC", "__text");
         gXPF.kernelSandboxStringSection = xpf_pfsec_init("com.apple.security.sandbox", "__TEXT", "__cstring");
-        gXPF.kernelSandboxOSLogSection = xpf_pfsec_init("com.apple.security.sandbox", "__TEXT", "__os_log");
         gXPF.kernelIOSurfaceTextSection = xpf_pfsec_init("com.apple.iokit.IOSurface", "__TEXT_EXEC", "__text");
         gXPF.kernelIOSurfaceStringSection = xpf_pfsec_init("com.apple.iokit.IOSurface", "__TEXT", "__cstring");
         gXPF.kernelIOSurfaceOSLogSection = xpf_pfsec_init("com.apple.iokit.IOSurface", "__TEXT", "__os_log");
         gXPF.kernelInfoPlistSection = xpf_pfsec_init("com.apple.security.AppleImage4", "__TEXT", "__info_plist");
     } else {
-        gXPF.kernelPrelinkDataSection = xpf_pfsec_init(NULL, "__PRELINK_DATA", "__data");
         gXPF.kernelPrelinkTextSection = xpf_pfsec_init(NULL, "__PRELINK_TEXT", "__text");
         gXPF.kernelPLKTextSection = xpf_pfsec_init(NULL, "__PLK_TEXT_EXEC", "__text");
-        gXPF.kernelKmodInfoSection = xpf_pfsec_init(NULL, "__PRELINK_INFO", "__kmod_info");
         gXPF.kernelPrelinkInfoSection = xpf_pfsec_init(NULL, "__PRELINK_INFO", "__info");
     }
 
@@ -504,7 +517,7 @@ int xpf_start_with_image_paths(const char *kernelPath, const char *optSptmPath, 
                                                            strlen(versionSearchString),
                                                            sizeof(uint8_t));
     pfmetric_run(gXPF.kernelConstSection, versionMetric, ^(uint64_t vmaddr, bool *stop) {
-        int r = pfsec_read_string(gXPF.kernelConstSection, vmaddr, &gXPF.kernelVersionString);
+        (void)pfsec_read_string(gXPF.kernelConstSection, vmaddr, &gXPF.kernelVersionString);
         *stop = true;
     });
     pfmetric_free(versionMetric);
@@ -516,7 +529,7 @@ int xpf_start_with_image_paths(const char *kernelPath, const char *optSptmPath, 
                                                                  strlen(infoPlistString),
                                                                  sizeof(uint8_t));
         pfmetric_run(gXPF.kernelInfoPlistSection, infoPlistMetric, ^(uint64_t vmaddr, bool *stop) {
-            int r = pfsec_read_string(gXPF.kernelInfoPlistSection, vmaddr, &gXPF.kernelInfoPlist);
+            (void)pfsec_read_string(gXPF.kernelInfoPlistSection, vmaddr, &gXPF.kernelInfoPlist);
             *stop = true;
         });
         pfmetric_free(infoPlistMetric);
@@ -526,14 +539,18 @@ int xpf_start_with_image_paths(const char *kernelPath, const char *optSptmPath, 
         xpf_set_error("Failed to find kernel version");
         return -1;
     } else {
-        char darwinVersion[100];
-        char xnuBuild[100];
-        char xnuPlatform[100];
-        sscanf(gXPF.kernelVersionString,
-               "Darwin Kernel Version %[^:]: %*[^;]; root:xnu-%[^/]/%s",
-               darwinVersion,
-               xnuBuild,
-               xnuPlatform);
+        char darwinVersion[100] = {0};
+        char xnuBuild[100] = {0};
+        char xnuPlatform[100] = {0};
+        if (sscanf(gXPF.kernelVersionString,
+                   "Darwin Kernel Version %99[^:]: %*[^;]; root:xnu-%99[^/]/%99s",
+                   darwinVersion,
+                   xnuBuild,
+                   xnuPlatform)
+            != 3) {
+            xpf_set_error("Failed to parse kernel version");
+            return -1;
+        }
         gXPF.darwinVersion = strdup(darwinVersion);
         gXPF.xnuBuild = strdup(xnuBuild);
         gXPF.xnuPlatform = strdup(xnuPlatform);
@@ -627,14 +644,6 @@ uint64_t xpf_item_resolve(const char *name) {
     return 0;
 }
 
-void xpf_print_all_items(void) {
-    XPFItem *item = gXPF.firstItem;
-    while (item) {
-        printf("0x%016llx <- %s\n", xpf_item_resolve(item->name), item->name);
-        item = item->nextItem;
-    }
-}
-
 uint64_t xpfsec_decode_pointer(PFSection *section, uint64_t vmaddr, uint64_t value) {
     if ((value & 0xffff000000000000) != 0xffff000000000000) {
         // Chained fixups, other stuff
@@ -657,11 +666,6 @@ XPFSet *xpf_find_set(const char *name, bool *foundUnsupported) {
         }
     }
     return false;
-}
-
-bool xpf_set_is_supported(const char *name) {
-    XPFSet *set = xpf_find_set(name, NULL);
-    return set != NULL;
 }
 
 int xpf_offset_dictionary_add_set(xpc_object_t xdict, XPFSet *set) {
@@ -695,8 +699,6 @@ xpc_object_t xpf_construct_offset_dictionary(const char *sets[]) {
         xpc_release(offsetDictionary);
         return NULL;
     }
-
-    uint32_t setCount = (sizeof(gSets) / sizeof(XPFSet *));
 
     for (int i = 0; sets[i]; i++) {
         bool foundUnsupported = false;
@@ -780,18 +782,10 @@ void xpf_stop(void) {
         pfsec_free(gXPF.kernelDataSection);
     if (gXPF.kernelOSLogSection)
         pfsec_free(gXPF.kernelOSLogSection);
-    if (gXPF.kernelAMFITextSection)
-        pfsec_free(gXPF.kernelAMFITextSection);
-    if (gXPF.kernelAMFIStringSection)
-        pfsec_free(gXPF.kernelAMFIStringSection);
-    if (gXPF.kernelAMFIDataSection)
-        pfsec_free(gXPF.kernelAMFIDataSection);
     if (gXPF.kernelSandboxTextSection)
         pfsec_free(gXPF.kernelSandboxTextSection);
     if (gXPF.kernelSandboxStringSection)
         pfsec_free(gXPF.kernelSandboxStringSection);
-    if (gXPF.kernelSandboxOSLogSection)
-        pfsec_free(gXPF.kernelSandboxOSLogSection);
     if (gXPF.kernelIOSurfaceTextSection)
         pfsec_free(gXPF.kernelIOSurfaceTextSection);
     if (gXPF.kernelIOSurfaceStringSection)
@@ -800,8 +794,8 @@ void xpf_stop(void) {
         pfsec_free(gXPF.kernelIOSurfaceOSLogSection);
     if (gXPF.kernelPrelinkTextSection)
         pfsec_free(gXPF.kernelPrelinkTextSection);
-    if (gXPF.kernelPrelinkDataSection)
-        pfsec_free(gXPF.kernelPrelinkDataSection);
+    if (gXPF.kernelPrelinkInfoSection)
+        pfsec_free(gXPF.kernelPrelinkInfoSection);
     if (gXPF.kernelBootdataInit)
         pfsec_free(gXPF.kernelBootdataInit);
     if (gXPF.kernelPLKTextSection)

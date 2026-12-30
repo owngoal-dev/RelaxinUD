@@ -99,11 +99,7 @@ extension RelaxinTerminalContent {
     }
 
     private static func compactDetail(_ detail: String) -> String {
-        var compact = detail
-        for prefix in ["[+] ", "[-] ", "[i] "] where compact.hasPrefix(prefix) {
-            compact.removeFirst(prefix.count)
-        }
-        return compact.replacingOccurrences(of: "kernel_base=", with: "kbase=")
+        detail.replacingOccurrences(of: "kernel_base=", with: "kbase=")
     }
 
     static func baseLines(

@@ -61,10 +61,7 @@ struct VolumeButtonInput: UIViewRepresentable {
         }
 
         func startMonitoring(attachedTo view: UIView) {
-            let eventMonitor = HardwareButtonEventMonitor(
-                attachedTo: view,
-                usage: .generalInterface
-            ) { [weak self] event in
+            let eventMonitor = HardwareButtonEventMonitor(attachedTo: view) { [weak self] event in
                 self?.handle(event)
             }
             self.eventMonitor = eventMonitor

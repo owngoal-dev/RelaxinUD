@@ -11,11 +11,10 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/* Internal to the framework's compatibility façade and the Irisin reinstall. */
+/* Internal to engine-owned actions. */
 #pragma GCC visibility push(hidden)
 
 NSString *_Nullable RLXEngineActionName(RLXEngineAction action);
-NSString *_Nullable RLXEngineActionIdentifier(RLXEngineAction action);
 
 NSError *RLXInvalidActionError(void);
 NSError *RLXUnavailableActionError(RLXEngineAction action, NSString *reason);

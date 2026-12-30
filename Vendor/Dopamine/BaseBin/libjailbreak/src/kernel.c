@@ -1069,12 +1069,12 @@ int cs_allow_invalid(uint64_t proc, bool emulateFully) {
         status = task_set_memory_ownership_transfer(task, true);
         if (status != 0)
             return status;
-        vm_map_flags flags = {0};
+        uint32_t flags = 0;
         status = kreadbuf(vm_map + koffsetof(vm_map, flags), &flags, sizeof(flags));
         if (status != 0)
             return status;
-        flags.switch_protect = false;
-        flags.cs_debugged = true;
+        flags &= ~(1U << koffsetof(vm_map, flags_switch_protect));
+        flags |= 1U << koffsetof(vm_map, flags_cs_debugged);
         status = kwritebuf(vm_map + koffsetof(vm_map, flags), &flags, sizeof(flags));
         if (status != 0)
             return status;

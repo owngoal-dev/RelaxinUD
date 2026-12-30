@@ -49,13 +49,7 @@ struct jbserver_domain gPlatformDomain = {
 			},
 		},
 		// JBS_PLATFORM_SET_SYSTEMWIDE_DOMAIN_ENABLED
-		{
-			.handler = roothide_unsupported_request,
-			.args = (jbserver_arg[]){
-				{ .name = "enabled", .type = JBS_TYPE_BOOL, .out = false },
-				{ 0 },
-			},
-		},
+		JBSERVER_RESERVED_ACTION,
 		// JBS_PLATFORM_TRUSTCACHE_QUERY_CDHASH
 		{
 			.handler = trustcache_ipc_query_cdhash,

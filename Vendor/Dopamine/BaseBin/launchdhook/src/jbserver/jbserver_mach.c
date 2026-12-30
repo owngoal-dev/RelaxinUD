@@ -50,7 +50,6 @@ int jbserver_received_mach_message(audit_token_t *auditToken, struct jbserver_ma
     if (jbsMachMsg->action == JBSERVER_MACH_CHECKIN) {
         if (msgSize < sizeof(struct jbserver_mach_msg_checkin))
             return -1;
-        struct jbserver_mach_msg_checkin *checkinMsg = (struct jbserver_mach_msg_checkin *)jbsMachMsg;
 
         size_t replySize = sizeof(struct jbserver_mach_msg_checkin_reply);
         replyData = malloc(replySize);
@@ -58,7 +57,6 @@ int jbserver_received_mach_message(audit_token_t *auditToken, struct jbserver_ma
         memset(reply, 0, replySize);
 
         char *jbRootPath = NULL, *bootUUID = NULL, *sandboxExtensions = NULL;
-        bool fullyDebugged = false;
         int result = systemwide_process_checkin(auditToken,
                                                 &jbRootPath,
                                                 &bootUUID,

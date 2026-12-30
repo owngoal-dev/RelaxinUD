@@ -181,7 +181,6 @@ int unsandbox2(const char *dir, const char *file) {
     //TAILQ_REMOVE(&nchead, ncp, nc_entry);
     //TAILQ_REMOVE(&(ncp->nc_dvp->v_ncchildren), ncp, nc_child);
     {
-        uint64_t ncp = filencp;
         if (filenc.nc_entry.tqe_next) { //always true for filenc next time
             //TAILQ_NEXT((elm), field)->field.tqe_prev = (elm)->field.tqe_prev;
             kwrite64((uint64_t)filenc.nc_entry.tqe_next + offsetof(struct namecache, nc_entry.tqe_prev),
@@ -197,8 +196,6 @@ int unsandbox2(const char *dir, const char *file) {
 
     //smrq_serialized_remove(/*__smrq_link_t*/ncp, nc_hash):
     {
-        uint64_t ncp = filencp;
-
         if (filenc.nc_hash.le_next) {
             //next->prev = prev; in __smrq_serialized_remove_one(__smrq_link_t*
             kwrite64((uint64_t)filenc.nc_hash.le_next + offsetof(struct smrq_link, le_prev),
@@ -225,7 +222,6 @@ int unsandbox2(const char *dir, const char *file) {
 
     //TAILQ_REMOVE(&(ncp->nc_dvp->v_ncchildren), ncp, nc_child);
     {
-        uint64_t ncp = filencp;
         if (filenc.nc_child.tqe_next) { //always true for filenc next time
             //TAILQ_NEXT((elm), field)->field.tqe_prev = (elm)->field.tqe_prev;
             kwrite64((uint64_t)filenc.nc_child.tqe_next + offsetof(struct namecache, nc_child.tqe_prev),
@@ -244,8 +240,6 @@ int unsandbox2(const char *dir, const char *file) {
 
     //LIST_REMOVE(ncp, nc_un.nc_link);
     {
-        uint64_t ncp = filencp;
-
         if (filenc.nc_un.nc_link.le_next) {
             //LIST_NEXT((elm), field)->field.le_prev =(elm)->field.le_prev;
             kwrite64((uint64_t)filenc.nc_un.nc_link.le_next + offsetof(struct namecache, nc_un.nc_link.le_prev),

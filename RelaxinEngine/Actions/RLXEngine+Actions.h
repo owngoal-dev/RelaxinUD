@@ -10,19 +10,12 @@
 NS_ASSUME_NONNULL_BEGIN
 
 typedef NS_ENUM(NSInteger, RLXEngineAction) {
-    RLXEngineActionRestartSpringBoard,
-    RLXEngineActionRestartUserspace,
-    RLXEngineActionRefreshJailbreakApps,
-    RLXEngineActionResetJailbreakPassword,
-    RLXEngineActionRemoveJailbreak,
     RLXEngineActionReinstallIrisin,
 };
 
 typedef void (^RLXEngineOutputHandler)(NSString *message);
 
 typedef NSString *RLXEngineActionArgumentKey NS_TYPED_EXTENSIBLE_ENUM;
-
-FOUNDATION_EXPORT RLXEngineActionArgumentKey const RLXEngineActionArgumentBootLogoDarkAppearanceKey;
 
 @interface RLXEngine (Actions)
 

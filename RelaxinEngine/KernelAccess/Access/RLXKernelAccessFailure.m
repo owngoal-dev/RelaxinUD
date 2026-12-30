@@ -40,41 +40,35 @@
 
 - (RLXKernelAccessFailure *)failureByFoldingIntoKernelAccessBuild {
     RLXEngineDiagnostic *diagnostic = self.diagnostic;
-    if ([diagnostic containsKey:@"kernel_state_may_be_dirty"]) {
-        [diagnostic setBoolValue:NO forEveryKey:@"kernel_state_may_be_dirty"];
-    } else {
-        [diagnostic appendKernelStateMayBeDirty:NO];
-    }
+    [diagnostic appendKernelStateMayBeDirty:NO];
     return [RLXKernelAccessFailure failureWithKind:RLXKernelAccessFailureKindAccessUnavailable
                                             status:self.status
                                        description:self.failureDescription
                                      failureReason:self.failureReason
-                                recoverySuggestion:rlx_kernel_access_recovery_suggestion(NO)
+                                recoverySuggestion:rlx_kernel_access_recovery_suggestion()
                                         diagnostic:diagnostic];
 }
 
 @end
 
-NSString *rlx_kernel_access_recovery_suggestion(BOOL kernelStateMayBeDirty) {
-    return kernelStateMayBeDirty ? @"Reboot the device before trying again."
-                                 : @"Use a device that provides kernel access, with a matching kernelcache.";
+NSString *rlx_kernel_access_recovery_suggestion(void) {
+    return @"Use a device that provides kernel access, with a matching kernelcache.";
 }
 
 RLXKernelAccessFailure *rlx_kernel_access_failure(NSString *phase,
                                                   int status,
                                                   NSString *reason,
-                                                  BOOL kernelStateMayBeDirty,
                                                   RLXKernelAccessDiagnosticDetails _Nullable details) {
     RLXEngineDiagnostic *diagnostic = [RLXEngineDiagnostic diagnosticWithStage:@"acquire_kernel_access"];
     [diagnostic appendPhase:phase];
     [diagnostic appendStatus:status];
-    [diagnostic appendKernelStateMayBeDirty:kernelStateMayBeDirty];
+    [diagnostic appendKernelStateMayBeDirty:NO];
     if (details) {
         details(diagnostic);
     }
     return [RLXKernelAccessFailure failureWithKind:RLXKernelAccessFailureKindAccessUnavailable status:status
                                        description:@"Kernel access could not be built."
                                      failureReason:reason
-                                recoverySuggestion:rlx_kernel_access_recovery_suggestion(kernelStateMayBeDirty)
+                                recoverySuggestion:rlx_kernel_access_recovery_suggestion()
                                         diagnostic:diagnostic];
 }

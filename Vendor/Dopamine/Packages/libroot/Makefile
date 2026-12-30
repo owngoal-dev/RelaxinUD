@@ -1,7 +1,7 @@
 TARGET = libroot.dylib
 DEB_ARCH ?= iphoneos-arm64
 CC = clang
-CFLAGS = -I../../BaseBin/.include -Isrc -isysroot $(shell xcrun --sdk $(PLATFORM_SDK) --show-sdk-path) $(ARCH_FLAGS) $(MIN_VERSION_FLAG) -fobjc-arc -O2
+CFLAGS = -Wall -I../../BaseBin/.include -Isrc -isysroot $(shell xcrun --sdk $(PLATFORM_SDK) --show-sdk-path) $(ARCH_FLAGS) $(MIN_VERSION_FLAG) -fobjc-arc -O2
 LDFLAGS = -dynamiclib -rpath /var/jb
 
 all: $(TARGET) sign

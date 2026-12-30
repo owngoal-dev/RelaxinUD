@@ -8,7 +8,6 @@
 #include "setid_donor.h"
 #include "translation.h"
 
-#include <IOKit/IOKitLib.h>
 #include <archive.h>
 #include <archive_entry.h>
 #include <bsm/audit.h>
@@ -35,21 +34,7 @@ extern char **environ;
 #define PAGE_TABLE_ALLOCATION_BATCH_CAPACITY 16U
 #define PAGE_TABLE_RETENTION_REFCOUNT 0x1337U
 
-int posix_spawnattr_set_registered_ports_np(posix_spawnattr_t *__restrict attr,
-                                            mach_port_t portarray[],
-                                            uint32_t count);
 int posix_spawnattr_setauditsessionport_np(posix_spawnattr_t *__restrict attr, mach_port_t auditSessionPort);
-
-const struct mach_header *get_mach_header(const char *name) {
-    const struct mach_header *mh = NULL;
-    for (int i = 0; i < _dyld_image_count(); i++) {
-        if (!strcmp(_dyld_get_image_name(i), name)) {
-            mh = _dyld_get_image_header(i);
-            break;
-        }
-    }
-    return mh;
-}
 
 void proc_iterate(void (^itBlock)(uint64_t, bool *)) {
     // Unbounded allproc walks run on launchd's eventq via process checkin.
@@ -139,15 +124,6 @@ uint64_t ttep_self(void) {
     return gSelfTTEP;
 }
 
-uint64_t tte_self(void) {
-    static uint64_t gSelfTTE = 0;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        gSelfTTE = kread_ptr(pmap_self() + koffsetof(pmap, tte));
-    });
-    return gSelfTTE;
-}
-
 uint64_t task_get_ipc_port_table_entry(uint64_t task, mach_port_t port) {
     uint64_t itk_space = kread_ptr(task + koffsetof(task, itk_space));
     return ipc_entry_lookup(itk_space, port);
@@ -204,23 +180,16 @@ static bool pagetable_context_init(struct pagetable_context *context) {
 
 static bool pagetable_sptm_refcount_offset(uint64_t frame, uint32_t *offsetOut) {
     uint8_t type = kread8(frame + koffsetof(sptm_frame, type));
-    switch (type) {
-        case 8:
-        case 17:
-        case 18:
-        case 31:
-            *offsetOut = koffsetof(sptm_frame, nested_refcnt);
-            return *offsetOut != 0;
-        case 9:
-        case 19:
-        case 20:
-        case 32:
-            *offsetOut = koffsetof(sptm_frame, mapping_refcnt);
-            return *offsetOut != 0;
-        default:
-            JBLogError("SPTM page-table frame type unsupported frame=0x%llx type=%u", frame, type);
-            return false;
+    uint64_t typeMask = type < 64 ? 1ULL << type : 0;
+    if (kconstant(SPTM_NESTED_TYPES) & typeMask) {
+        *offsetOut = koffsetof(sptm_frame, nested_refcnt);
+    } else if (kconstant(SPTM_MAPPING_TYPES) & typeMask) {
+        *offsetOut = koffsetof(sptm_frame, mapping_refcnt);
+    } else {
+        JBLogError("SPTM page-table frame type unsupported frame=0x%llx type=%u", frame, type);
+        return false;
     }
+    return *offsetOut != 0;
 }
 
 static bool pagetable_sptm_frame(const struct pagetable_context *context, uint64_t pageTablePA, uint64_t *frameOut) {
@@ -443,14 +412,6 @@ static size_t alloc_page_tables_unassigned(const struct pagetable_context *conte
     return requestedCount;
 }
 
-uint64_t alloc_page_table_unassigned(void) {
-    struct pagetable_context context = {0};
-    uint64_t pageTable = 0;
-    if (!pagetable_context_init(&context) || alloc_page_tables_unassigned(&context, 1, &pageTable) != 1)
-        return 0;
-    return pageTable;
-}
-
 static bool pagetable_associate(const struct pagetable_context *context,
                                 uint64_t pageTable,
                                 uint64_t pmap,
@@ -476,13 +437,6 @@ static uint64_t pmap_alloc_page_table_with_context(const struct pagetable_contex
         return 0;
     }
     return pageTable;
-}
-
-uint64_t pmap_alloc_page_table(uint64_t pmap, uint8_t level, uint64_t va) {
-    struct pagetable_context context = {0};
-    if (!pagetable_context_init(&context))
-        return 0;
-    return pmap_alloc_page_table_with_context(&context, pmap, level, va);
 }
 
 static int pmap_flush_pending_page_tables(const struct pagetable_context *context,
@@ -612,13 +566,6 @@ static int pmap_expand_range_with_context(const struct pagetable_context *contex
         }
     }
     return 0;
-}
-
-int pmap_expand_range(uint64_t pmap, uint64_t vaStart, uint64_t size) {
-    struct pagetable_context context = {0};
-    if (!pagetable_context_init(&context))
-        return -2;
-    return pmap_expand_range_with_context(&context, pmap, vaStart, size, NULL);
 }
 
 int pmap_map_in(uint64_t pmap, uint64_t uaStart, uint64_t paStart, uint64_t size) {
@@ -887,23 +834,6 @@ uint32_t pmap_cs_trust_string_to_int(const char *trustString) {
     return trustInt;
 }
 
-int kwrite1_bits(uint64_t startPtr, uint32_t bitCount) {
-    if (bitCount == 0)
-        return 0;
-    size_t byteSize = ((size_t)bitCount + 7) / 8;
-    uint8_t *buf = calloc(byteSize, sizeof(*buf));
-    if (!buf)
-        return ENOMEM;
-    memset(buf, 0xff, byteSize);
-    uint32_t trailingBits = bitCount & 7;
-    if (trailingBits != 0) {
-        buf[byteSize - 1] = (uint8_t)((1U << trailingBits) - 1U);
-    }
-    int status = kwritebuf(startPtr, buf, byteSize);
-    free(buf);
-    return status;
-}
-
 static int kwrite1_bits_protected(uint64_t startPtr, uint32_t bitCount) {
     if (bitCount == 0)
         return 0;
@@ -1103,49 +1033,6 @@ int exec_cmd_suspended(pid_t *pidOut, const char *binary, ...) {
     int r = __exec_cmd_internal_va(true, false, pidOut, binary, argc, args, NULL);
     va_end(args);
     return r;
-}
-
-int exec_cmd_env(char **envp, const char *binary, ...) {
-    int argc = 1;
-    va_list args;
-    va_start(args, binary);
-    while (va_arg(args, const char *))
-        argc++;
-    va_end(args);
-
-    va_start(args, binary);
-    int r = __exec_cmd_internal_va(false, true, NULL, binary, argc, args, envp);
-    va_end(args);
-    return r;
-}
-
-int jbctl_earlyboot(mach_port_t earlyBootServer, ...) {
-    int argc = 2;
-    va_list args;
-    va_start(args, earlyBootServer);
-    while (va_arg(args, const char *))
-        argc++;
-    va_end(args);
-
-    const char *jbctlPath = JBROOT_PATH("/basebin/jbctl");
-    const char *argsArr[argc + 1];
-    argsArr[0] = jbctlPath;
-    va_start(args, earlyBootServer);
-    for (int i = 1; i < argc - 1; i++) {
-        argsArr[i] = va_arg(args, const char *);
-    }
-    argsArr[argc - 1] = "earlyboot";
-    argsArr[argc] = NULL;
-
-    posix_spawnattr_t attr;
-    posix_spawnattr_init(&attr);
-    posix_spawnattr_set_registered_ports_np(&attr, (mach_port_t[]){earlyBootServer, MACH_PORT_NULL, MACH_PORT_NULL}, 3);
-    pid_t spawnedPid = 0;
-    int r = posix_spawn(&spawnedPid, jbctlPath, NULL, &attr, (char *const *)argsArr, NULL);
-    posix_spawnattr_destroy(&attr);
-    if (r != 0)
-        return r;
-    return cmd_wait_for_exit(spawnedPid);
 }
 
 int proc_ucred_update(uint64_t proc, uint64_t newUcred) {
@@ -2192,51 +2079,4 @@ void convert_data_to_hex_string(const void *data, size_t size, char *outBuf) {
         pout[1] = hex[*pin & 0xF];
     }
     pout[0] = 0;
-}
-
-int convert_hex_string_to_data(const char *string, void *outBuf) {
-    size_t length = strlen(string);
-    const char *pin = string;
-    char *pout = outBuf;
-    for (; pin < string + length; pin++) {
-        char byte = *pin;
-        if (byte >= '0' && byte <= '9')
-            byte = byte - '0';
-        else if (byte >= 'a' && byte <= 'f')
-            byte = byte - 'a' + 10;
-        else if (byte >= 'A' && byte <= 'F')
-            byte = byte - 'A' + 10;
-        else
-            return -1;
-
-        int shift = ((pin - (string + length)) % 2) ? 0 : 4;
-        *pout = (*pout & ~(0xf << shift)) | (byte << shift);
-        if (shift == 0)
-            pout++;
-    }
-    return 0;
-}
-
-char *boot_manifest_hash(void) {
-    static char *gBuf = NULL;
-
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        io_registry_entry_t registryEntry = IORegistryEntryFromPath(kIOMainPortDefault, "IODeviceTree:/chosen");
-        if (registryEntry) {
-            CFDataRef bootManifestHashData = IORegistryEntryCreateCFProperty(registryEntry,
-                                                                             CFSTR("boot-manifest-hash"),
-                                                                             NULL,
-                                                                             0);
-            CFIndex bootManifestHashLength = CFDataGetLength(bootManifestHashData);
-
-            gBuf = malloc((bootManifestHashLength * 2 * sizeof(char)) + sizeof(char));
-            unsigned char *buf = (unsigned char *)CFDataGetBytePtr(bootManifestHashData);
-            convert_data_to_hex_string(buf, bootManifestHashLength, gBuf);
-
-            CFRelease(bootManifestHashData);
-        }
-    });
-
-    return gBuf;
 }

@@ -197,10 +197,4 @@ typedef struct zip64_adjusted_fields {
 
 @end
 
-@interface PartialOrderedMutableDictionary<KeyType, ObjectType> : NSMutableDictionary <KeyType, ObjectType> {
-    NSMutableDictionary<KeyType, ObjectType>* _dictionary;
-    NSMutableArray<KeyType>* _orderedKeys;
-}
-@end
-
 #endif /* partial_private_h */

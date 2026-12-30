@@ -35,9 +35,6 @@ int main(int argc, char *argv[]) {
 
     setsid();
 
-    __block bool launchdHasPhysicalReadWrite = false;
-    __block bool launchdHasKernelCall = false;
-
     mach_port_t serverPort = MACH_PORT_NULL;
     mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &serverPort);
     mach_port_insert_right(mach_task_self(), serverPort, serverPort, MACH_MSG_TYPE_MAKE_SEND);

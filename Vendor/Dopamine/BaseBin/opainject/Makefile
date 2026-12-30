@@ -9,18 +9,15 @@ CFLAGS := \
 	-isysroot $(SDK) \
 	$(ARCH_FLAGS) \
 	$(MIN_VERSION_FLAG) \
-	-F../_external/frameworks \
 	-Iprivate/include \
 	-fobjc-arc \
+	-Wall \
 	-DTHEOS_LEAN_AND_MEAN \
 	-DDEBUG=$(DEBUG) \
 	-O2
 LDFLAGS := \
 	-framework Foundation \
 	-framework CoreFoundation \
-	-framework CoreSymbolication \
-	-Wl,-rpath,/var/jb/Library/Frameworks \
-	-Wl,-rpath,/var/jb/usr/lib \
 	-Wl,-rpath,@loader_path/.jbroot/Library/Frameworks \
 	-Wl,-rpath,@loader_path/.jbroot/usr/lib
 

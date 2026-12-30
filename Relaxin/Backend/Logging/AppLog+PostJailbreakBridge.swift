@@ -5,7 +5,6 @@
 //  Copyright © 2026 Relaxin contributors. All rights reserved.
 //
 
-import Foundation
 import RelaxinPostJailbreak
 
 extension AppLog {

@@ -37,6 +37,7 @@ static NSArray<NSString *> *rlx_full_xpf_sets(void) {
 }
 
 @implementation RLXKernelAccess {
+    NSString *_kernelcachePath;
     RLXKernelOffsetProfile *_offsetProfile;
     NSBundle *_resourceBundle;
     NSURL *_dataDirectoryURL;
@@ -76,16 +77,11 @@ static NSArray<NSString *> *rlx_full_xpf_sets(void) {
     return _buildFailure;
 }
 
-- (nullable RLXKernelOffsetProfile *)offsetProfile {
-    return _offsetProfile;
-}
-
 - (int)build {
     if (_active) {
         _buildFailure = rlx_kernel_access_failure(@"precondition",
                                                   EALREADY,
                                                   @"Kernel access is already open.",
-                                                  NO,
                                                   ^(RLXEngineDiagnostic *diagnostic) {
                                                       [diagnostic appendKey:@"access" boolValue:YES];
                                                   });
@@ -103,7 +99,6 @@ static NSArray<NSString *> *rlx_full_xpf_sets(void) {
         _buildFailure = rlx_kernel_access_failure(@"kernel_layout_source",
                                                   EINVAL,
                                                   @"Neither a kernelcache nor a bundled offset profile is available.",
-                                                  NO,
                                                   ^(RLXEngineDiagnostic *diagnostic) {
                                                       [diagnostic appendKey:@"kernelcache"
                                                                       value:kernelcachePath
@@ -124,7 +119,6 @@ static NSArray<NSString *> *rlx_full_xpf_sets(void) {
         _buildFailure = rlx_kernel_access_failure(@"kernel_access_source",
                                                   status,
                                                   reason,
-                                                  NO,
                                                   ^(RLXEngineDiagnostic *diagnostic) {
                                                       [diagnostic appendKey:@"access" boolValue:NO];
                                                   });
@@ -151,7 +145,6 @@ static NSArray<NSString *> *rlx_full_xpf_sets(void) {
                 : rlx_kernel_access_failure(@"analyze_kernelcache",
                                             ENOTSUP,
                                             @"Kernelcache translation analysis failed.",
-                                            NO,
                                             nil);
             return _buildFailure.status ?: ENOTSUP;
         }
@@ -169,7 +162,6 @@ static NSArray<NSString *> *rlx_full_xpf_sets(void) {
         _buildFailure = rlx_kernel_access_failure(@"kernel_access_init",
                                                   status,
                                                   reason,
-                                                  NO,
                                                   ^(RLXEngineDiagnostic *diagnostic) {
                                                       if (fieldName) {
                                                           [diagnostic appendKey:@"field" value:fieldName];
@@ -193,7 +185,6 @@ static NSArray<NSString *> *rlx_full_xpf_sets(void) {
                 _buildFailure = rlx_kernel_access_failure(@"runtime_firmware_extraction",
                                                           EINVAL,
                                                           @"Runtime firmware extraction requires a data directory.",
-                                                          NO,
                                                           ^(RLXEngineDiagnostic *diagnostic) {
                                                               [diagnostic appendKey:@"sptm_args" hex64Value:sptmArgs];
                                                               [diagnostic appendKey:@"data_directory" boolValue:NO];
@@ -216,7 +207,6 @@ static NSArray<NSString *> *rlx_full_xpf_sets(void) {
                 _buildFailure = rlx_kernel_access_failure(@"runtime_firmware_extraction",
                                                           failureStatus,
                                                           reason,
-                                                          NO,
                                                           ^(RLXEngineDiagnostic *diagnostic) {
                                                               [diagnostic appendKey:@"operation" value:operation];
                                                               [diagnostic appendKey:@"sptm_args" hex64Value:sptmArgs];
@@ -236,11 +226,7 @@ static NSArray<NSString *> *rlx_full_xpf_sets(void) {
             kernel_access_deinit();
             _buildFailure = sessionFailure
                 ? [sessionFailure failureByFoldingIntoKernelAccessBuild]
-                : rlx_kernel_access_failure(@"analyze_kernelcache",
-                                            ENOTSUP,
-                                            @"Kernelcache full analysis failed.",
-                                            NO,
-                                            nil);
+                : rlx_kernel_access_failure(@"analyze_kernelcache", ENOTSUP, @"Kernelcache full analysis failed.", nil);
             return _buildFailure.status ?: ENOTSUP;
         }
     }
@@ -258,7 +244,6 @@ static NSArray<NSString *> *rlx_full_xpf_sets(void) {
         _buildFailure = rlx_kernel_access_failure(@"kernel_layout",
                                                   status,
                                                   reason,
-                                                  NO,
                                                   ^(RLXEngineDiagnostic *diagnostic) {
                                                       if (fieldName) {
                                                           [diagnostic appendKey:@"field" value:fieldName];

@@ -7,10 +7,8 @@
 
 #include <Foundation/Foundation.h>
 #include <CommonCrypto/CommonDigest.h>
-#include <errno.h>
 #include <libgrabkernel2/libgrabkernel2.h>
 #include <partial/partial.h>
-#include <stdlib.h>
 #include <unistd.h>
 #include "appledb.h"
 #include "utils.h"
@@ -35,26 +33,6 @@ static void setGrabKernelError(NSError **outputError, NSError *error) {
     }
 }
 
-static bool manifestIntegerValue(id value, unsigned long long *result) {
-    if ([value isKindOfClass:NSNumber.class]) {
-        *result = [value unsignedLongLongValue];
-        return true;
-    }
-    if (![value isKindOfClass:NSString.class]) {
-        return false;
-    }
-
-    const char *string = [value UTF8String];
-    char *end = NULL;
-    errno = 0;
-    unsigned long long parsed = strtoull(string, &end, 0);
-    if (errno != 0 || end == string || *end != '\0') {
-        return false;
-    }
-    *result = parsed;
-    return true;
-}
-
 static void deleteCachedHSTS(void) {
     NSString *bundleID = NSBundle.mainBundle.bundleIdentifier;
     if (!bundleID) {
@@ -76,8 +54,6 @@ static void deleteCachedHSTS(void) {
 static NSDictionary<NSString *, id> *
 kernelcacheIdentityFromManifest(NSData *buildManifestData,
                                 NSString *boardconfig,
-                                NSNumber *expectedChipID,
-                                NSNumber *expectedBoardID,
                                 NSString *pathPrefix,
                                 NSString *expectedBuild,
                                 NSString *expectedModelIdentifier,
@@ -119,18 +95,8 @@ kernelcacheIdentityFromManifest(NSData *buildManifestData,
         if ([identity[@"Info"][@"Variant"] hasPrefix:@"Research"]) {
             continue;
         }
-        unsigned long long manifestChipID = 0;
-        unsigned long long manifestBoardID = 0;
-        BOOL matchesHardwareIdentity =
-            expectedChipID && expectedBoardID
-            && manifestIntegerValue(identity[@"ApChipID"], &manifestChipID)
-            && manifestIntegerValue(identity[@"ApBoardID"], &manifestBoardID)
-            && manifestChipID == expectedChipID.unsignedLongLongValue
-            && manifestBoardID == expectedBoardID.unsignedLongLongValue;
-        BOOL matchesBoardConfiguration =
-            !expectedChipID && !expectedBoardID
-            && [identity[@"Info"][@"DeviceClass"] isEqualToString:boardconfig.lowercaseString];
-        if (matchesHardwareIdentity || matchesBoardConfiguration) {
+        if ([identity[@"Info"][@"DeviceClass"]
+                isEqualToString:boardconfig.lowercaseString]) {
             NSDictionary<NSString *, id> *kernelcache =
                 identity[@"Manifest"][@"KernelCache"];
             NSString *manifestPath = kernelcache[@"Info"][@"Path"];
@@ -172,54 +138,12 @@ static NSData *kernelcacheDigest(NSData *data, NSUInteger digestLength) {
     return [NSData dataWithBytes:digest length:digestLength];
 }
 
-bool verify_kernelcache_digest(NSString *path,
-                               NSData *expectedDigest,
-                               NSError **error) {
-    NSError *attributeError = nil;
-    NSDictionary<NSFileAttributeKey, id> *attributes =
-        [NSFileManager.defaultManager attributesOfItemAtPath:path
-                                                       error:&attributeError];
-    unsigned long long fileSize =
-        [attributes[NSFileSize] unsignedLongLongValue];
-    if (attributeError
-        || ![attributes[NSFileType] isEqualToString:NSFileTypeRegular]
-        || fileSize == 0
-        || fileSize > UINT32_MAX) {
-        setGrabKernelError(
-            error,
-            grabKernelError(
-                @"The kernelcache is not a supported nonempty regular file.",
-                attributeError));
-        return false;
-    }
-
-    NSError *readError = nil;
-    NSData *data = [NSData dataWithContentsOfFile:path
-                                         options:NSDataReadingMappedIfSafe
-                                           error:&readError];
-    NSData *actualDigest =
-        kernelcacheDigest(data, expectedDigest.length);
-    if (actualDigest
-        && [actualDigest isEqualToData:expectedDigest]) {
-        return true;
-    }
-
-    NSString *description = readError
-        ? @"The kernelcache could not be read for digest verification."
-        : @"The kernelcache does not match its firmware manifest digest.";
-    setGrabKernelError(error, grabKernelError(description, readError));
-    return false;
-}
-
 static bool downloadKernelcacheRange(NSString *boardconfig,
-                                     NSNumber *expectedChipID,
-                                     NSNumber *expectedBoardID,
                                      NSString *zipURL,
                                      bool isOTA,
                                      NSString *outPath,
                                      NSString *expectedBuild,
                                      NSString *expectedModelIdentifier,
-                                     NSData **outputDigest,
                                      NSError **outputError) {
     NSError *error = nil;
     NSString *pathPrefix = isOTA ? @"AssetData/boot" : @"";
@@ -255,8 +179,6 @@ static bool downloadKernelcacheRange(NSString *boardconfig,
     NSDictionary<NSString *, id> *kernelcacheIdentity =
         kernelcacheIdentityFromManifest(buildManifestData,
                                         boardconfig,
-                                        expectedChipID,
-                                        expectedBoardID,
                                         pathPrefix,
                                         expectedBuild,
                                         expectedModelIdentifier,
@@ -316,22 +238,16 @@ static bool downloadKernelcacheRange(NSString *boardconfig,
         return false;
     }
 
-    if (outputDigest) {
-        *outputDigest = expectedDigest;
-    }
     LOG("Downloaded kernelcache!\n");
     return true;
 }
 
 static bool downloadKernelcacheWithRetries(NSString *boardconfig,
-                                           NSNumber *expectedChipID,
-                                           NSNumber *expectedBoardID,
                                            NSString *zipURL,
                                            bool isOTA,
                                            NSString *outPath,
                                            NSString *expectedBuild,
                                            NSString *expectedModelIdentifier,
-                                           NSData **outputDigest,
                                            NSError **outputError) {
     if (!zipURL) {
         ERRLOG("Missing firmware URL!\n");
@@ -366,14 +282,11 @@ static bool downloadKernelcacheWithRetries(NSString *boardconfig,
             sleep(1);
         }
         if (downloadKernelcacheRange(boardconfig,
-                                     expectedChipID,
-                                     expectedBoardID,
                                      zipURL,
                                      isOTA,
                                      outPath,
                                      expectedBuild,
                                      expectedModelIdentifier,
-                                     outputDigest,
                                      outputError)) {
             return true;
         }
@@ -386,12 +299,9 @@ bool download_kernelcache_for(NSString *boardconfig,
                               bool isOTA,
                               NSString *outPath) {
     return downloadKernelcacheWithRetries(boardconfig,
-                                          nil,
-                                          nil,
                                           zipURL,
                                           isOTA,
                                           outPath,
-                                          nil,
                                           nil,
                                           nil,
                                           nil);
@@ -407,25 +317,19 @@ bool download_kernelcache(NSString *zipURL,
     }
 
     return downloadKernelcacheWithRetries(boardconfig,
-                                          nil,
-                                          nil,
                                           zipURL,
                                           isOTA,
                                           outPath,
                                           getBuild(),
                                           getModelIdentifier(),
-                                          nil,
                                           nil);
 }
 
 static bool grabKernelcacheWithCandidates(NSString *boardconfig,
-                                          NSNumber *expectedChipID,
-                                          NSNumber *expectedBoardID,
                                           NSArray<NSDictionary *> *candidates,
                                           NSString *outPath,
                                           NSString *expectedBuild,
                                           NSString *expectedModelIdentifier,
-                                          NSData **outputDigest,
                                           NSError **outputError) {
     if (!candidates.count) {
         ERRLOG("Failed to get firmware URL!\n");
@@ -444,14 +348,11 @@ static bool grabKernelcacheWithCandidates(NSString *boardconfig,
             url.UTF8String,
             isOTA ? "yes" : "no");
         if (downloadKernelcacheWithRetries(boardconfig,
-                                           expectedChipID,
-                                           expectedBoardID,
                                            url,
                                            isOTA,
                                            outPath,
                                            expectedBuild,
                                            expectedModelIdentifier,
-                                           outputDigest,
                                            &attemptError)) {
             return true;
         }
@@ -480,15 +381,12 @@ bool grab_kernelcache_for(NSString *osStr,
         osStr, build, modelIdentifier, boardconfig, outPath, nil);
 }
 
-static bool grabKernelcacheForIdentity(NSString *osStr,
-                                       NSString *build,
-                                       NSString *modelIdentifier,
-                                       NSString *boardconfig,
-                                       NSNumber *chipID,
-                                       NSNumber *boardID,
-                                       NSString *outPath,
-                                       NSData **expectedDigest,
-                                       NSError **error) {
+bool grab_kernelcache_for_with_error(NSString *osStr,
+                                     NSString *build,
+                                     NSString *modelIdentifier,
+                                     NSString *boardconfig,
+                                     NSString *outPath,
+                                     NSError **error) {
     deleteCachedHSTS();
 
     NSError *candidateError = nil;
@@ -502,66 +400,11 @@ static bool grabKernelcacheForIdentity(NSString *osStr,
         return false;
     }
     return grabKernelcacheWithCandidates(boardconfig,
-                                         chipID,
-                                         boardID,
                                          candidates,
                                          outPath,
                                          build,
                                          modelIdentifier,
-                                         expectedDigest,
                                          error);
-}
-
-bool grab_kernelcache_for_with_error(NSString *osStr,
-                                     NSString *build,
-                                     NSString *modelIdentifier,
-                                     NSString *boardconfig,
-                                     NSString *outPath,
-                                     NSError **error) {
-    return grabKernelcacheForIdentity(osStr,
-                                      build,
-                                      modelIdentifier,
-                                      boardconfig,
-                                      nil,
-                                      nil,
-                                      outPath,
-                                      nil,
-                                      error);
-}
-
-bool grab_kernelcache_for_hardware_with_error(NSString *osStr,
-                                              NSString *build,
-                                              NSNumber *chipID,
-                                              NSNumber *boardID,
-                                              NSString *outPath,
-                                              NSError **error) {
-    return grabKernelcacheForIdentity(osStr,
-                                      build,
-                                      nil,
-                                      nil,
-                                      chipID,
-                                      boardID,
-                                      outPath,
-                                      nil,
-                                      error);
-}
-
-bool grab_kernelcache_for_with_digest(NSString *osStr,
-                                      NSString *build,
-                                      NSString *modelIdentifier,
-                                      NSString *boardconfig,
-                                      NSString *outPath,
-                                      NSData **expectedDigest,
-                                      NSError **error) {
-    return grabKernelcacheForIdentity(osStr,
-                                      build,
-                                      modelIdentifier,
-                                      boardconfig,
-                                      nil,
-                                      nil,
-                                      outPath,
-                                      expectedDigest,
-                                      error);
 }
 
 bool grab_kernelcache(NSString *outPath) {
@@ -575,13 +418,10 @@ bool grab_kernelcache(NSString *outPath) {
 
     NSArray *candidates = getFirmwareURLCandidates(nil);
     return grabKernelcacheWithCandidates(boardconfig,
-                                         nil,
-                                         nil,
                                          candidates,
                                          outPath,
                                          getBuild(),
                                          getModelIdentifier(),
-                                         nil,
                                          nil);
 }
 
@@ -600,13 +440,10 @@ bool grab_kernelcache_for_build_number(NSString *build, NSString *outPath) {
                                     getModelIdentifier(),
                                     nil);
     return grabKernelcacheWithCandidates(boardconfig,
-                                         nil,
-                                         nil,
                                          candidates,
                                          outPath,
                                          build,
                                          getModelIdentifier(),
-                                         nil,
                                          nil);
 }
 

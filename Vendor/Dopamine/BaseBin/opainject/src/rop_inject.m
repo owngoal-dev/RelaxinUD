@@ -28,7 +28,6 @@
 #import "task_utils.h"
 #import "thread_utils.h"
 
-#import <CoreSymbolication/CoreSymbolication.h>
 #import <pac.h>
 #import <sandbox.h>
 
@@ -170,8 +169,6 @@ kern_return_t createRemotePthread(task_t task, vm_address_t allImageInfoAddr, th
                                             make_sym_callable((void *)ropLoop)); //when done, go to infinite loop
     bootstrapThreadState.ts_64.__x[0] = mainThread;
 
-    //printThreadState_state(bootstrapThreadState);
-
     kr = thread_create_running(task,
                                ARM_THREAD_STATE64,
                                (thread_state_t)&bootstrapThreadState.ts_64,
@@ -290,7 +287,6 @@ kern_return_t arbCall(task_t task,
     }
 
     printf("[arbCall] Set thread state for arbitary call\n");
-    //printThreadState(targetThread);
 
     thread_act_array_t cachedThreads;
     mach_msg_type_number_t cachedThreadCount;
@@ -343,7 +339,6 @@ kern_return_t arbCall(task_t task,
         }
 
         // resume thread again, process should continue executing as before
-        //printThreadState(targetThread);
         thread_resume(targetThread);
     }
 

@@ -170,7 +170,7 @@ static int find_frida_text(int (^foundHandler)(uint32_t *ptr, size_t size)) {
     mach_vm_address_t start = 0x0;
     mach_vm_address_t end = -1;
     int depth = 0;
-    for (bool first = true;; first = false) {
+    for (;;) {
         mach_vm_address_t address = start;
         mach_vm_size_t size = 0;
         uint32_t depth0 = depth;

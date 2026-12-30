@@ -21,29 +21,5 @@ static void *make_sym_callable(void *ptr) {
     return ptr;
 }
 
-static void *make_sym_callable_data(void *ptr) {
-#if __arm64e__
-    ptr = ptrauth_sign_unauthenticated(ptrauth_strip(ptr, ptrauth_key_process_independent_data),
-                                       ptrauth_key_process_independent_data,
-                                       0);
-#endif
-    return ptr;
-}
-
-// Given a function pointer, strip the PAC so you can read the instructions.
-static void *make_sym_readable(void *ptr) {
-#if __arm64e__
-    ptr = ptrauth_strip(ptr, ptrauth_key_function_pointer);
-#endif
-    return ptr;
-}
-
-static void *make_sym_readable_data(void *ptr) {
-#if __arm64e__
-    ptr = ptrauth_strip(ptr, ptrauth_key_process_independent_data);
-#endif
-    return ptr;
-}
-
 #pragma clang diagnostic pop
 #endif

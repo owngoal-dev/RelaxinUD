@@ -33,12 +33,6 @@ static const uid_t JBSpringBoardPreferencesOwner = 501;
 static const gid_t JBSpringBoardPreferencesGroup = 501;
 static const mode_t JBSpringBoardPreferencesMode = 0600;
 
-NSString *NSPrebootUUIDPath(NSString *relativePath) {
-    @autoreleasepool {
-        return [NSString stringWithUTF8String:prebootUUIDPath(relativePath.UTF8String)];
-    }
-}
-
 void _JBFixMobilePermissionsOfDirectory(NSString *directoryPath, BOOL recursive) {
     struct stat s;
     NSURL *directoryURL = [NSURL fileURLWithPath:directoryPath];

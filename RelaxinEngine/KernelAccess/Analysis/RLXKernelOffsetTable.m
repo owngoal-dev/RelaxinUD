@@ -26,8 +26,4 @@
     return 0;
 }
 
-- (nullable NSString *)generatedAt {
-    return nil;
-}
-
 @end

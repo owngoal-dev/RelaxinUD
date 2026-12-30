@@ -107,7 +107,7 @@ uint32_t _lth_arm64_gen_br(uint8_t x)
 	return base | rn;
 }
 
-__attribute__((noinline, naked)) volatile kern_return_t litehook_vm_protect(mach_port_name_t target, mach_vm_address_t address, mach_vm_size_t size, boolean_t set_maximum, vm_prot_t new_protection)
+__attribute__((noinline, naked)) kern_return_t litehook_vm_protect(mach_port_name_t target, mach_vm_address_t address, mach_vm_size_t size, boolean_t set_maximum, vm_prot_t new_protection)
 {
 #ifdef __arm64__
 	__asm("mov x16, #-14");

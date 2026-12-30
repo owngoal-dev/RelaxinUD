@@ -9,6 +9,4 @@
 #include "roothider/ptrace.h"
 #include "roothider/xpc_private.h"
 
-extern int roothide_unsupported_request(void);
-
 #endif // ROOTHIDER_H

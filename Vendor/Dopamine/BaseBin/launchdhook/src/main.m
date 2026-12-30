@@ -99,16 +99,6 @@ int (*sysctlbyname_orig)(const char *name,
                          size_t newLength) = NULL;
 
 int sysctlbyname_hook(const char *name, void *oldValue, size_t *oldLengthOut, void *newValue, size_t newLength) {
-    /*********************** RootHide specific ********************/
-#ifdef __arm64e__
-    if (!__builtin_available(iOS 16.0, *)) {
-        if (strcmp(name, "vm.shared_region_pivot") == 0) {
-            return 0;
-        }
-    }
-#endif
-    /*************************************************************/
-
     int result = sysctlbyname_orig(name, oldValue, oldLengthOut, newValue, newLength);
     if (!strcmp(name, "kern.willuserspacereboot")) {
         draw_boot_logo(JBROOT_PATH("/basebin/bootlogo.jp2"), "reboot-request");
@@ -121,17 +111,6 @@ __attribute__((constructor)) static void launchdhook_initialize(void) {
     /********** RootHide specific ********/
     roothide_launchd_preinit();
     /********** RootHide specific ********/
-
-    // Retrieve the jailbreak root path early from our dylib path (<JBROOT>/basebin/launchd) so JBROOT_PATH is
-    // available before boomerang_recover_primitives.
-    @autoreleasepool {
-        Dl_info imageInfo;
-        if (dladdr(&launchdhook_initialize, &imageInfo) != 0) {
-            NSString *imagePath = [NSString stringWithUTF8String:imageInfo.dli_fname];
-            gSystemInfo.jailbreakInfo.rootPath = strdup(
-                imagePath.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent.fileSystemRepresentation);
-        }
-    }
 
     // Retrieve the jailbreak root path early from our dylib path (<JBROOT>/basebin/launchd) so JBROOT_PATH is
     // available before boomerang_recover_primitives.

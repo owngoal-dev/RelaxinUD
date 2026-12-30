@@ -30,7 +30,6 @@ int RLXPostJailbreakRestartSpringBoard(NSString *_Nullable __strong *_Nullable f
                         return spawnStatus;
                     }
 
-                    errno = 0;
                     spawnStatus = exec_cmd_suspended(&pid, icliPath, "sb", "respring", NULL);
                     if (spawnStatus != 0) {
                         RLXPostJailbreakSetFailurePhase(failurePhase, @"respring_spawn");
@@ -48,7 +47,6 @@ int RLXPostJailbreakRestartSpringBoard(NSString *_Nullable __strong *_Nullable f
                 return scopeStatus;
             }
 
-            errno = 0;
             int waitStatus = cmd_wait_for_exit(pid);
             int fallbackStatus = 0;
             if (waitStatus != 0) {

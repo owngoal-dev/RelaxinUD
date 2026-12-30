@@ -29,13 +29,12 @@ int xpf_start_with_image_paths(const char *kernelPath, const char *optSptmPath, 
 void xpf_item_register(const char *name, void *finder, void *ctx);
 uint64_t xpf_item_resolve(const char *name);
 uint64_t xpfsec_decode_pointer(PFSection *section, uint64_t vmaddr, uint64_t value);
-bool xpf_set_is_supported(const char *name);
+bool xpf_darwin_version_at_least(uint64_t major, uint64_t minor, uint64_t patch);
 int xpf_offset_dictionary_add_set(xpc_object_t xdict, XPFSet *set);
 xpc_object_t xpf_construct_offset_dictionary(const char *sets[]);
 void xpf_set_error(const char *error, ...);
 void xpf_clear_error(void);
 const char *xpf_get_error(void);
-void xpf_print_all_items(void);
 void xpf_stop(void);
 
 typedef struct s_XPF {
@@ -61,25 +60,18 @@ typedef struct s_XPF {
     uint64_t kernelEntry;
 
     PFSection *kernelTextSection;
-    PFSection *kernelPinstSection;
     PFSection *kernelPPLTextSection;
     PFSection *kernelStringSection;
     PFSection *kernelConstSection;
     PFSection *kernelDataConstSection;
     PFSection *kernelDataSection;
     PFSection *kernelOSLogSection;
-    PFSection *kernelPrelinkDataSection;
     PFSection *kernelPrelinkTextSection;
     PFSection *kernelPLKTextSection;
-    PFSection *kernelKmodInfoSection;
     PFSection *kernelPrelinkInfoSection;
     PFSection *kernelBootdataInit;
-    PFSection *kernelAMFITextSection;
-    PFSection *kernelAMFIStringSection;
-    PFSection *kernelAMFIDataSection;
     PFSection *kernelSandboxTextSection;
     PFSection *kernelSandboxStringSection;
-    PFSection *kernelSandboxOSLogSection;
     PFSection *kernelIOSurfaceTextSection;
     PFSection *kernelIOSurfaceStringSection;
     PFSection *kernelIOSurfaceOSLogSection;

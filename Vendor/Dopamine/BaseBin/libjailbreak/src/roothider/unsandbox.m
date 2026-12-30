@@ -1,6 +1,3 @@
-#pragma clang diagnostic push
-#pragma ide diagnostic ignored "bugprone-reserved-identifier"
-
 #import <Foundation/Foundation.h>
 
 #include <libgen.h>
@@ -74,5 +71,3 @@ int unsandbox(const char *dir, const char *file) {
         return unsandbox1(dir, file);
     }
 }
-
-#pragma clang diagnostic pop
