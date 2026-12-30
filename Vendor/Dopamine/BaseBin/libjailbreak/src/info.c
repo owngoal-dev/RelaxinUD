@@ -488,6 +488,11 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
     // iOS 18+
     info->kernelConstant.PVH_HIGH_FLAGS = 0x7F10000000000000LL;
 
+    // pmap / txm_address_space (only used with SPTM)
+    info->kernelStruct.pmap.txm_addr_space = 0xA8;
+    info->kernelStruct.pmap.txm_trust_level = 0xB0;
+    info->kernelStruct.txm_address_space.allows_invalid_code = 0x20;
+
     // vm_map
     info->kernelStruct.vm_map.flags = 0xD8;
 
@@ -555,6 +560,11 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
 
     info->kernelConstant.PVH_HIGH_FLAGS = 0x7FC0000000000000LL;
 
+    // pmap / txm_address_space
+    info->kernelStruct.pmap.txm_addr_space = 0x98;
+    info->kernelStruct.pmap.txm_trust_level = 0xA0;
+    info->kernelStruct.txm_address_space.allows_invalid_code = 0x30;
+
     // ipc_space / ipc_port
     info->kernelStruct.ipc_space.table = 0x48;
     info->kernelStruct.ipc_port.kobject = 0x50;
@@ -567,6 +577,10 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
         return;
 
     // iOS 26.4+
+    // pmap
+    info->kernelStruct.pmap.txm_addr_space = 0x88;
+    info->kernelStruct.pmap.txm_trust_level = 0x90;
+
     // vm_map
     info->kernelStruct.vm_map.hdr = 0x18;
     info->kernelStruct.vm_map.flags = 0xE8;
@@ -614,6 +628,13 @@ void jbinfo_set_fixed_fields(struct system_info *info) {
 
     // task
     info->kernelStruct.task.task_can_transfer_memory_ownership = 0x578 + taskJitboxAdjust;
+
+    // pmap
+    if (cpuFamily == CPUFAMILY_ARM_LIGHTNING_THUNDER) {
+        // A13 has SPTM from here on. These two are 0x8 lower in its pmap than on A14 and later
+        info->kernelStruct.pmap.txm_addr_space = 0x80;
+        info->kernelStruct.pmap.txm_trust_level = 0x88;
+    }
 
     // vm_map
     // The entries are a list that ends with NULL. The map starts with its first and its last entry

@@ -316,6 +316,54 @@ static void test_measured_map_layouts(void) {
     gUnameVersion = savedVersion;
 }
 
+/*
+ * The same, for what TXM keeps of a process. Read from both sides: the kernel that passes the address space, and the
+ * TXM that sets the flag. Only kernels with SPTM have it: A15 and later on every version, A13 and A14 from iOS 27.
+ */
+static void test_measured_txm_layouts(void) {
+    static const struct {
+        const char *release;
+        const char *version;
+        uint32_t cpuFamily;
+        uint32_t addressSpace, trustLevel, allowsInvalidCode;
+    } layouts[] = {
+        {"23.0.0", "xnu-10002.2.13~1", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0xB0, 0xB8, 0x20},
+        {"23.6.0", "xnu-10063.142.1~1", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0xB0, 0xB8, 0x20},
+        {"24.0.0", "xnu-11215.2.14~1", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0xA8, 0xB0, 0x20},
+        {"24.6.0", "xnu-11417.140.69~1", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0xA8, 0xB0, 0x20},
+        {"25.0.0", "xnu-12377.2.8~1", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x98, 0xA0, 0x30},
+        {"25.3.0", "xnu-12377.82.2~13", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x98, 0xA0, 0x30},
+        {"25.4.0", "xnu-12377.102.10~3", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x88, 0x90, 0x30},
+        {"25.6.0", "xnu-12377.162.14~4", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x88, 0x90, 0x30},
+        {"27.0.0", "xnu-13432.2.10~2", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x88, 0x90, 0x30},
+        {"27.0.0", "xnu-13432.2.10~2", CPUFAMILY_ARM_FIRESTORM_ICESTORM, 0x88, 0x90, 0x30},
+        {"27.0.0", "xnu-13432.2.10~2", CPUFAMILY_ARM_LIGHTNING_THUNDER, 0x80, 0x88, 0x30},
+        {"27.3.0", "xnu-13432.62.1~10", CPUFAMILY_ARM_BLIZZARD_AVALANCHE, 0x88, 0x90, 0x30},
+        {"27.3.0", "xnu-13432.62.1~10", CPUFAMILY_ARM_FIRESTORM_ICESTORM, 0x88, 0x90, 0x30},
+        {"27.3.0", "xnu-13432.62.1~10", CPUFAMILY_ARM_LIGHTNING_THUNDER, 0x80, 0x88, 0x30},
+    };
+
+    const char *savedRelease = gUnameRelease;
+    const char *savedVersion = gUnameVersion;
+    for (size_t index = 0; index < sizeof(layouts) / sizeof(layouts[0]); index++) {
+        struct system_info info = {0};
+        gUnameRelease = layouts[index].release;
+        gUnameVersion = layouts[index].version;
+        gCpuFamily = layouts[index].cpuFamily;
+        jbinfo_set_fixed_fields(&info);
+
+#define EXPECT_OFFSET(field, wanted) \
+    expect(info.kernelStruct.field == (wanted), layouts[index].release, (int)info.kernelStruct.field, #field)
+        EXPECT_OFFSET(pmap.txm_addr_space, layouts[index].addressSpace);
+        EXPECT_OFFSET(pmap.txm_trust_level, layouts[index].trustLevel);
+        EXPECT_OFFSET(txm_address_space.allows_invalid_code, layouts[index].allowsInvalidCode);
+#undef EXPECT_OFFSET
+    }
+    gUnameRelease = savedRelease;
+    gUnameVersion = savedVersion;
+    gCpuFamily = 0;
+}
+
 static void expect_darwin_parse(const char *input, bool wantValid, uint64_t major, uint64_t minor, uint64_t patch) {
     struct darwin_version_info parsed = {0};
     bool ok = jbinfo_parse_darwin_version(input, &parsed);
@@ -464,6 +512,7 @@ int main(int argc, char *argv[]) {
     test_fixed_fields();
     test_measured_layouts();
     test_measured_map_layouts();
+    test_measured_txm_layouts();
     test_darwin_version_handling();
     test_hand_over(requirements, requirementsSize);
     return gFailures != 0;
