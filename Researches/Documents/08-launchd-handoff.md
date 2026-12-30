@@ -360,44 +360,72 @@ Stage 07 在宿主进程中只能将所有 BaseBin CDHash 覆写进系统已加�
 
 ## 4. 失败路径、诊断信息与回滚/脏状态语义
 
-Stage 08 所有失败均统一返回 `RLXEngineErrorCodeLaunchdHandoffFailed`（code `9`），恢复建议统一为重启设备（`"Reboot the device before retrying the jailbreak."`）：
+Stage 08 跨越宿主进程与 PID 1 两个独立地址空间，因此其错误模型天然分为**宿主侧可捕获的 `RLXEngineError`** 与 **PID 1 构造器内的致命 `launchd_panic`** 两个层次。
 
-| 失败 `phase` | 典型 `status` | 触发位置与原因 | 局部清理行为 | 脏状态风险 |
-| --- | --- | --- | --- | --- |
-| `precondition` | `ENXIO` / `ENOTSUP` | `kernelAccess` 或 `bootstrapIdentity` 未激活，或 `rootPath`/`jbrand`/必需原语缺失 | 未启动任何辅助进程 | 无新增内核/PID 1 污染 |
-| `locate_basebin` | `ENOENT` | `jbctl`、`opainject`、`launchdhook.dylib` 或 iOS 19+ `hookd` 缺失/不可执行 | 无 | 无新增污染 |
-| `translation` | `ENOTSUP` | `libjailbreak_translation_init()` 未能解析 `ptov_table` 或 SPTM `kernelRootPa` | 无 | 无新增污染 |
-| `boomerang_port_allocate` / `boomerang_port_insert` / `boomerang_thread` | Mach 错误 / `errno` | 临时 Mach 端口分配、赋权或服务端线程创建失败 | `rlx_stop_boomerang_server` 清理端口 | 无新增污染 |
-| `stash_port_attributes` / `stash_port_spawn` / `stash_port` | `errno` / 退出码 | 构造 `registeredPorts`、`posix_spawn` 或 `jbctl internal launchd_stash_port` 执行失败（如 `task_for_pid(1)` 失败） | 销毁 `spawnattr`、停止 Boomerang 线程并释放端口 | 低（若端口未写入 PID 1 则干净） |
-| `opainject` | 退出码 / 信号 | `opainject 1 <launchdhook.dylib>` 返回非零 | 停止 Boomerang 线程并释放端口（`detail` 包含完整 `opainject_output`） | **高**：PID 1 的 `registeredPorts[2]` 可能残留失活端口，或 `launchdhook` 已部分加载 |
-| 构造器内失败（`launchd_panic`） | — | `launchdhook_initialize` 中 `boomerang_recover_primitives` 或 iOS 19+ `hookd_provider_init` 失败 | PID 1 主动触发 `abort_with_reason` / `launchd_panic` | **致命**：PID 1 崩溃触发整机内核 panic/重启 |
+### 4.1 宿主侧 `RLXLaunchdHandoffTask` 失败矩阵
 
-**潜在阻塞边界**：`RLXLaunchdHandoffTask.m:261` 调用 `dispatch_semaphore_wait(serverContext.done, DISPATCH_TIME_FOREVER)` 采用无限期等待；如果 `opainject` 返回 `0` 但 `launchdhook` 在发送 `JBS_BOOMERANG_DONE` 之前就静默提前返回（例如 `cs_allow_invalid` 之前若无 panic 但未发 done，不过当前代码 `boomerang_recover_primitives` 失败会直接 `abort_with_reason`，正常情况不会静默返回），则可能表现为任务挂起直至 App 后台任务租约过期。
+宿主侧所有失败均经 `rlx_launchd_handoff_error(phase, status, detail)`（`RLXLaunchdHandoffTask.m:42-56`）统一封装为 `RLXEngineErrorCodeLaunchdHandoffFailed`（域 `RLXEngineErrorDomain`，code `9`），恢复建议固定为 `"Reboot the device before retrying the jailbreak."`，并将 `phase=<phase>`、`status=<jbstatus_string>` 与明细行写入 `RLXEngineDiagnostic` 与 `LaunchdHandoff` 日志分类：
+
+| 失败 `phase` | 代码位置 | 典型 `status` | 触发原因 | 局部清理行为 | 脏状态风险与队尾行为 |
+| --- | --- | --- | --- | --- | --- |
+| `precondition` | `RLXLaunchdHandoffTask.m:97-104` | `ENXIO` | `kernelAccess.isActive` 或 `isBootstrapIdentityActive` 为假 | 直接返回 | 无新增系统状态修改；若持有 `kernelAccess`，由 `RLXEngineTaskQueue` 队尾调用 `finalizeKernelAccessReturningStatus:` 释放 |
+| `precondition` | `RLXLaunchdHandoffTask.m:105-128` | `ENOTSUP` | `rootPath` 为空、`jbrand == 0`，或 6 项必需原语缺失（诊断列全 `protection`/`kernel_el`/`kread`..`mapped_access` 布尔矩阵） | 直接返回 | 无新增 PID 1 修改 |
+| `locate_basebin` | `RLXLaunchdHandoffTask.m:147-161` | `ENOENT` | `jbctl`、`opainject`、`launchdhook.dylib` 或 iOS 19.0+ `hookd` 不存在/不可执行 | 直接返回（此时已写入进程内 `gSystemInfo.jailbreakSettings`） | 无 PID 1 修改 |
+| `translation` | `RLXLaunchdHandoffTask.m:163-166` | `ENOTSUP` | `libjailbreak_translation_init()` 返回 `false`（16 KB 页检查失败、PPL `ptov_table` 为空或 SPTM `countKva`/`tableKva`/`kernelRootPa` 校验失败） | 直接返回 | 无 PID 1 修改 |
+| `boomerang_port_allocate` | `RLXLaunchdHandoffTask.m:173-177` | `jbstatus_from_mach(kr)` | `mach_port_allocate(MACH_PORT_RIGHT_RECEIVE)` 失败 | 无已分配资源 | 无 PID 1 修改 |
+| `boomerang_port_insert` | `RLXLaunchdHandoffTask.m:179-187` | `jbstatus_from_mach(kr)` | `mach_port_insert_right(MAKE_SEND)` 失败 | `rlx_stop_boomerang_server(&serverContext, NULL)` 回收接收权 | 无 PID 1 修改 |
+| `boomerang_thread` | `RLXLaunchdHandoffTask.m:190-194` | `pthread_create` 返回值 | 创建 `rlx_boomerang_server` 线程失败 | `rlx_stop_boomerang_server(&serverContext, NULL)` 销毁端口 | 无 PID 1 修改 |
+| `stash_port_attributes` | `RLXLaunchdHandoffTask.m:196-214` | `errno` | `posix_spawnattr_init` 或 `posix_spawnattr_set_registered_ports_np` 失败 | 销毁 `spawnAttributes`，调用 `rlx_stop_boomerang_server` 停线程并释放端口 | 无 PID 1 修改 |
+| `stash_port_spawn` | `RLXLaunchdHandoffTask.m:224-230` | `posix_spawn` 返回值 | 派生 `jbctl internal launchd_stash_port` 失败 | 销毁 `spawnAttributes`，停止 Boomerang 线程与端口 | 无 PID 1 修改 |
+| `stash_port` | `RLXLaunchdHandoffTask.m:233-236` | `cmd_wait_for_exit` 状态 | `jbctl` 内部 `mach_ports_lookup`、`task_for_pid(1)` 或 `mach_ports_register` 返回非零 | 停止 Boomerang 线程与端口 | 低（仅端口写入 PID 1 失败时基本无残留） |
+| `opainject` | `RLXLaunchdHandoffTask.m:248-258` | `rlx_run_command` 退出码/信号 | `opainject 1 <launchdhook.dylib>` 返回非零；诊断附带完整 `opainject_output` | 停止 Boomerang 线程与端口；注意此前已执行 `exec_set_patch(false)` | **高**：PID 1 的 `registeredPorts[2]` 可能残留失活端口，且 `launchdhook.dylib` 可能已部分加载，需重启 VM |
+
+### 4.2 PID 1 构造器内的失败与防重入护栏
+
+一旦 `launchdhook.dylib` 进入 PID 1 地址空间并执行 `launchdhook_initialize()`，宿主侧不再拥有回滚权，失败语义遵循 fail-fast 原则：
+1. **原语与 Profile 恢复失败（`launchdhook/src/main.m:177-192`）**：`boomerang_recover_primitives(firstLoad)` 返回非零时（例如 `registeredPorts[2]` 为空、XPC 传输失败、`jbinfo_initialize_migrated_profile` 发现缺失 `FOUND`/`LIVE` 字段返回 `ENOTSUP`），PID 1 直接调用 `abort_with_reason`（宏映射至 `launchd_panic`）中止系统，避免半残状态继续调度服务。
+2. **Trust Cache Owner 与 `cs_allow_invalid` 降级差异（`main.m:199-208`）**：
+   - `trustcache_owner_start` 失败仅打印 `JBLogError` 并继续执行（注意 `launchd_reload_boot_trustcache` 若单步失败且原 `boot_*_tc_loaded == 1`，会在 `signed_trustcache_restore.c` 内部立即写回 `1` 完成回滚）；
+   - `cs_allow_invalid(proc_self(), false)` 失败则直接 `return` 提前退出构造器，不会安装后续 XPC/Spawn 钩子与 `jailbreakd`，使 Stage 09 Check-in 超时暴露问题；
+   - iOS 19.0+ 上 `hookd_provider_init()` 失败则直接 `launchd_panic`（`main.m:213-216`）。
+3. **重入防呆与半态崩溃保护（`roothider.m:350-355`）**：若 Stage 08 完成后、Stage 12 尚未执行 Userspace Reboot 之前（即 `gLaunchdHookFirstLoad == true`）应用崩溃并再次被启动，`launchdhook` 的 `roothide_launchd___posix_spawn_prehook` 会立即触发 `launchd_panic("reboot device due to jailbreak failure!")`，强制整机重启清理脏状态。
+4. **无限期信号量等待边界（`RLXLaunchdHandoffTask.m:261`）**：`dispatch_semaphore_wait(serverContext.done, DISPATCH_TIME_FOREVER)` 未设超时上限；正常情况下 `opainject` 同步返回前构造器已完成 `boomerang_recover_primitives` 并唤醒信号量，但在异常路径下若 `opainject` 返回 `0` 却未触发 `JBS_BOOMERANG_DONE`，将表现为挂起直至 `EngineSession` 后台任务租约过期。
+5. **与 `RLXEngineTaskQueue` 队尾收尾的交互**：由于 `RLXEngineErrorCodeLaunchdHandoffFailed` 不属于 `RLXEngineTaskQueue.m:121-125` 自动清除 `kernel_state_may_be_dirty` 的两类错误，队尾调用 `finalizeKernelAccessReturningStatus:` 只释放宿主侧 `kernelAccess`，不会抹去本阶段对 PID 1 的影响记录。
 
 ---
 
 ## 5. VM 专用环境分析与 `iphone-cli` VM 实证对照
 
-> 注：按约定跳过 VM 底层物理内存读写（`phyrw`/`krw`）的获取细节，聚焦 Stage 08 与 `iphone-cli` 虚拟机中 `launchd`、签名/任务端口校验及注入生态的对照证据。
+> 注：按约定跳过底层 VM `krw`/`phyrw` 的获取细节，以下实证全部来自 `iphone-cli` 仓库中与 `launchd`、签名/任务端口策略及注入框架直接相关的源码。
 
-### 5.1 `task_for_pid(1)` 在 `minimal` vs `regular` VM 下的通过条件
+### 5.1 `task_for_pid(1)` 在 `minimal` 与 `regular` 两种 VM 预设下的通行条件
 
-`jbctl internal launchd_stash_port`（`jbctl/src/internal.m:280`）必须成功调用 `task_for_pid(mach_task_self(), 1, &launchdTaskPort)`：
-- 根据 `iphone-cli/Sources/IPhoneHostFirmware/Patches/KernelTaskPatches.swift:8-25` 的实证，在原生未打补丁的 iOS 内核（对应 `iphone-cli` 的 `minimal` preset）中，获取 `launchd` 任务端口受两道关卡制约：
-  1. **Developer Mode**：iOS 16+ 未开启 Developer Mode 时，AMFI 无视 entitlements 拒绝 `task_for_pid`；RelaxinBase 已在 Stage 06 通过无 `kcall` 写入内核与 TXM 的 Developer Mode 存储位扫清此障碍；
-  2. **平台二进制校验（`TF_PLATFORM`）**：只有平台二进制才能持有平台二进制（`launchd`）的任务端口；`jbctl` 已在 Stage 07 进入动态 trustcache 获得平台信任，从而无需依赖 `iphone-cli` 的 `kernel.task_port_of_platform_binary` 补丁即可在 `minimal` VM 中完成端口暂存。
-- 而在 `regular` preset 下，`kernel.task_port_of_platform_binary` 与 `kernel.developer_mode_on` / `txm.developer_mode_on` 均已由宿主机固件补丁放行。
+Stage 08 步骤 6 的 `jbctl internal launchd_stash_port`（`Vendor/Dopamine/BaseBin/jbctl/src/internal.m:280`）依赖 `task_for_pid(mach_task_self(), 1, &launchdTaskPort)` 获取 PID 1 任务端口。结合 `iphone-cli/Sources/IPhoneHostFirmware/Patches/KernelTaskPatches.swift` 与 `TXMDebugPatches.swift` 的实证分析：
 
-### 5.2 与 `iphone-cli` 自带 `launchd` 注入和 Daemon 架构的对比与冲突边界
+| 内核/TXM 门禁 | `iphone-cli` `minimal` 预设（近原生内核） | `iphone-cli` `regular` 预设（全补丁内核） | RelaxinBase 自身如何满足 |
+| --- | --- | --- | --- |
+| **Developer Mode（iOS 16+）** | 未打 `kernel.developer_mode_on` / `txm.developer_mode_on`，未开启时 AMFI 拒绝 `task_for_pid` | 由 `KernelTaskPatches.swift:8-18`（iOS 16–17）与 `TXMDebugPatches.swift:7-16`（iOS 18+）强制放行 | Stage 06 已通过无 `kcall` 写入 `developer_mode_enabled` 与 TXM `txm_developer_mode_storage` 提前开启 |
+| **`TF_PLATFORM` 平台二进制检查** | 未打 `kernel.task_port_of_platform_binary`，`task_conversion_eval` 拒绝非平台进程获取 `launchd` 端口 | 由 `KernelTaskPatches.swift:19-25, 57-91` 绕过平台位比对 | Stage 07 已将 `jbctl` 写入动态 trust cache 获得平台级信任，且 Stage 05 已平台化宿主进程 |
+| **TXM `get-task-allow` 附加校验（iOS 17+）** | 未打 `txm.invalid_code_allowed`（`TXMDebugPatches.swift:17-24`），由 TXM 校验调试权限 | 由 `TXMDebugPatches.swift:66-76` 放行 `get-task-allow` 校验 | 依赖 `jbctl` 自身 entitlements 与 Stage 07 信任载体状态（需在 `minimal` SPTM VM 上实测回归） |
 
-结合 `iphone-cli/Sources/IPhoneFirmwareAnalysis/RootFS/RootFSDaemon.swift` 与 `RootFSInjection.swift` 可以清晰看到两套方案的根本路径差异：
-1. **`iphone-cli-daemon` 的静态共存（`RootFSDaemon.swift:1-60`）**：`iphone-cli` 在离线构建 RootFS 时将 `iphone-cli-daemon` 安装到系统卷，把任务合并进 `/System/Library/xpc/launchd.plist` 并重签 `launchd.plist.sig`，CDHash 放入 Direct Boot 的 `StaticTrustCache`。Stage 08 动态加载 `launchdhook.dylib` 不会篡改 `/System/Library/xpc/launchd.plist` 或系统卷文件，因此在 `minimal` / 未安装自带注入的 VM 中，两者天然共存且互不干扰。
-2. **与 `RootFSInjection.swift` 的双钩子冲突预警（`RootFSInjection.swift:1-65`）**：当 `iphone-cli` 使用带注入的 `regular` 镜像时，会在离线阶段给 `/sbin/launchd` 静态追加 `LC_LOAD_WEAK_DYLIB /icl -> /usr/lib/iphone-cli-injection.dylib`（必要时腾出 `LC_SOURCE_VERSION` 空间并重签 `launchd`）。虽然注释声明 `Without an environment it changes nothing`，但如果同一台 VM 里既装了 `iphone-cli` 自带的包管理器环境又运行 RelaxinBase Stage 08，两者都会挂钩 `launchd` 的 `posix_spawn` 路径；因此在 VM 上测试 RelaxinBase 时，建议使用干净的 `minimal` 镜像或未安装 `iphone-cli` 侧包环境的系统镜像。
+### 5.2 与 `iphone-cli` 离线 `launchd` 注入及 `iphone-cli-daemon` 的架构对照与边界
 
-### 5.3 签名与 `ptov_table` 实证边界
+对比 `iphone-cli` 客户机组件源码，可见两套体系在 PID 1 侧的实现完全不同，共存与冲突边界十分明确：
 
-- **代码签名与 `cs_allow_invalid`**：`launchdhook_initialize` 在恢复原语后调用 `cs_allow_invalid(proc_self(), false)`，而在 `iphone-cli` `minimal` VM 中不存在 `KernelCodeSigningPatches.swift` / `TXMCodeSigningPatches.swift` 的全局代码签名放宽，因此本阶段能否在 `launchd` 内成功装载 `launchdhook.dylib` 并完成 `MSHookFunction` / `litehook` 挂钩，直接验证了 Stage 07 动态 trustcache 与 iOS 19+ `hookd_provider` 在原生安全模型下的闭环有效性。
-- **SPTM `ptov_table` 与最新 PR #5 修复衔接**：Stage 08 首次调用 `libjailbreak_translation_init()` 消费 `ksymbol(ptov_table)`；在 `iphone-cli` 的 SPTM 机型（如 `d16ap` iOS 17+、`n104ap` iOS 27+）上，该符号依赖 Stage 04 XPF（含最新 iOS 27 SPTM `ptov_table` 双指针与 `±0x8000` 步长查找器）准确解析，且 `RLXLaunchdHandoffTask` 在真正触碰 PID 1 之前就先执行 `libjailbreak_translation_init()` 作为失败前置防线。
+1. **`iphone-cli-daemon` 的离线共生（`iphone-cli/Sources/IPhoneFirmwareAnalysis/RootFS/RootFSDaemon.swift:1-95`）**：
+   - `iphone-cli` 在恢复阶段将 `iphone-cli-daemon` 写入系统卷，把任务字典合并进 `/System/Library/xpc/launchd.plist` 并用 `signJobs` 重签 `launchd.plist.sig`，CDHash 归入 Direct Boot 的 `StaticTrustCache`；
+   - Stage 08 的 `daemon_hook.m` 仅在运行时拦截 `xpc_dictionary_get_value("LaunchDaemons")` 增量合并 `<JBROOT>/basebin/LaunchDaemons/*.plist`，不触碰系统卷上的 `xpc/launchd.plist` 或 `iphone-cli-daemon`，两者端口与生命周期完全正交。
+2. **`regular` 预设下 `iphone-cli-injection.dylib` 的双钩子风险（`RootFSInjection.swift:1-95`、`Guest/Sources/GuestInjection/injection.c:1-155`）**：
+   - 在 `regular` 预设中，`RootFSInjection.swift` 通过给 `/sbin/launchd` 离线追加 `LC_LOAD_WEAK_DYLIB /icl -> /usr/lib/iphone-cli-injection.dylib`（空间不足时移除 `LC_SOURCE_VERSION` 并重签）让 `launchd` 静态加载注入库；
+   - `Guest/Sources/GuestInjection/injection.c:90-140` 通过 `__DATA,__interpose` 挂钩 `posix_spawn`/`posix_spawnp`，并在检测到 `/var/jb/usr/lib/TweakLoader.dylib` 或 `/var/containers/Bundle/Application/.jbroot-000114514191980C/usr/lib/TweakLoader.dylib` 时向下游传播 `DYLD_INSERT_LIBRARIES` 与沙盒令牌；
+   - **关键兼容结论**：如果 `regular` VM 中**没有安装** `iphone-cli` 自带的 Rootless/RootHide 包环境，`injection.c` 的 `root_with_loader(F_OK)` 返回 `NULL`，所有 `posix_spawn` 原样透传，与 RelaxinBase Stage 08 无直接冲突；但若两者同时存在（且 `.jbroot-000114514191980C` 还会与 Stage 06 扫描器冲突），会造成双重 `posix_spawn` 钩子叠加。因此验证 RelaxinBase 时应保持 VM 未安装 `iphone-cli` 侧包环境。
+3. **代码页挂钩与签名策略验证价值（`KernelCodeSigningPatches.swift`、`TXMCodeSigningPatches.swift`、`KernelPolicyPatches.swift`）**：
+   - `launchdhook_initialize` 在 PID 1 中调用 `cs_allow_invalid(proc_self(), false)` 后对 `launchd` 原生函数执行 `MSHookFunction` / `litehook`（iOS 19+ 走 `hookd`）。
+   - 在 `iphone-cli` 的 `regular` 预设下，`kernel.cs_invalid_page_tolerated`、`kernel.pmap_cs_modified_page_tolerated`、`txm.code_page_hash_tolerated`、`txm.unregistered_code_tolerated`、`kernel.dyld_policy` 与 `kernel.launch_constraints_pass` 等补丁会放宽代码页哈希、未注册代码页与 dyld 策略校验；
+   - 因此，在 `regular` VM 中适合先验证 Stage 08 的 Boomerang 端口移交、XPC 5 域总线、`ptov_table` 翻译与 `trustcache_owner` 接管逻辑；在 `minimal` VM 中则可进一步验证无补丁环境下 `cs_allow_invalid`、AMFI `0x65` 重载与 iOS 19+ `hookd` 代理是否全部闭环。
+4. **已知待实测边界**：
+   - `signed_trustcache_restore.c` 在首次加载时依赖 `/private/preboot/cryptex1/current` 存在唯一 `apticket.*.im4m` 与 `os.dmg.trustcache`/`app.dmg.trustcache`，且内核中 `boot_os_tc_loaded`/`boot_app_tc_loaded` 初值为 `1`；在 `iphone-cli` 合成票据与 Direct Boot 环境下，需实测确认 `amfi_load_trust_cache` / `__mac_syscall("AMFI", 0x65)` 对 Cryptex 载体的重加载返回值；
+   - `RLXLaunchdHandoffTask.m:261` 的 `DISPATCH_TIME_FOREVER` 等待尚无超时兜底，首次上机测试应同步观察 `iphone-cli` 串行控制台与 `LaunchdHandoff` 日志以防挂起。
 
 ---
 
@@ -405,15 +433,20 @@ Stage 08 所有失败均统一返回 `RLXEngineErrorCodeLaunchdHandoffFailed`（
 
 | 文件（仓库相对路径） | 行号范围 | 关键函数 / 符号 | 职责说明 |
 | --- | --- | --- | --- |
-| `RelaxinEngine/Stages/Runtime/RLXLaunchdHandoffTask.m` | `59-88` | `rlx_boomerang_server` / `rlx_stop_boomerang_server` | 引导 App 侧临时 Boomerang XPC 服务端线程与安全停止逻辑 |
-| `RelaxinEngine/Stages/Runtime/RLXLaunchdHandoffTask.m` | `97-264` | `-execute` | Stage 08 主控：校验、发布设置、初始化翻译、暂存端口、调用 `opainject` 并等待握手完成 |
-| `Vendor/Dopamine/BaseBin/libjailbreak/src/translation.c` | `65-115, 279-289` | `translation_init_sptm_context` / `libjailbreak_translation_init` | 解析 PPL/SPTM `ptov_table`、装配 `phystokv`/`vtophys` 与 SPTM 内核页表根 |
-| `Vendor/Dopamine/BaseBin/libjailbreak/src/jbserver_boomerang.c` | `15-103` | `boomerang_domain_allowed` / `boomerang_get_physrw` / `boomerang_get_sysinfo` / `jbserver_received_boomerang_xpc_message` | 限定 PID 1 参与的 Boomerang XPC 协议与结束握手机制 |
-| `Vendor/Dopamine/BaseBin/jbctl/src/internal.m` | `261-303` | `launchd_stash_port` | 将 `selfInitPorts[2]` 经 `task_for_pid(1)` 写入 PID 1 的 `launchdInitPorts[2]` |
-| `Vendor/Dopamine/BaseBin/launchdhook/src/main.m` | `114-245` | `launchdhook_initialize` | PID 1 构造器：判定 `firstLoad`、恢复原语、启动 trustcache owner / `hookd` / 全套钩子与写环境变量 |
-| `Vendor/Dopamine/BaseBin/launchdhook/src/boomerang.c` | `55-96` | `boomerang_recover_primitives` | 从 PID 1 `registeredPorts[2]` 取回端口、恢复 `jbinfo` 与内存访问并发送 `JBS_BOOMERANG_DONE` |
-| `Vendor/Dopamine/BaseBin/launchdhook/src/xpc_hook.c` | `18-53` | `xpc_receive_mach_msg_hook` / `init_xpc_hooks` | 挂钩 `launchd` 消息接收实现 Raw Mach 与 XPC `gGlobalServer` 双协议复用 |
-| `Vendor/Dopamine/BaseBin/launchdhook/src/roothider/roothider.m` | `154-205` | `roothide_launchd_preinit` / `roothide_launchd_postinit` | 设置 `gLaunchdHookFirstLoad`、首次加载置空 `gHookDylibPath` 与挂钩 `bind` |
-| `iphone-cli/Sources/IPhoneFirmwareAnalysis/RootFS/RootFSDaemon.swift` | `1-100` | `installDaemon` / `signJobs` | 实证 `iphone-cli-daemon` 通过离线重签 `xpc/launchd.plist` 共存且不与 Stage 08 冲突 |
-| `iphone-cli/Sources/IPhoneFirmwareAnalysis/RootFS/RootFSInjection.swift` | `1-85` | `installInjection` / `loadCommand` | 实证 `regular` 镜像给 `/sbin/launchd` 静态加 `LC_LOAD_WEAK_DYLIB` 的实现及双钩子冲突边界 |
-| `iphone-cli/Sources/IPhoneHostFirmware/Patches/KernelTaskPatches.swift` | `8-25, 57-91` | `developerModeChoice` / `platformTaskRules` | 实证原生内核下 `task_for_pid(1)` 依赖的 Developer Mode 与 `TF_PLATFORM` 约束 |
+| `RelaxinEngine/Stages/Runtime/RLXLaunchdHandoffTask.m` | `42-88` | `rlx_launchd_handoff_error` / `rlx_boomerang_server` / `rlx_stop_boomerang_server` | 错误诊断封装、宿主侧 Boomerang XPC 监听线程与资源回收 |
+| `RelaxinEngine/Stages/Runtime/RLXLaunchdHandoffTask.m` | `94-264` | `-execute` | Stage 08 全流程主控（8 步顺序执行与错误早退） |
+| `Vendor/Dopamine/BaseBin/jbctl/src/internal.m` | `261-303` | `launchd_stash_port` | 通过 `task_for_pid(1)` 与 `mach_ports_register` 将 `serverPort` 写入 PID 1 `registeredPorts[2]` |
+| `Vendor/Dopamine/BaseBin/libjailbreak/src/translation.c` | `44-115, 277-290` | `translation_init_ppl_context` / `translation_init_sptm_context` / `libjailbreak_translation_init` | 解析 PPL/SPTM `ptov_table`、绑定 `phystokv`/`vtophys` 与提取 SPTM `kernelRootPa` |
+| `Vendor/Dopamine/BaseBin/libjailbreak/src/jbserver_boomerang.c` | `15-103` | `boomerang_domain_allowed` / `boomerang_get_physrw` / `boomerang_get_sysinfo` / `jbserver_received_boomerang_xpc_message` | 双向限定 PID 1 参与的 Boomerang XPC 服务端与 `JBS_BOOMERANG_DONE` 握手 |
+| `Vendor/Dopamine/BaseBin/libjailbreak/src/info_profile.c` | `139-218, 292-373` | `jbinfo_get_serialized` / `jbinfo_initialize_migrated_profile` / `jbinfo_validate_profile_requirements` | `relaxin-system-info-profile-v3` 序列化、迁移校验与跨版本更新契约检查 |
+| `Vendor/Dopamine/BaseBin/libjailbreak/src/main.c` | `13-66` | `jbclient_initialize_kernel_access_internal` | PID 1 侧接收 `sysinfo`、选择单 PTE / 全量交接并初始化翻译上下文 |
+| `Vendor/Dopamine/BaseBin/launchdhook/src/main.m` | `119-246` | `launchdhook_initialize` | PID 1 构造函数：`firstLoad` 判定、Boomerang 恢复、trust cache owner、`hookd` 与全部钩子安装 |
+| `Vendor/Dopamine/BaseBin/launchdhook/src/boomerang.c` | `12-96` | `boomerang_stash_primitives` / `boomerang_recover_primitives` | Stage 08 首次恢复与 Stage 12 跨 Userspace Reboot 暂存/恢复对称实现 |
+| `Vendor/Dopamine/BaseBin/launchdhook/src/xpc_hook.c` | `18-53` | `xpc_receive_mach_msg_hook` / `init_xpc_hooks` | 挂钩 `xpc_receive_mach_msg` 实现原始 Mach 快速通道与 5 域 XPC 总线复用 |
+| `Vendor/Dopamine/BaseBin/launchdhook/src/jbserver/jbserver_global.c` & `jbserver_mach.c` | 全文 | `gGlobalServer` / `jbserver_received_mach_message` | 注册 5 个权限隔离 XPC 域与 7 项 Raw Mach 快速动作 |
+| `Vendor/Dopamine/BaseBin/launchdhook/src/spawn_hook.c` & `roothider/roothider.m` | `spawn_hook.c:94-175`、`roothider.m:154-442` | `init_spawn_hooks` / `__posix_spawn_hook` / `roothide_launchd_postinit` / `roothide_launchd___posix_spawn_prehook` | `gLaunchdHookFirstLoad` 门控、四层 `posix_spawn` 管线与 `initJailbreakd` 异步派生 |
+| `Vendor/Dopamine/BaseBin/launchdhook/src/signed_trustcache_restore.c` | `167-279` | `launchd_reload_boot_trustcache` | 无 `kcall` 暂清 `boot_os/app_tc_loaded` 并借 AMFI `0x65` 重载 Cryptex 签名载体 |
+| `Vendor/Dopamine/BaseBin/launchdhook/src/{daemon_hook.m,ipc_hook.c,jetsam_hook.c,hookd_provider.c,update.m}` | 全文 | `init_daemon_hooks` / `init_ipc_hooks` / `init_jetsam_hook` / `hookd_provider_init` / `jbupdate_*` | LaunchDaemons 合并、Mach 查找放行、PID 1 Jetsam 豁免、iOS 19+ `hookd` 代理与热更新校验 |
+| `iphone-cli/Sources/IPhoneFirmwareAnalysis/RootFS/{RootFSDaemon,RootFSInjection}.swift` | `1-100` | `installDaemon` / `signJobs` / `installInjection` | 实证 `iphone-cli-daemon` 离线共存与 `regular` 预设下 `/sbin/launchd` 静态注入边界 |
+| `iphone-cli/Guest/Sources/GuestInjection/injection.c` | `1-155` | `spawn_with` / `load_tweaks` | 实证 `iphone-cli-injection.dylib` 在无自带包环境时零副作用透传及混装双钩子冲突风险 |
+| `iphone-cli/Sources/IPhoneHostFirmware/Patches/{KernelTaskPatches,TXMDebugPatches,KernelCodeSigningPatches,TXMCodeSigningPatches,KernelPolicyPatches}.swift` | 相关条目 | `platformTaskRules` / `developerModePolicy` / `invalidCodeQuestion` / `invalidPageCall` / `pageHashComparison` | 实证 `minimal` 与 `regular` 预设下 `task_for_pid(1)`、代码页哈希与 dyld 策略的差异对照 |

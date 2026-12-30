@@ -106,70 +106,108 @@ sequenceDiagram
 ### 3.2 “借用 `fork` + `svgid` 防去重 + 槽位互换”如何同时满足全部不变量
 
 `RLXKernelAccess+BootstrapIdentity.m` 的核心巧思在于**完全不手工伪造引用计数，而是让 XNU 自己完成全部引用计数与 SMR 生命周期管理**：
-1. **借用窗口极短且无并发副作用**：父进程仅在调用 `fork()` 前把 `selfSlot` 临时指向 `kernelUcredRaw`，`fork()` 在内核内调用 `kauth_cred_set()` 拷贝父凭证时，会为子进程正规申请一对全新的 `weak_ref` / `long_ref` 所有权。`fork()` 返回后的第一条语句（在任何系统调用或日志之前）父进程立刻把 `selfSlot` 恢复为 `originalUcredRaw`，此时父进程恢复原有所有权，而子进程合法持有一份 `kerncred` 的进程级所有权。
-2. **三步 `setgid` 打破 `kauth_cred_alloc` 哈希去重**：XNU 的 `kauth_cred_alloc()` 会对拥有完全相同 POSIX 字段的凭证进行哈希表去重。如果子进程把所有 ID 改回全 0，内核会直接去重并再次返回字面 `kerncred`。因此子进程依次调用：
-   - `setgid(originalGroupID)`（将 `rgid/egid/svgid` 设为 `501`）；
+1. **为何不能直接调用 `libjailbreak` 现有的 `kauth_cred_ref()` / `kauth_cred_unref()`（`Vendor/Dopamine/BaseBin/libjailbreak/src/kernel.c:207-293`）**：
+   - 核查 `kernel.c` 可见，`kauth_cred_ref()` / `kauth_cred_unref()` 底层走 `kauth_cred_adjust32` / `kauth_cred_adjust64`，依赖 `kaccess_mapped()`（要求 `gPrimitives.physaccess_mapped != NULL` 以映射物理页执行 `_Atomic` CAS）；但在 Stage 05 时仅由 Stage 04 装配了基础物理读写原语，`physaccess_mapped` 尚未建立（且 `vmapple` 直接访问后端不映射页表窗口）；
+   - 更关键的是，`kernel.c:276` 明确注释：`// A raw 1 -> 0 weak release would bypass kauth_cred_retire().`，因此 `kauth_cred_reference_adjust` 显式禁止 `1 -> 0` 递减（遇 `current == 1` 直接返回 `ERANGE`），即使拥有原子 CAS 也无法凭空完成旧凭证的 SMR 退役，必须经由内核自身路径回收。
+2. **借用窗口极短且无并发副作用**：父进程仅在调用 `fork()` 前把 `selfSlot` 临时指向 `kernelUcredRaw`，`fork()` 在内核内调用 `kauth_cred_set()` 拷贝父凭证时，会为子进程正规申请一对全新的 `weak_ref` / `long_ref` 所有权。`fork()` 返回后的第一条语句（在任何系统调用或日志之前，见 `RLXKernelAccess+BootstrapIdentity.m:312` 注释）父进程立刻把 `selfSlot` 恢复为 `originalUcredRaw`，此时父进程恢复原有所有权，而子进程合法持有一份 `kerncred` 的进程级所有权。
+3. **三步 `setgid` 打破 `kauth_cred_alloc` 哈希去重**：XNU 的 `kauth_cred_alloc()` 会对拥有完全相同 POSIX 字段的凭证进行哈希表去重。如果子进程把所有 ID 改回全 0，内核会直接去重并再次返回字面 `kerncred`。因此子进程依次调用（`RLXKernelAccess+BootstrapIdentity.m:295-300`）：
+   - `setgid(originalGroupID)`（将 `rgid/egid/svgid` 设为原 `mobile` 组 ID，如 `501`）；
    - `setregid(0, originalGroupID)`（将 `rgid` 置 `0`、`egid` 保持 `501`、`svgid` 保持 `501`）；
    - `setegid(0)`（将 `egid` 置 `0`，但保留 `svgid = 501`）。
    最终产物是一个 `uid=0, euid=0, gid=0, egid=0, svgid=501`、继承 `kerncred` 无沙盒 MAC 标签、但指针严格不同于 `kerncred` 的正规内核分配 `ucred` 对象。
-3. **等权槽位互换与自然退役**：此时父、子进程各自合法持有一个 `proc_ro.ucred` 槽位所有权。交换 `selfSlot` 与 `childSlot` 中的指针后，全局引用计数总和精确守恒；随后父进程执行 `setegid(originalGroupID)` → `setegid(0)` 强制走一遍 XNU 自身凭证同步路径，再放行携带 `originalUcredRaw` 的子进程 `_exit(0)`，由内核在 `proc_exit` 中自然完成原凭证的引用递减与 SMR 释放。
+4. **等权槽位互换与自然退役**：此时父、子进程各自合法持有一个 `proc_ro.ucred` 槽位所有权。交换 `selfSlot` 与 `childSlot` 中的指针后，全局引用计数总和精确守恒；随后父进程执行 `setegid(originalGroupID)` → `setegid(0)` 强制走一遍 XNU 自身凭证同步路径，再放行携带 `originalUcredRaw` 的子进程 `_exit(0)`，由内核在 `proc_exit` 中自然完成原凭证的引用递减与 SMR 释放。
 
-### 3.3 为什么需要同时设置 `CS_PLATFORM_BINARY | CS_INSTALLER` 与 `task_can_transfer_memory_ownership`
+### 3.3 跨版本内核结构体布局演进（`libjailbreak/src/info.c`）与偏移护栏
+
+Stage 05 同时在 `RLXKernelAccess+PrivilegeEscalation.m:78-100`（`rlx_platform_post_layout_resolve`）和 `RLXKernelAccess+BootstrapIdentity.m:64-86`（`rlx_adopt_post_layout_resolve`）中强制校验 6 个偏移字段：要求 `proc_ro.exists == true`、偏移非零、`< 0x1000` 且符合指针/4 字节对齐。这些偏移在 Stage 04 的 `jbinfo_set_fixed_fields()`（`Vendor/Dopamine/BaseBin/libjailbreak/src/info.c:52-502`）中按 `uname().release`（Darwin 版本）与 `hw.cpufamily`（A15/A16/A17 `taskJitboxAdjust`）静态推导，跨版本演进如下：
+
+| 结构体字段 | iOS 15.2–15.8 (`21.2+`) | iOS 16.0–17.6 (`22.0–23.x`) | iOS 18.0–18.3 (`24.0–24.3`) | iOS 18.4–18.7 (`24.4+`) | iOS 26.0+ (`25.0+`) | 关键变化说明 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `proc.proc_ro` | `0x20` | `0x18` | `0x18` | `0x18` | `0x18` | iOS 16 起移除 `proc.task`，改为 `proc + sizeof(proc)`（`kernel.c:59-67`） |
+| `proc_ro.csflags` | `0x1C` | `0x1C` | `0x1C` | **`0x24`** | **`0x24`** | iOS 18.4 在 `csflags` 前新增 `p_orig_ppid`/`p_orig_ppidversion`，整体后移 `+0x8` |
+| `proc_ro.ucred` | `0x20` | `0x20` | `0x20` | **`0x28`** | **`0x28`** | 随 `proc_ro` 字段整体后移 `+0x8` |
+| `task.task_can_transfer_memory_ownership` (`arm64e`) | `0x580 + adj` | `0x548 + adj` | `0x568 + adj` | `0x588 + adj` | `0x560 + adj` | A15/A16/A17 的 `adj` 在 iOS 15 为 `0x10`，iOS 16+ 为 `0x18`；其余 SoC 为 `0` |
+| `ucred.svgid` | `0x6C` (`0x18+0x54`) | `0x6C` | `0x6C` | `0x6C` | `0x6C` | 全系列稳定，供 `rlx_adopt_read_saved_group_id` 校验防去重结果 |
+| `ucred.audit_session` | `0x80` | `0x80` | `0x80` | `0x80` | `0x80` | 16 字节快照（`auditInfoAddress` + `auditMask`），供 `memcmp` 前置门禁 |
+| `ucred_rw.weak_ref` | `0x18` | `0x18`（iOS 16） / **`0x0`**（iOS 17+） | `0x0` | `0x0` | `0x0` | 仅用于 `rlx_adopt_log_credential` 可观测性采样，不参与写入 |
+
+> 细节对照：`RLXKernelAccess+PrivilegeEscalation.m:198-202` 的注释仍提及“iOS 16 与 iOS 17 上 `proc_ro::p_csflags` 在 `+0x1c`”，但其运行时对齐检查写作 `(gRLXPlatformCsflagsAddress & 3ULL) != 0` 且对 `gRLXPlatformCsflagsAddress & ~7ULL` 做内核地址有效性校验，因此对 iOS 18.4+ 后移至 `+0x24` 的 `p_csflags` 依然完全兼容。
+
+### 3.4 与运行期托管机制（`credential_escrow` / `setid_donor`）的架构分工
+
+RelaxinBase 代码库中存在两套不同阶段的凭证切换设施，各自面向不同前提：
+- **Stage 05 一次性引导态（本阶段，`RLXKernelAccess+BootstrapIdentity.m`）**：此时 PID 1 尚未加载 `launchdhook`，无任何常驻越狱服务端，因此由引导 App 在本进程内直接用临时 `fork()` 子进程完成一次性自举切换，仅发生一次（再次调用会被 `bootstrapIdentityActive` 检查以 `EALREADY` 拒绝）。
+- **Stage 08+ 稳态运行期（`jbdomain_root.c:30-56`、`credential_escrow.h`、`setid_donor.h`）**：激活 `launchdhook` 后，PID 1 通过 `JBS_DOMAIN_ROOT` 暴露 `JBS_ROOT_STEAL_UCRED`（四步托管：`begin` / `commit` / `cancel` / `finish`）及 `JBS_ROOT_SET_MAC_LABEL`，并配合 `systemhook` 入口对 `__RELAXIN_CREDENTIAL_ESCROW_V2__` 与 `__RELAXIN_SETID_DONOR_V2__` 短命宿主进程的早退逻辑，为后续需要临时切换身份的工具（如 `RLXPostJailbreak` 维护动作与 `jbctl`）提供可复用的受控凭证托管服务。
+
+### 3.5 为什么需要同时设置 `CS_PLATFORM_BINARY | CS_INSTALLER` 与 `task_can_transfer_memory_ownership`
 
 - **`CS_PLATFORM_BINARY`**：在 XNU `task_conversion_eval()` 等安全检查中，非平台进程无法操作平台二进制（如 PID 1 `launchd`）的任务端口；同时 Stage 06–08 期间引导进程需要调用受平台限制的私有接口与子进程派生能力。
 - **`CS_INSTALLER`**：标记安装器代码签名标志，配合后续 Bootstrap 准备与系统目录操作。
 - **`task_can_transfer_memory_ownership = 1`**：允许当前任务向其他进程或内核子系统转移内存对象所有权，为后续跨进程交互与 BaseBin 引导提供必要前提。
+- **对比 `libjailbreak/src/kernel.c`**：`RLXKernelAccess+PrivilegeEscalation.m` 在 `arm64e` 上直接使用 `kreadbuf`/`kwritebuf`（不经过 `proc_csflags_set` 的 `kwritebuf_protected` 封装），并显式将原值缓存到静态全局变量以支持外层 `verify_platform_identity` 失败时的精确回滚（`rlx_restore_platform_self`）。
 
 ---
 
 ## 4. 失败路径、诊断信息与回滚/脏状态语义
 
-Stage 05 的错误通过 `RLXKernelAccessFailure`（`RLXKernelAccessFailureKindPrivilegeEscalation`）向引擎层抛出，并由 `RLXKernelAccessFailureError.m` 映射为 `RLXEngineErrorCodePrivilegeEscalationFailed`（code `5`）；唯一的例外是前置 `kernelAccess.active == NO` 时，任务直接返回 `RLXEngineErrorCodeInvalidAction`（code `1`）。
+### 4.1 两层错误映射与诊断字段规范
 
-| 失败 `phase` | 典型 `status` | 触发条件 | 局部回滚行为 | `kernel_state_may_be_dirty` |
-| --- | --- | --- | --- | --- |
-| （前置检查） | — | `self.context.kernelAccess.active == NO` | 无内核修改 | 未标记（无脏状态） |
-| `validate_kernel_access` | `ENXIO` | `RLXKernelAccess` 未激活 | 无内核修改 | `true`（队尾可修正，见下） |
-| `validate_identity_state` | `EALREADY` | 当前进程已处于 `uid/euid/gid/egid == 0` | 无内核修改 | `true`（同上） |
-| `platformize_process` | `ENOTSUP` / `EFAULT` / `EIO` | 偏移布局非法、读 `proc_ro` 失败或写/校验 `csflags`/`memoryOwnership` 失败 | 自动回滚 `originalCsflags`；回滚失败触发 `abort()` | `true` |
-| `verify_platform_identity` | `EACCES` / `errno` | `csops(CS_OPS_STATUS)` 失败或未见 `CS_PLATFORM_BINARY` | 调用 `rlx_restore_platform_self()` 还原 `csflags` 与 `memoryOwnership`；失败则 `abort()` | `true`（携带 `platform_restored=true`） |
-| `adopt_bootstrap_identity` | `ENOTSUP` / `EFAULT` / `EINVAL` / `EIO` / `EPERM` | `audit_session` 不匹配、借用写失败、`fork` 失败、子进程派生失败或槽位互换失败 | `borrow_publish` 写后立即恢复原槽位；`slot_transfer` 任一侧失败即双向回滚；回滚失败均 `abort()` | `true`（携带 `identity_committed=true/false`） |
-| `verify_adopted_identity` | `EPERM` / `errno` | 凭证切换后 ID 非全 `0` 或 `open("/var", O_RDONLY | O_DIRECTORY)` 失败 | 不再回滚（已提交） | `true`（附带 `uid/euid/gid/egid` 与 `/var_access`） |
+Stage 05 的错误传递经过两层边界：
+1. **前置检查（Task 层直出）**：`RLXPrivilegeEscalationTask.m:25-33` 校验 `self.context.kernelAccess.active == NO` 时，直接构造 `RLXEngineErrorCodeInvalidAction`（code `1`），诊断仅含 `stage=privilege_escalation` 与 `kernel_access=false`，不经过 `RLXKernelAccessFailure`。
+2. **执行期失败（KernelAccess → Engine 映射）**：`RLXKernelAccess+PrivilegeEscalation.m:31-52` 通过 `rlx_privilege_escalation_failure(phase, status, details)` 构造 `RLXKernelAccessFailureKindPrivilegeEscalation`，统一填充 `stage=privilege_escalation`、`phase=<phase>`、`status=<jbstatus_string>` 与 `kernel_state_may_be_dirty=true` 并同步打印至 `RLXKernelAccess` 日志分类；返回 `RLXPrivilegeEscalationTask` 后由 `rlx_engine_error_from_kernel_access_failure`（`RelaxinEngine/Stages/Kernel/RLXKernelAccessFailureError.m:14-29`）一对一映射为 `RLXEngineErrorCodePrivilegeEscalationFailed`（code `5`），恢复建议固定为 `"Reboot before retrying with a supported device, OS build, and runtime profile."`。
 
-**与 `RLXEngineTaskQueue` 收尾的联动细节（值得注意的语义差异）**：
-- `RLXEngineTaskQueue.m:118-127` 在队尾调用 `finalizeKernelAccessReturningStatus:` 成功（返回 `0`）后，针对 `RLXEngineErrorCodeKernelAccessUnavailable` 与 `RLXEngineErrorCodePrivilegeEscalationFailed` 两类错误，会把诊断中的 `kernel_state_may_be_dirty` 统一重写为 `false` 并追加 `phase=kernel_access_finalize` / `cleanup_status=0`；
-- **边界提醒**：`kernel_access_deinit()` 只关闭内核访问原语，**不会撤销**已经成功的 `rlx_platformize_self()`（例如 `adopt_bootstrap_identity` 失败时，已置位的 `csflags` 与 `memoryOwnership` 仍留在当前进程）或已提交的凭证切换（`RLXKernelAccess.h:25-27` 已明确注明这一点）。因此虽然队列会给出统一清理结果，若 `adopt_bootstrap_identity` 之后才报错，仍建议重启 VM 再试。
+### 4.2 全路径失败、局部回滚与 `abort()` 触发点对照
+
+| 失败 `phase` | 代码位置 | 典型 `status` | 触发条件与附加诊断键 | 局部回滚行为 | `abort()` 触发条件 |
+| --- | --- | --- | --- | --- | --- |
+| （前置检查） | `RLXPrivilegeEscalationTask.m:25-33` | — | `kernelAccess.active == NO`（`kernel_access=false`） | 无内核修改 | 无 |
+| `validate_kernel_access` | `RLXKernelAccess+PrivilegeEscalation.m:244-247` | `ENXIO` | `self.active == NO`（`kernel_access=false`） | 无内核修改 | 无 |
+| `validate_identity_state` | `RLXKernelAccess+PrivilegeEscalation.m:248-254` | `EALREADY` | `self.bootstrapIdentityActive == YES`（`bootstrap_identity_active=true`） | 无内核修改 | 无 |
+| `platformize_process` | `RLXKernelAccess+PrivilegeEscalation.m:110-189, 273-277` | `ENOTSUP` / `EFAULT` / `EIO` | 偏移布局不合法、读 `proc_ro` 失败、`csflags` 或 `memoryOwnership` 写后校验失败（`platform_identity_active=false`） | `csflags` 校验失败时写回 `originalCsflags`；`memoryOwnership` 失败时亦写回 `originalCsflags` | 写回 `originalCsflags` 或读回比对失败时直接 `abort()`（L151、L174） |
+| `verify_platform_identity` | `RLXKernelAccess+PrivilegeEscalation.m:280-303` | `EACCES` / `errno` | 外层 `csops(CS_OPS_STATUS)` 失败或未见 `CS_PLATFORM_BINARY`（附带 `csops_status`/`csops_errno`/`csflags`/`platform_restored=true`） | 调用 `rlx_restore_platform_self()`（L191-238）还原 `memoryOwnership` 与 `csflags` | `rlx_restore_platform_self()` 任一还原/回读失败（L225）或外层返回非 0（L291）均 `abort()` |
+| `adopt_bootstrap_identity` | `RLXKernelAccess+BootstrapIdentity.m:203-432`、`+PrivilegeEscalation.m:311-319` | `ENOTSUP` / `EFAULT` / `EINVAL` / `EIO` / `EPERM` / `EAGAIN` | `pipe`/`socketpair`/`SO_NOSIGPIPE` 失败、`audit_session` 不等（`EINVAL`）、借用发布失败、`fork` 失败、子进程三步 `setgid` 或 `svgid` 校验失败、双槽位互换失败、父进程规范化失败或 `waitpid` 异常（附带 `csflags`/`identity_committed`） | `borrow_publish` 失败回写 `originalUcredRaw`；`fork` 返回后第一句恢复 `selfSlot`；`slot_transfer` 失败双向回滚 `selfSlot` 与 `childSlot` 并放行 `waitpid` 回收子进程 | `borrow_publish` 回滚失败（L272）、`fork` 后父槽恢复失败（L314）、`slot_transfer` 任一侧回滚失败（L367）均 `abort()` |
+| `verify_adopted_identity` | `RLXKernelAccess+PrivilegeEscalation.m:322-347` | `EPERM` / `errno` | `uid/euid/gid/egid` 非全 `0` 或 `open("/var", O_RDONLY | O_DIRECTORY)` 失败（附带 `uid`/`euid`/`gid`/`egid`/`/var_access`） | 不再回滚（新凭证已提交且原凭证子进程已退出） | 无 |
+
+### 4.3 运行期可观测日志与 `RLXEngineTaskQueue` 收尾语义冲突分析
+
+1. **凭证快照采样（`RLXKernelAccess+BootstrapIdentity.m:142-176`）**：在 `before`（`original` / `kernproc`）、`child_ready`（`child`）与 `parent_normalized`（`parent`）三个节点，`rlx_adopt_log_credential` 均会只读采样并打印 `raw`、`credential`（去签名后）、`refs_available`、`weak`（`ucred_rw.weak_ref`）与 `long`（`ucred.ref`），便于实机/VM 排障时核验引用计数守恒。
+2. **`RLXEngineTaskQueue` 队尾覆写脏标记的细微差异（`RLXEngineTaskQueue.m:118-127`）**：
+   - 当 Stage 05 失败返回 `RLXEngineErrorCodePrivilegeEscalationFailed` 后，`RLXEngineTaskQueue` 在队尾执行 `[context finalizeKernelAccessReturningStatus:&status]`；一旦 `finalizeAccess` 返回 `0`（正常关闭内核访问原语），队列会将错误诊断中全部 `kernel_state_may_be_dirty` 改写为 `false` 并追加 `phase=kernel_access_finalize` / `cleanup_status=0`。
+   - **重要工程注意**：`RLXKernelAccess.h:25-27` 明确声明 `finalizeAccess` **仅回收内核访问原语，不会还原已生效的 `csflags`、`task_can_transfer_memory_ownership` 或已提交的 `ucred`**。因此如果 Stage 05 失败于 `adopt_bootstrap_identity` 或 `verify_adopted_identity`（此时 `rlx_platformize_self` 已永久写入且未撤销），尽管队列收尾后报告 `kernel_state_may_be_dirty=false`，当前进程的实际内核态标志仍可能残留改动，重试前仍应遵循恢复建议重启 VM。
 
 ---
 
 ## 5. VM 专用环境分析与 `iphone-cli` VM 实证对照
 
-> 注：按约定跳过 VM 底层物理内存读写（`phyrw`/`krw`）的获取细节，聚焦 Stage 05 在 `iphone-cli` 虚拟机内核与用户态安全模型中的真实运行条件与对照证据。
+> 注：按约定跳过 VM 底层物理内存读写（`phyrw`/`krw`）的获取细节，聚焦 Stage 05 在 `iphone-cli` 虚拟机内核、Sandbox、AMFI/TXM 与 PPL/SPTM 模型中的真实运行条件与源码实证。
 
-### 5.1 `KernelSandboxPatches.swift` 对 `"shenanigans!"` 机制的直接实证
+### 5.1 `KernelSandboxPatches.swift` 对 `"shenanigans!"` 机制与无沙盒执行边界的实证
 
-`iphone-cli/Sources/IPhoneHostFirmware/Patches/KernelSandboxPatches.swift:28-46` 在定位平台策略评估函数（`onlyEvaluation`）时，直接以字符串 `"\"shenanigans!\" @%s:%d"` 为唯一锚点，完整还原了 XNU Sandbox 评估路径的汇编逻辑：
-- 评估函数首先调用 `<credential of the kernel>` 取出内核凭证并与当前凭证比对；命中 `b.eq kernel` 分支后进一步核查调用方合法性，不符则直接走 `panic: "\"shenanigans!\" @%s:%d"`；
-- 这一内核行为与 `RLXKernelAccess+BootstrapIdentity.m:289-294` 的注释完全互证：RelaxinBase 刻意保留 `svgid = originalGroupID` 防止 `kauth_cred_alloc()` 将子进程凭证去重回字面 `kerncred`，正是为了在**未打任何 Sandbox 补丁的纯净 VM（`minimal` preset）**下也能安全绕过上述检查。
-- 同时，在 `iphone-cli` 的 `regular` preset 下，`KernelSandboxPatches.swift` 启用了 `kernel.sandbox_platform_profile`（无独立沙盒 profile 的进程不受平台 profile 限制）与 `kernel.sandbox_maps_code`（允许映射 `/private/var` 下可执行代码）；而在 `minimal` preset 下这些补丁关闭，此时 Stage 05 将进程迁移到继承自 `kerncred` 的无沙盒 `ucred` 尤为关键，否则后续在 `/var` 下执行与映射 BaseBin 都会被平台 profile 拦截。
+`iphone-cli/Sources/IPhoneHostFirmware/Patches/KernelSandboxPatches.swift:28-46` 在定位 Sandbox 平台策略评估函数（`onlyEvaluation`）时，以字符串 `"\"shenanigans!\" @%s:%d"` 作为唯一锚点，完整揭示了 XNU Sandbox 评估路径：
+- 评估函数首先调用 `<credential of the kernel>` 取出内核凭证并与待评估凭证比对；命中 `b.eq kernel` 后继续校验调用上下文的用户身份，不符则直接走 `panic: "\"shenanigans!\" @%s:%d"`；
+- 这一底层逻辑与 `RLXKernelAccess+BootstrapIdentity.m:289-294` 的设计完全互证：RelaxinBase 刻意保留 `svgid = originalGroupID` 防止 `kauth_cred_alloc()` 把派生凭证去重回字面 `kerncred`，从而在**未打 Sandbox 补丁的 `minimal` VM** 上也能安全避开字面 `kerncred` 触发的 `"shenanigans!"` 检查；
+- 同时对照 `KernelSandboxPatches.swift:7-25` 可见：在 `regular` preset 下，`kernel.sandbox_platform_profile`（放行无独立沙盒 profile 进程的平台策略限制）与 `kernel.sandbox_maps_code`（放行映射 `/private/var` 下代码页）均生效；而在 `minimal` preset 下这些补丁关闭，Stage 05 之后 `verify_adopted_identity` 以 `open("/var", O_RDONLY | O_DIRECTORY)` 验收当前进程具备完整根访问与去沙盒能力，是后续 Stage 06/07/08 在 `minimal` VM 下得以推进的必要前提。
 
-### 5.2 `KernelTaskPatches.swift` 与 `CS_PLATFORM_BINARY` 约束对照
+### 5.2 `KernelTaskPatches.swift`、`KernelPolicyPatches.swift` 与 `CS_PLATFORM_BINARY` 约束对照
 
-`iphone-cli/Sources/IPhoneHostFirmware/Patches/KernelTaskPatches.swift:19-25, 57-91` 详细记录了 XNU 各版本（iOS 15.7.1–26+）中 `task_conversion_eval(caller, victim)` 的平台二进制校验规则（`TF_PLATFORM` / `is_platform`）：
-- 在未打 `kernel.task_port_of_platform_binary` 补丁的 `minimal` VM 中，只有自身具备平台二进制身份的调用方才能使用另一个平台二进制（特别是 PID 1 `launchd`）的任务端口；
-- RelaxinBase Stage 05 在 `rlx_platformize_self()` 中主动置位 `CS_PLATFORM_BINARY | CS_INSTALLER` 并开启 `task_can_transfer_memory_ownership = 1`，与 `KernelTaskPatches.swift` 揭示的内核门禁一一对应。
+- **平台二进制任务端口门禁（`iphone-cli/Sources/IPhoneHostFirmware/Patches/KernelTaskPatches.swift:19-25, 57-91`）**：源码详细记录了 iOS 15.7.1–26+ 各代 XNU 在 `task_conversion_eval(caller, victim)` 中检查 `TF_PLATFORM`（bit 10 / `is_platform`）的演进——非平台调用方一律无法使用平台二进制（如 PID 1 `launchd`）的任务端口。RelaxinBase Stage 05 通过 `rlx_platformize_self()` 主动置位 `CS_PLATFORM_BINARY | CS_INSTALLER` 并置 `task_can_transfer_memory_ownership = 1`，与该内核门禁精准对应；
+- **Persona 与 AMFI 策略背景（`KernelTaskPatches.swift:26-34`、`KernelPolicyPatches.swift:24-40`）**：`iphone-cli` 实证显示，iOS 17.6+ 非 root 进程即使持有 persona 权限仍无法以 root 派生辅助进程（`kernel.spawn_persona_as_root`），且 iOS 16+ AMFI 还会检查 launch constraints 与 dyld 策略（`kernel.dyld_policy`、`kernel.launch_constraints_pass`）。RelaxinBase 通过 Stage 05 让引导进程自身先转为 `uid/euid/gid/egid == 0` 的平台根进程，避免在后续阶段触发非 root 派生限制。
 
-### 5.3 `KernelSetIDPatches.swift`、`TXMDebugPatches.swift` 与 `DeveloperMode` 分工对照
+### 5.3 `KernelSetIDPatches.swift`、`TXMDebugPatches.swift` 与 `GuestAPI+DeveloperMode.swift` 分工对照
 
-- **Set-UID 机制差异（`iphone-cli/Sources/IPhoneHostFirmware/Patches/KernelSetIDPatches.swift:6-13`）**：iOS 数据卷默认 `nosuid` 且 XNU 未启用 macOS 的 `CONFIG_SETUID`，因此 `iphone-cli` 的 `regular` preset 通过 `kernel.set_id_programs` 补丁恢复 `S_ISUID`/`S_ISGID` 以支持包管理器中的 `sudo`。RelaxinBase 则完全不依赖 `setuid` 二进制完成初始提权，而是由 Stage 05 直接通过跨 `fork` 凭证派生把引导进程自身转为 `uid=0`（后续 `jbctl` 等工具也由 `jailbreakd`/BaseBin 托管）。
-- **Developer Mode 归属边界（`KernelTaskPatches.swift:8-18`、`TXMDebugPatches.swift`、`GuestAPI+DeveloperMode.swift`）**：`iphone-cli` 实证表明 iOS 16–17 由内核控制 Developer Mode，iOS 18+ 改由 TXM 独立决策。RelaxinBase 虽将 `RLXKernelAccess+DeveloperMode.m` 放在 `PostExploitation/` 中且同时支持写入 `developer_mode_enabled` 与 `txm_developer_mode_storage`，但并未在 Stage 05 调用它，而是延迟到 Stage 06 执行。
+- **Set-UID 缺失与非 `setuid` 自举（`iphone-cli/Sources/IPhoneHostFirmware/Patches/KernelSetIDPatches.swift:6-36`）**：iOS 数据卷挂载为 `nosuid` 且 XNU 未启用 macOS `CONFIG_SETUID`，因此 `iphone-cli` 的 `regular` preset 通过 `kernel.set_id_programs` 补丁在 `exec_handle_sugid` 中插入补全指令恢复 `S_ISUID`/`S_ISGID` 以支持 `sudo`。RelaxinBase 则完全不依赖 `setuid` 完成初始提权，由 Stage 05 直接走跨 `fork` 凭证派生完成自举。
+- **Developer Mode 边界与 TXM 独立决策（`KernelTaskPatches.swift:8-18`、`TXMDebugPatches.swift:6-55`、`GuestAPI+DeveloperMode.swift:9-53`）**：
+  - `iphone-cli` 实证确认：iOS 15 无 Developer Mode；iOS 16–17 由内核 AMFI 决定；iOS 18+ 由 TXM 独立决策且忽略内核状态（`txm.developer_mode_on`）；在未打补丁的客户机里，`GuestAPI+DeveloperMode.swift` 只能调用 `icli_amfi_developer_mode_json(arm: true)` 向 `amfid` 申请预置（`armed`）并要求整机重启后由用户确认；
+  - RelaxinBase 虽把 `RLXKernelAccess+DeveloperMode.m`（同时写 `developer_mode_enabled` 与 TXM `txm_developer_mode_storage`）放在 `PostExploitation/` 目录下，但**不在 Stage 05 调用它**，而是延后到仅属于 Jailbreak 分支的 Stage 06（`RLXBootstrapPreparer.m`）执行，既避免了 Removal 分支修改 Developer Mode，也在不重启 VM 的前提下直接满足了 iOS 18+ TXM 的 Developer Mode 要求。
 
-### 5.4 VM 保护模式（PPL vs SPTM）与待验证边界
+### 5.4 VM 保护模式（PPL vs SPTM / EL1 折叠）与待验证边界
 
-- **PPL / SPTM 内存写入特征**：如 `iphone-cli/Engine/devices_apple/boot/apple-direct-boot-ppl.c` 与 `apple-el1-policy.c` 所示，`iphone-cli` 同时支持 PPL 内核（`__PPLTEXT`）与 SPTM+TXM 内核；Stage 05 通过 `kwritebuf` 修改位于 RO-zone 的 `proc_ro.csflags` 与 `proc_ro.ucred` 依赖底层 VM 物理写绕过页表只读保护。
-- **尚未实测的边界（对应 `README.md` 现状声明）**：
-  1. `RelaxinBase/README.md` 明确记录：“*Privilege escalation and bootstrap identity were built, but never run.*” 因此在真实 `iphone-cli` VM 上，`audit_session` 比较（`memcmp(&originalAudit, &kernelAudit)`）在目标 iOS 版本是否恒相等、`fork()` 后立即恢复 `selfSlot` 是否与 VM 页表镜像/TLB 缓存同步存在窗口竞争，仍需首次上机实测确认；
-  2. `rlx_platform_post_layout_resolve()` 要求 `gSystemInfo.kernelStruct.proc_ro.exists` 且全部 6 个偏移非零，若未来 iOS 构建中 `ucred.audit_session` 或 `task.task_can_transfer_memory_ownership` 偏移变动或超出 `0x1000`，Stage 05 会在未写内核前安全返回 `ENOTSUP`。
+- **PPL 与 SPTM/EL1 折叠环境（`iphone-cli/Engine/devices_apple/boot/apple-direct-boot-ppl.c`、`apple-el1-policy.c:21-158`）**：`iphone-cli` 同时支持 PPL（含 `__PPLTEXT` 段，如 `n104ap` iOS 15–26、`j417ap`）与 SPTM+TXM（如 `d16ap` iOS 17+、`n104ap` iOS 27+），并在 EL1 折叠策略中用断点/观察点与 `SCXTNUM_EL1` 替代 `TPIDR_GL2`/`CURRENTG`/`PMC0`、保留 `APRR` 原位退出；Stage 05 写 `proc_ro.csflags` 与 `proc_ro.ucred` 走物理写绕过 RO-zone，不依赖 EL1 指令替换细节。
+- **尚未上机实测的边界清单（对齐 `RelaxinBase/README.md` 现状）**：
+  1. `RelaxinBase/README.md` 明确注明：“*Privilege escalation and bootstrap identity were built, but never run.*”；
+  2. **`audit_session` 一致性前提**：`RLXKernelAccess+BootstrapIdentity.m:254-265` 要求 App 初始凭证的 `audit_session`（`auditInfoAddress` + `auditMask`）与 `kernproc` 逐字节相等，否则返回 `EINVAL` 拒绝继续；在真实 `iphone-cli` VM（特别是 iOS 18/26/27）上，普通 UI App 进程与 `kernproc` 的 `audit_session` 是否恒一致需首次实测验证；
+  3. **VM 影子页表与 TLB 同步窗口**：`borrow_publish` → `fork()` → 立即还原 `selfSlot` 仅间隔一次 `fork` 系统调用，需实测确认在 `iphone-cli` 的 `VmmEl1Bridge` 影子页表与多核 TLB 同步下，内核态 `fork` 读取的 `proc_ro.ucred` 与还原后的读回均无脏缓存竞态；
+  4. **iOS 26.5 / 27 `task_can_transfer_memory_ownership` 偏移覆盖**：`info.c:480-501` 已更新至 Darwin `25.4.0`（iOS 26.5）的 `proc_ro` 偏移，但 `task.task_can_transfer_memory_ownership` 停留在 iOS 26.0 的 `0x560 + taskJitboxAdjust`，在 iOS 27（Darwin 26.x）VM 上需结合内核符号/运行日志实测确认该偏移是否偏移或漂移。
 
 ---
 
@@ -177,14 +215,18 @@ Stage 05 的错误通过 `RLXKernelAccessFailure`（`RLXKernelAccessFailureKindP
 
 | 文件（仓库相对路径） | 行号范围 | 关键函数 / 符号 | 职责说明 |
 | --- | --- | --- | --- |
-| `RelaxinEngine/Stages/Kernel/RLXPrivilegeEscalationTask.m` | `20-45` | `-execute` | Stage 05 入口：校验 `kernelAccess.active` 并调用 `[kernelAccess escalatePrivileges]` |
-| `RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+PrivilegeEscalation.m` | `78-100` | `rlx_platform_post_layout_resolve` | 校验 `proc_ro`/`task`/`ucred` 6 项偏移合法性与边界 |
-| `RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+PrivilegeEscalation.m` | `110-189` | `rlx_platformize_self` | `arm64e` 写 `CS_PLATFORM_BINARY | CS_INSTALLER` 与 `task_can_transfer_memory_ownership = 1` 并双层校验 |
-| `RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+PrivilegeEscalation.m` | `191-238` | `rlx_restore_platform_self` | 外层 `csops` 校验失败时精确还原平台标志与内存所有权位 |
-| `RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+PrivilegeEscalation.m` | `242-358` | `-escalatePrivileges` | 串联平台化、`csops` 复检、身份切换与 `uid/gid + open("/var")` 终态验证 |
+| `RelaxinEngine/Stages/Kernel/RLXPrivilegeEscalationTask.m` | `20-45` | `-execute` | Stage 05 入口：校验 `kernelAccess.active` 并委托 `[kernelAccess escalatePrivileges]` |
+| `RelaxinEngine/Stages/Kernel/RLXKernelAccessFailureError.m` | `14-29` | `rlx_engine_error_from_kernel_access_failure` | 将 `RLXKernelAccessFailureKindPrivilegeEscalation` 映射为 `RLXEngineErrorCodePrivilegeEscalationFailed` |
+| `RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+PrivilegeEscalation.m` | `31-100` | `rlx_privilege_escalation_failure` / `rlx_platform_post_layout_resolve` | 构造失败诊断与校验 6 项 `proc_ro`/`task`/`ucred` 偏移合法性 |
+| `RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+PrivilegeEscalation.m` | `110-238` | `rlx_platformize_self` / `rlx_restore_platform_self` | `arm64e` 写入并校验 `CS_PLATFORM_BINARY | CS_INSTALLER` 与 `task_can_transfer_memory_ownership = 1`，含精确回滚与 `abort()` 保护 |
+| `RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+PrivilegeEscalation.m` | `242-358` | `-escalatePrivileges` | 串联平台化、`csops` 外层复检、身份切换与 `uid/gid + open("/var")` 终态验证 |
+| `RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+BootstrapIdentity.m` | `142-176` | `rlx_adopt_credential_snapshot` / `rlx_adopt_log_credential` | 只读采样打印 `ucred.ref` 与 `ucred_rw.weak_ref` 便于核验引用计数守恒 |
 | `RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+BootstrapIdentity.m` | `203-432` | `rlx_adopt_root_credential_self` | `arm64e` 跨 `fork` 借用 `kerncred`、三步 `setgid` 防去重派生、双槽位互换与子进程退场 SMR 回收 |
-| `RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+BootstrapIdentity.m` | `436-481` | `-adoptBootstrapIdentity` / `-isBootstrapIdentityActive` | 分发 `arm64e` 身份切换与检查当前进程是否为全 `0` 身份 |
+| `RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+BootstrapIdentity.m` | `436-481` | `-adoptBootstrapIdentity` / `-isBootstrapIdentityActive` | 分发 `arm64e` 身份切换（保留非 `arm64e` 历史路径）与检查全 `0` 身份状态 |
 | `RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+DeveloperMode.m` | `17-63` | `-enableDeveloperMode` | 同目录能力但由 Stage 06 调用（非 Stage 05），同步写内核与 TXM Developer Mode 标志 |
-| `iphone-cli/Sources/IPhoneHostFirmware/Patches/KernelSandboxPatches.swift` | `28-46` | `platformProfile` / `onlyEvaluation` | 实证 XNU Sandbox 对字面 `kerncred` 的 `"shenanigans!"` 检查与 `regular`/`minimal` 预设差异 |
-| `iphone-cli/Sources/IPhoneHostFirmware/Patches/KernelTaskPatches.swift` | `19-25, 57-91` | `platformTaskRules` | 实证 `task_conversion_eval` 对 `TF_PLATFORM` 平台二进制的跨进程端口限制 |
-| `iphone-cli/Sources/IPhoneHostFirmware/Patches/KernelSetIDPatches.swift` | `6-36` | `setIDPrograms` | 对照说明 iOS 数据卷 `nosuid` / 无 `CONFIG_SETUID` 背景与 RelaxinBase 非 `setuid` 提权路径 |
+| `Vendor/Dopamine/BaseBin/libjailbreak/src/kernel.c` | `15-135, 185-295` | `proc_find` / `proc_task` / `proc_ucred` / `proc_csflags_*` / `kauth_cred_reference_adjust` | `libjailbreak` 进程/凭证辅助原语，实证 `kauth_cred_unref` 需 `kaccess_mapped` 且禁止 `1->0` 绕过 `kauth_cred_retire()` |
+| `Vendor/Dopamine/BaseBin/libjailbreak/src/info.c` | `52-502` | `jbinfo_set_fixed_fields` | 跨 iOS 15.0–26.5+ 静态推导 `proc_ro`、`ucred`、`ucred_rw` 与 `task_can_transfer_memory_ownership` 偏移 |
+| `Vendor/Dopamine/BaseBin/libjailbreak/src/{credential_escrow,setid_donor}.h` & `launchdhook/src/jbserver/jbdomain_root.c` | 全文 / `30-56` | `JBS_ROOT_STEAL_UCRED` / `root_ucred_escrow_*` | 对照稳态运行期 PID 1 托管式凭证切换与 Stage 05 一次性引导态自举的架构分工 |
+| `RelaxinEngine/Engine/RLXEngineTaskQueue.m` | `97-164` | `-errorByFinalizingKernelAccessForContext:error:` | 队尾释放 `kernelAccess` 并对 `RLXEngineErrorCodePrivilegeEscalationFailed` 改写 `kernel_state_may_be_dirty` 的联动语义 |
+| `iphone-cli/Sources/IPhoneHostFirmware/Patches/{KernelSandboxPatches,KernelTaskPatches,KernelSetIDPatches,KernelPolicyPatches,TXMDebugPatches}.swift` | 相关条目 | `onlyEvaluation` / `platformTaskRules` / `setIDPrograms` / `dyldPolicyQuestions` / `developerModePolicy` | 实证 `"shenanigans!"` 检查、`TF_PLATFORM` 限制、`nosuid` 背景、AMFI/dyld 策略与 iOS 18+ TXM Developer Mode 独立决策 |
+| `iphone-cli/Guest/Sources/IPhoneCLIDaemon/GuestAPI+DeveloperMode.swift` & `Engine/devices_apple/boot/{apple-direct-boot-ppl,apple-el1-policy}.c` | `1-54` / `1-160` | `requestDeveloperMode` / `boot_ppl_open` / `apple_el1_cpu_policy` | 实证未打补丁 guest 开启 Developer Mode 流程与 PPL/SPTM EL1 折叠运行环境特征 |
