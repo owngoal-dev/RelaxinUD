@@ -1,8 +1,10 @@
 # RelaxinBase
 
-The jailbreak environment of Relaxin, without any exploit.
+The jailbreak environment of Relaxin for virtual machines, without any exploit.
 
-**This repository contains no exploit and no other way into the kernel.** On an ordinary iPhone it changes nothing: the app stops at the stage that needs kernel access. It is made for a virtual machine whose owner gives the guest read and write access to physical memory and tells it where the kernel is. RelaxinBase sets up the RootHide environment on top of that access.
+**RelaxinBase is made for your own virtual machine, not for breaking into anyone's device.** It contains no exploit and no other way into the kernel. The owner of the virtual machine gives the guest read and write access to physical memory and tells it where the kernel is. RelaxinBase sets up the RootHide environment on top of that access.
+
+An iPhone gives no such access. There the app stops at the stage that needs it, and the kernel stays as it is.
 
 `make check` fails if exploit code comes back, in the sources or in what was built from them.
 
@@ -31,23 +33,26 @@ To set a password, install `base`, `dash`, `sed`, `system-cmds` and `uikittools`
 
 ## What is still missing
 
-- A source of kernel access. `RLXKernelAccess.m` has the place for it and answers `ENOTSUP` until then, so a run ends at stage 4 of 12.
-- The parts of privilege escalation and bootstrap identity for arm64e, which answer `ENOTSUP` too.
-- The choice of XPF sets for a kernelcache. `RLXXPFSession` takes it as a parameter and does the rest.
+- The parts of privilege escalation and bootstrap identity for arm64e. They answer `ENOTSUP`, so a run ends at stage 5 of 12.
+- iOS 18.0 to 18.6 on a kernel with SPTM. XPF does not find `kernelSymbol.libsptm_frame_table` there, so a run ends at stage 4.
+- A run in a virtual machine. So far kernel access was only tested against mock physical memory, and the analysis against kernelcaches.
 
 ## How kernel access plugs in
 
 `Vendor/Dopamine/BaseBin/libjailbreak/src/info_fields.h` is the only list of what has to be known about the kernel: one line per value, with where it comes from and whether it can be missing. The struct, the checks and the hand-over to `launchd` are made from it.
 
-1. Fill in a `struct kernel_access_source`: reading and writing of physical memory, the address of the kernel, its root page table.
-2. Get the values from the kernelcache, by the names in the list, from `RLXXPFSession` or a table. On a kernel with SPTM add `kernelSymbol.sptm_args`.
-3. Call `kernel_access_init`, then `jbinfo_build`. If a value is missing or wrong, they name it.
+`RLXKernelAccess.m` opens the access in this order. It writes nothing to the kernel, and closes the access again if a step fails.
 
-If the images of SPTM and TXM have to be read from memory first, `kernel_access_init` works with the values from the kernelcache alone.
+1. `kernel_access_vmapple.c` fills in a `struct kernel_access_source` with `Vendor/libvmapplephyrw`: reading and writing of physical memory, the address of the kernel, its root page table. For another virtual machine, only this file has to change.
+2. `RLXXPFSession` finds in the kernelcache what it takes to translate addresses, and `kernel_access_init` opens the access with it. If the kernelcache is not the one that runs, this fails.
+3. On a kernel with SPTM, the images of SPTM and TXM are read from memory.
+4. `RLXXPFSession` finds the other values, and `jbinfo_build` checks them. If one is missing or wrong, it is named in the error.
+
+With an offset table, all values come from the table, and the kernelcache and the images are not read.
 
 ## Building
 
-Relaxin builds for devices only, not for the simulator. You need Xcode 26 or later with its Metal toolchain, and `gtar`, `ldid`, `dpkg-deb` and `trustcache` in `PATH`.
+Relaxin builds for devices only, not for the simulator. You need a Mac with Apple silicon, Xcode 26 or later with its Metal toolchain, and `gtar`, `ldid` and `dpkg-deb` in `PATH`. The build downloads `trustcache` itself.
 
 | Command | Result |
 | --- | --- |

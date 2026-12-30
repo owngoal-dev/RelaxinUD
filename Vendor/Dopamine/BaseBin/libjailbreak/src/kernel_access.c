@@ -40,6 +40,11 @@ int kernel_access_init(const struct kernel_access_source *source, xpc_object_t f
     int status = EINVAL;
     if (source->kernelBase && kernelTTEP && source->physreadbuf && source->physwritebuf)
         status = jbinfo_begin(found, source->kernelBase, kernelTTEP, fieldOut);
+    if (status == 0 && source->kernelSlide && source->kernelSlide != kconstant(slide)) {
+        if (fieldOut)
+            *fieldOut = jbinfo_name(kernelConstant.slide);
+        status = EPROTO;
+    }
     if (status == 0 && !translation_init_levels())
         status = ENOTSUP;
 

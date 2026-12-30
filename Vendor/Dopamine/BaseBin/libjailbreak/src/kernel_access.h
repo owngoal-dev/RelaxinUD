@@ -11,11 +11,12 @@
  *
  * This is all that the code behind an access hands over. It does not touch gSystemInfo or
  * gPrimitives, and nothing else needs to know how it works. What the kernelcache tells is
- * not part of it: that goes to jbinfo_build by name, kernelSymbol.sptm_args included.
+ * not part of it: that goes to jbinfo_build by name.
  */
 struct kernel_access_source {
     uint64_t kernelBase; /* the Mach-O header of the running kernel, slide included */
     uint64_t kernelTTEP; /* the kernel's root page table: TTBR1_EL1, or its physical address */
+    uint64_t kernelSlide; /* only to check kernelBase and the kernelcache, 0 if not known */
 
     /*
      * Both return 0 or an errno, also where no memory is. An aligned access of 4 or 8 bytes
@@ -27,7 +28,10 @@ struct kernel_access_source {
     void (*close)(void); /* may be NULL */
 };
 
-/* The access that an Apple virtual machine gives its guest. ENOTSUP if there is none. */
+/*
+ * The access that an Apple virtual machine gives its guest. ENOTSUP if there is none, or if the
+ * virtual machine does not say where the kernel is. source is only set if this returns 0.
+ */
 int kernel_access_open_vmapple(struct kernel_access_source *source);
 
 /*
@@ -36,6 +40,9 @@ int kernel_access_open_vmapple(struct kernel_access_source *source);
  *
  * found is what jbinfo_build gets, or a first part of it. An analysis of the kernelcache alone
  * is enough here, so that the images of SPTM and TXM can be read from memory for the rest.
+ *
+ * Nothing is written to the kernel. EPROTO for kernelConstant.slide means that found is about
+ * another kernel than the one that runs.
  *
  * Returns 0 or an errno, with the field at fault in fieldOut as jbinfo_build does. The source
  * belongs to this module from here on: it is closed by kernel_access_deinit, or at once if this

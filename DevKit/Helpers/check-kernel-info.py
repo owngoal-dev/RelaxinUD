@@ -18,9 +18,6 @@ SOURCES = ROOT / "Vendor/Dopamine/BaseBin/libjailbreak/src"
 XPF = ROOT / "Vendor/Dopamine/BaseBin/XPF/src"
 SESSION = ROOT / "RelaxinEngine/KernelAccess/Analysis/RLXXPFSession.m"
 
-# FOUND, but not by XPF or its session: the caller adds it.
-ADDED_BY_CALLER = {"kernelSymbol.sptm_args"}
-
 
 def list_problems():
     fields = re.findall(r"^\s*KFIELD\([^,]+, ([\w.]+), (\w+), (\w+),", (SOURCES / "info_fields.h").read_text(), re.M)
@@ -37,7 +34,7 @@ def list_problems():
         yield "nothing to compare: the sources no longer look the way this check reads them"
     for name in sorted({name for name in names if names.count(name) > 1}):
         yield f"{name} is in info_fields.h twice"
-    for name in sorted(found - registered - by_session - ADDED_BY_CALLER):
+    for name in sorted(found - registered - by_session):
         yield f"{name} is FOUND in info_fields.h, but nothing looks for it"
     for name in sorted(in_sets - found):
         yield f"{name} is required by an XPF set, but is not FOUND in info_fields.h"
@@ -64,6 +61,25 @@ def test_passes():
         for architecture in ([], ["-D__arm64e__=1"]):
             compile_c(test, *flags, *architecture, *code)
             if subprocess.run([test, requirements]).returncode != 0:
+                return False
+
+        include_dir = Path(directory) / "include"
+        include_dir.mkdir()
+        (include_dir / "choma").symlink_to(ROOT / "Vendor/Dopamine/BaseBin/ChOma/src")
+        (include_dir / "xpc_private.h").symlink_to(ROOT / "Vendor/Dopamine/BaseBin/_external/include/xpc_private.h")
+        access_test = Path(directory) / "access-test"
+        access_code = [
+            ROOT / "DevKit/Helpers/check-kernel-access.c",
+            SOURCES / "info.c",
+            SOURCES / "info_profile.c",
+            SOURCES / "kernel_access.c",
+            SOURCES / "primitives.c",
+            SOURCES / "translation.c",
+        ]
+        access_flags = [*flags, f"-I{include_dir}"]
+        for architecture in ([], ["-D__arm64e__=1"]):
+            compile_c(access_test, *access_flags, *architecture, *access_code)
+            if subprocess.run([access_test]).returncode != 0:
                 return False
     return True
 

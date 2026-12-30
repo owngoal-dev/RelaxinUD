@@ -64,6 +64,10 @@ __attribute__((visibility("hidden")))
     [self appendKey:key value:[NSString stringWithFormat:@"0x%x", value]];
 }
 
+- (void)appendKey:(NSString *)key hex64Value:(uint64_t)value {
+    [self appendKey:key value:[NSString stringWithFormat:@"0x%llx", (unsigned long long)value]];
+}
+
 - (void)appendKey:(NSString *)key value:(nullable NSString *)value fallback:(NSString *)fallback {
     [self appendKey:key value:value ?: fallback];
 }

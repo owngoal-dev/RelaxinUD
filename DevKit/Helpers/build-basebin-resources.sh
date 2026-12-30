@@ -37,10 +37,12 @@ VENDOR_DIRECTORY="$ROOT_DIR/Vendor"
 VENDOR_DOPAMINE="$VENDOR_DIRECTORY/Dopamine"
 VENDOR_CAPTAINHOOK="$VENDOR_DIRECTORY/CaptainHook"
 VENDOR_ELLEKIT="$VENDOR_DIRECTORY/ElleKit"
+VENDOR_VMAPPLEPHYRW="$VENDOR_DIRECTORY/libvmapplephyrw"
 WORK_DIRECTORY="$ROOT_DIR/build/BaseBinWork"
 CACHE_DIRECTORY="$ROOT_DIR/build/BaseBinCaches"
 OUTPUT_DIRECTORY="$ROOT_DIR/build/BaseBinResources"
 ICLI_PACKAGE="$ROOT_DIR/build/BootstrapResources/icli.deb"
+TRUSTCACHE="$ROOT_DIR/build/BootstrapResources/trustcache"
 LOCK_PATH="$ROOT_DIR/build/.BaseBinResources.lock"
 PLATFORM_SDK=iphoneos
 STAMP_PATH="$OUTPUT_DIRECTORY/.input-sha256"
@@ -66,8 +68,9 @@ if ! (cd "$VENDOR_ELLEKIT" && shasum -a 256 -c SHA256SUMS >/dev/null); then
     echo "error: the ElleKit fallback does not match Vendor/ElleKit/SHA256SUMS" >&2
     exit 65
 fi
-"$TOOL_CHECKER" xcode make gtar trustcache dpkg-deb git ldid rsync shasum
-"$ROOT_DIR/DevKit/Helpers/fetch-resources.sh" icli.deb
+"$TOOL_CHECKER" xcode make gtar dpkg-deb git ldid rsync shasum
+"$ROOT_DIR/DevKit/Helpers/fetch-resources.sh" icli.deb trustcache
+chmod 0755 "$TRUSTCACHE"
 
 if command -v gmake >/dev/null 2>&1; then
     GNU_MAKE="$(command -v gmake)"
@@ -163,6 +166,7 @@ calculate_basebin_input_fingerprint() {
                 Vendor/Dopamine \
                 Vendor/CaptainHook \
                 Vendor/ElleKit \
+                Vendor/libvmapplephyrw \
                 Configuration/Base.xcconfig \
                 .env.sh \
                 DevKit/Helpers/build-basebin-resources.sh |
@@ -176,7 +180,7 @@ calculate_basebin_input_fingerprint() {
         "$GNU_MAKE" --version | sed -n '1p'
         gtar --version | sed -n '1p'
         ldid 2>&1 | sed -n '1p'
-        shasum -a 256 "$(command -v trustcache)"
+        shasum -a 256 <"$TRUSTCACHE"
         shasum -a 256 <"$ICLI_PACKAGE"
     } | shasum -a 256 | awk '{print $1}'
 }
@@ -730,6 +734,8 @@ rsync -a \
     "$WORK_DIRECTORY/Vendor/Dopamine/"
 rsync -a --exclude .DS_Store "$VENDOR_CAPTAINHOOK/" \
     "$WORK_DIRECTORY/Vendor/CaptainHook/"
+rsync -a --exclude .DS_Store "$VENDOR_VMAPPLEPHYRW/" \
+    "$WORK_DIRECTORY/Vendor/libvmapplephyrw/"
 
 STARTUP_PLIST="$WORK_DIRECTORY/Vendor/Dopamine/BaseBin/_external/basebin/LaunchDaemons/$STARTUP_PLIST_NAME"
 plutil -replace Label -string "$APP_BUNDLE_IDENTIFIER.startup" "$STARTUP_PLIST"
@@ -777,6 +783,7 @@ log_stage "building the BaseBin archive"
     RELAXIN_LEGACY_FRIDA_HOOKS="$RELAXIN_LEGACY_FRIDA_HOOKS" \
     RELAXIN_APP_NAME="$APP_NAME" \
     IOKIT_LDFLAGS="$IOKIT_LDFLAGS" \
+    TRUSTCACHE="$TRUSTCACHE" \
     basebin.tar
 
 log_stage "building BaseBin Debian packages"

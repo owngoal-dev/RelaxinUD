@@ -483,6 +483,66 @@ static uint64_t xpf_sptm_find_pv_head_table(void) {
     return ret;
 }
 
+/*
+ * The kernel keeps a pointer to the arguments that SPTM started it with. The panic log prints the
+ * load address of TXM from them: it loads that pointer, then the debug header at 0x60, and passes
+ * the string. Only a single match counts, because the value is followed in the running kernel.
+ */
+static uint64_t xpf_sptm_find_args(void) {
+    XPF_ASSERT(gXPF.kernelStringSection && gXPF.kernelTextSection && gXPF.kernelDataConstSection);
+
+    PFStringMetric *stringMetric = pfmetric_string_init("TXM load address: %p\n");
+    __block uint64_t stringAddr = 0;
+    __block uint32_t stringCount = 0;
+    pfmetric_run(gXPF.kernelStringSection, stringMetric, ^(uint64_t vmaddr, bool *stop) {
+        stringAddr = vmaddr;
+        stringCount++;
+    });
+    pfmetric_free(stringMetric);
+    XPF_ASSERT(stringCount == 1);
+
+    uint32_t headerLdrInst = 0, headerLdrMask = 0;
+    arm64_gen_ldr_imm(0,
+                      LDR_STR_TYPE_UNSIGNED,
+                      ARM64_REG_ANY,
+                      ARM64_REG_ANY,
+                      OPT_UINT64(0x60),
+                      &headerLdrInst,
+                      &headerLdrMask);
+
+    __block uint64_t args = 0;
+    __block uint32_t argsCount = 0;
+    PFXrefMetric *xrefMetric = pfmetric_xref_init(stringAddr, XREF_TYPE_MASK_REFERENCE);
+    pfmetric_run(gXPF.kernelTextSection, xrefMetric, ^(uint64_t vmaddr, bool *stop) {
+        uint64_t headerLdr = pfsec_find_prev_inst(gXPF.kernelTextSection, vmaddr, 32, headerLdrInst, headerLdrMask);
+        if (!headerLdr)
+            return;
+        arm64_register argsReg;
+        if (arm64_dec_ldr_imm(pfsec_read32(gXPF.kernelTextSection, headerLdr), NULL, &argsReg, NULL, NULL, NULL) != 0)
+            return;
+
+        uint32_t argsLdrInst = 0, argsLdrMask = 0;
+        arm64_gen_ldr_imm(0,
+                          LDR_STR_TYPE_UNSIGNED,
+                          argsReg,
+                          ARM64_REG_ANY,
+                          OPT_UINT64_NONE,
+                          &argsLdrInst,
+                          &argsLdrMask);
+        uint64_t argsLdr = pfsec_find_prev_inst(gXPF.kernelTextSection, headerLdr, 8, argsLdrInst, argsLdrMask);
+        if (!argsLdr)
+            return;
+        uint64_t resolved = pfsec_arm64_resolve_adrp_ldr_str_add_reference_auto(gXPF.kernelTextSection, argsLdr);
+        if (!resolved || !pfsec_contains_vmaddr(gXPF.kernelDataConstSection, resolved))
+            return;
+        args = resolved;
+        argsCount++;
+    });
+    pfmetric_free(xrefMetric);
+    XPF_ASSERT(argsCount == 1);
+    return args;
+}
+
 static uint64_t xpf_find_pv_head_table(void) {
     uint64_t pmap_enter_pv = xpf_item_resolve("kernelSymbol.pmap_enter_pv");
     XPF_ASSERT(pmap_enter_pv);
@@ -518,6 +578,7 @@ void xpf_ppl_init(void) {
         if (gXPF.isSPTMDevice) {
             xpf_item_register("kernelSymbol.sptm_get_page_table_refcnt", xpf_sptm_find_get_page_table_refcnt, NULL);
             xpf_item_register("kernelSymbol.libsptm_frame_table", xpf_sptm_find_frame_table, NULL);
+            xpf_item_register("kernelSymbol.sptm_args", xpf_sptm_find_args, NULL);
             xpf_item_register("kernelSymbol.phys_attribute_clear_with_flush_range",
                               xpf_find_phys_attribute_clear_with_flush_range,
                               NULL);

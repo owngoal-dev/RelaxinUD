@@ -40,6 +40,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)appendKey:(NSString *)key integerValue:(NSInteger)value;
 /// Appends `key=0x<hex>`.
 - (void)appendKey:(NSString *)key hexValue:(unsigned int)value;
+/// Appends `key=0x<hex>` for the 64-bit values — kernel addresses, slides, and
+/// sizes — that most of the framework's diagnostics are made of.
+- (void)appendKey:(NSString *)key hex64Value:(uint64_t)value;
 
 /// Appends `key=value`, or `key=<fallback>` when `value` is nil.
 - (void)appendKey:(NSString *)key value:(nullable NSString *)value fallback:(NSString *)fallback;

@@ -25,6 +25,7 @@ CODESIGN_FLAGS := --force --sign - --timestamp=none
 PROFILE_GENERATOR := ../build/Tools/GenerateSystemInfoProfile
 PROFILE_REQUIREMENTS := .build/system-info-profile
 TAR := gtar
+TRUSTCACHE ?= trustcache
 
 #mktemp:
 #	rm -rf .build-dir
@@ -190,7 +191,7 @@ codesign-basebin: subprojects
 	done
 
 basebin.tc: codesign-basebin
-	trustcache create \
+	"$(TRUSTCACHE)" create \
 		-u 00000000-0000-0000-0000-000000000000 \
 		.build/basebin.tc \
 		.build

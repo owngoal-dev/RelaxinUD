@@ -61,12 +61,10 @@ typedef void (^RLXKernelAccessDiagnosticDetails)(RLXEngineDiagnostic *diagnostic
 /**
  * Restates a failure as one the kernel-access build reports.
  *
- * The XPF session runs after the exploit and cannot know that, so it builds its
- * failures with the kernel clean and says nothing about dirt. The build knows
- * both, and folds: the kind becomes access-unavailable, the recovery suggestion
- * becomes the reboot-first one, and `kernel_state_may_be_dirty` is stated in the
- * diagnostic — set rather than appended when the failure already carries it, so
- * the task queue's later rewrite still finds one field to correct.
+ * The build never writes to the kernel, so any failure folded into it keeps
+ * `kernel_state_may_be_dirty` false and attaches the non-reboot recovery
+ * suggestion, stating the field in the diagnostic (setting rather than
+ * appending when the failure already carries it).
  *
  * Takes over the receiver's diagnostic rather than copying it; a failure is
  * built once and consumed once, and the receiver is dropped here.

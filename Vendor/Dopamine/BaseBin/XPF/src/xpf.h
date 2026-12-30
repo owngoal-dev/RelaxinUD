@@ -33,6 +33,7 @@ bool xpf_set_is_supported(const char *name);
 int xpf_offset_dictionary_add_set(xpc_object_t xdict, XPFSet *set);
 xpc_object_t xpf_construct_offset_dictionary(const char *sets[]);
 void xpf_set_error(const char *error, ...);
+void xpf_clear_error(void);
 const char *xpf_get_error(void);
 void xpf_print_all_items(void);
 void xpf_stop(void);

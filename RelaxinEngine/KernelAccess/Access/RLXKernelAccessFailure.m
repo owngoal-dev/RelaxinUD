@@ -41,14 +41,15 @@
 - (RLXKernelAccessFailure *)failureByFoldingIntoKernelAccessBuild {
     RLXEngineDiagnostic *diagnostic = self.diagnostic;
     if ([diagnostic containsKey:@"kernel_state_may_be_dirty"]) {
-        [diagnostic setBoolValue:YES forEveryKey:@"kernel_state_may_be_dirty"];
+        [diagnostic setBoolValue:NO forEveryKey:@"kernel_state_may_be_dirty"];
     } else {
-        [diagnostic appendKernelStateMayBeDirty:YES];
+        [diagnostic appendKernelStateMayBeDirty:NO];
     }
-    return [RLXKernelAccessFailure failureWithKind:RLXKernelAccessFailureKindAccessUnavailable status:self.status
+    return [RLXKernelAccessFailure failureWithKind:RLXKernelAccessFailureKindAccessUnavailable
+                                            status:self.status
                                        description:self.failureDescription
                                      failureReason:self.failureReason
-                                recoverySuggestion:rlx_kernel_access_recovery_suggestion(YES)
+                                recoverySuggestion:rlx_kernel_access_recovery_suggestion(NO)
                                         diagnostic:diagnostic];
 }
 
