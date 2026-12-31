@@ -49,9 +49,12 @@ def check_bootstrap_list(errors):
     data = load_plist(BOOTSTRAP_LIST, errors)
     if data is None:
         return
-    if not isinstance(data, dict) or set(data.keys()) != {"packages"}:
-        errors.append(f"{BOOTSTRAP_LIST}: expected a dict with only the 'packages' key")
+    if not isinstance(data, dict) or set(data.keys()) != {"allowsNotNow", "packages"}:
+        errors.append(f"{BOOTSTRAP_LIST}: expected a dict with only the 'allowsNotNow' and 'packages' keys")
         return
+    # nothing in the root works without these packages, so the page cannot be put off
+    if data["allowsNotNow"] is not False:
+        errors.append(f"{BOOTSTRAP_LIST}: 'allowsNotNow' must be false")
     packages = data["packages"]
     if not isinstance(packages, list) or not packages:
         errors.append(f"{BOOTSTRAP_LIST}: expected a non-empty 'packages' array")
