@@ -7,6 +7,7 @@
 
 import Darwin
 import Foundation
+import UIKit
 
 // Magic, don't touch
 _ = FileManager.default
@@ -14,5 +15,10 @@ _ = FileManager.default
 seteuid(501)
 
 MainActor.assumeIsolated {
-    RelaxinApp.main()
+    _ = UIApplicationMain(
+        CommandLine.argc,
+        CommandLine.unsafeArgv,
+        nil,
+        NSStringFromClass(AppDelegate.self)
+    )
 }

@@ -39,6 +39,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				LICENSE,
+				RELAXIN_PATCHES.md,
 			);
 			target = 5BA5E000000000000000002F;
 		};
@@ -110,12 +111,12 @@
 			path = Relaxin;
 			sourceTree = "<group>";
 		};
-		5BA5E000000000000000003D /* SwiftTerm */ = {
+		5BA5E000000000000000003D /* Litext */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				5BA5E0000000000000000040,
 			);
-			path = SwiftTerm;
+			path = Litext;
 			sourceTree = "<group>";
 		};
 		5BA5E000000000000000003E /* Dog */ = {

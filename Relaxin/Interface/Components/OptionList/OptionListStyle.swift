@@ -5,22 +5,24 @@
 //  Copyright © 2026 Relaxin contributors. All rights reserved.
 //
 
-import SwiftUI
+import UIKit
 
 enum OptionListLayout {
     static let markerWidth = Theme.fontSize
     static let markerSpacing: CGFloat = 4
     static let markerGutter = markerWidth + markerSpacing
+    static let rowVerticalPadding: CGFloat = 4
+    static let rowSpacing: CGFloat = 10
 }
 
 struct OptionListStyle {
-    let foreground: SwiftUI.Color
-    let secondaryForeground: SwiftUI.Color
-    let accent: SwiftUI.Color
+    let foreground: UIColor
+    let secondaryForeground: UIColor
+    let accent: UIColor
 
     static let standard = OptionListStyle(
         foreground: Theme.foreground,
-        secondaryForeground: .secondary,
+        secondaryForeground: Theme.secondaryForeground,
         accent: Theme.accent
     )
 

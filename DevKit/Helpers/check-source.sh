@@ -28,7 +28,7 @@ EXCLUDED=(
 # platform: SDK headers and Swift libraries.
 OTHER_PLATFORMS_NAMED=(
     ':!README.md'
-    ':!Vendor/SwiftTerm'
+    ':!Vendor/Litext'
     ':!Vendor/ZIPFoundation'
     ':!Vendor/Dopamine/BaseBin/_external/include'
 )
