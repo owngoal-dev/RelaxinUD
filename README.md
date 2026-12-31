@@ -19,7 +19,7 @@ An iPhone gives no such access. There the app stops at the stage that needs it, 
 
 ## A new jailbreak
 
-A new jailbreak root has the `roothide` runtime, BaseBin and Irisin, and nothing else: no shell, no `dpkg`, no `sudo`. Relaxin writes both the managed repository list (`default-list-managed.plist`) and a minimal shell bootstrap list (`bootstrap-list-managed.plist`, without OpenSSH, `apt` or extra apps) into Irisin (5.3.0 or later), so opening Irisin offers **Install Base System** to install the minimal shell environment (`base`, `darwintools`, `dpkg`, shells, core command-line tools, `uikittools` and `launchctl`) in one tap.
+A new jailbreak root has the `roothide` runtime, BaseBin and Irisin, and nothing else: no shell, no `dpkg`, no `sudo`. Relaxin writes both the managed repository list (`default-list-managed.plist`) and a minimal shell bootstrap list (`bootstrap-list-managed.plist`, without OpenSSH, `apt` or extra apps) into Irisin (5.3.0 or later), so opening Irisin offers **Install Base System** to install the minimal shell environment (`base`, `darwintools`, `dpkg`, shells, core command-line tools, `uikittools` and `launchctl`) in one tap. The list sets `allowsNotNow` to `false`, so that page has no **Not Now** button. Irisin 5.3.1 and earlier ignore the key and still show the button.
 
 Once those packages are installed, use Reset Mobile Password in Relaxin (or `autorun.json` on the next run) to set the `mobile` password.
 
