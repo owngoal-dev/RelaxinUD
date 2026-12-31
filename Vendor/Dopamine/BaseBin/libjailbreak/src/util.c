@@ -379,12 +379,26 @@ static size_t alloc_page_tables_unassigned(const struct pagetable_context *conte
         return 0;
     }
 
-    kr = vm_deallocate(mach_task_self(), allocationBase, donorAllocationSize);
-    if (kr != KERN_SUCCESS) {
-        JBLogError("L2 page-table batch deallocation failed status=%d count=%zu", kr, requestedCount);
+    // Unmap the donor pages, but keep their addresses until the tables are detached. If the range went back
+    // now, another thread could get it and fault a page in through a table that is about to be taken away.
+    // That page would lose its mapping but stay registered, and freeing it panics in pmap_recycle_page().
+    kr = vm_protect(mach_task_self(), allocationBase, donorAllocationSize, false, VM_PROT_NONE);
+    size_t unmappedCount = 0;
+    while (kr == KERN_SUCCESS && unmappedCount < requestedCount) {
+        uint64_t donorEntry = ARM_TTE_VALID;
+        if (physread64_checked(tables[unmappedCount].pageTablePA, &donorEntry) != 0 || (donorEntry & ARM_TTE_VALID))
+            break;
+        unmappedCount++;
+    }
+    if (unmappedCount != requestedCount) {
+        JBLogError("L2 page-table batch unmapping failed status=%d index=%zu count=%zu",
+                   kr,
+                   unmappedCount,
+                   requestedCount);
         for (size_t index = 0; index < requestedCount; index++) {
-            physwrite16(tables[index].refcountPA, 1);
+            pagetable_modify_refcount_at(tables[index].refcountPA, -(int32_t)(PAGE_TABLE_RETENTION_REFCOUNT - 1U));
         }
+        vm_deallocate(mach_task_self(), allocationBase, allocationSize);
         return 0;
     }
 
@@ -408,6 +422,11 @@ static size_t alloc_page_tables_unassigned(const struct pagetable_context *conte
             return 0;
         }
     }
+
+    // The tables are ours by now, so a range that stays reserved costs nothing but its addresses.
+    kr = vm_deallocate(mach_task_self(), allocationBase, donorAllocationSize);
+    if (kr != KERN_SUCCESS)
+        JBLogError("L2 page-table batch deallocation failed status=%d count=%zu", kr, requestedCount);
 
     return requestedCount;
 }
