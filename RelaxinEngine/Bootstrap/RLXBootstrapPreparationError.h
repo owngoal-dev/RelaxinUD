@@ -20,9 +20,6 @@ NS_ASSUME_NONNULL_BEGIN
 /* Internal to the framework's bootstrap layer. */
 #pragma GCC visibility push(hidden)
 
-/// The errno-style status an NSFileManager/NSError failure should report.
-int rlx_status_for_error(NSError *_Nullable error);
-
 NSError *rlx_bootstrap_preparation_error(NSString *phase,
                                          int status,
                                          NSString *_Nullable detail,

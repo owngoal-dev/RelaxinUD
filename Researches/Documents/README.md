@@ -13,7 +13,7 @@
 引擎由 Swift 应用层（`Relaxin/Backend/EngineSession/EngineSession.swift`）通过 `RLXEngine` 驱动，核心编排位于 `RelaxinEngine/Engine/`：
 
 - **`RLXEngine`（`RLXEngine.h/.m`）**：接收不可变 `manifest` 快照与 `RLXRuntimeEnvironment`（资源包、Documents、Caches、tmp 路径），创建本次运行专属的 `RLXEngineRunContext`，向 `RLXEngineStageRegistry` 索取有序任务列表并投递到 `RLXEngineTaskQueue`。
-- **`RLXEngineStageRegistry`（`RLXEngineStageRegistry.m`）**：以静态表 `kStageTable[]` 作为全仓**唯一执行顺序事实源**（明确区别于 `RLXEngineStage` 枚举声明顺序），依据 `manifest[RLXEngineManifestRemoveJailbreakEnabledKey].boolValue` 切换两条执行分支：
+- **`RLXEngineStageRegistry`（`RLXEngineStageRegistry.m`）**：以阶段表 `stages[]` 作为全仓**唯一执行顺序事实源**（明确区别于 `RLXEngineStage` 枚举声明顺序），依据 `manifest[RLXEngineManifestRemoveJailbreakEnabledKey].boolValue` 切换两条执行分支：
   - **Jailbreak 主线分支（`RLXEngineStageBranchJailbreak`，共 12 步）**：Stage 01–05 → Stage 06–12。
   - **Removal 移除分支（`RLXEngineStageBranchRemoval`，共 6 步）**：Stage 01–05 → Stage 13（`RLXBootstrapRemovalTask`）。
 - **`RLXEngineTaskQueue`（`RLXEngineTaskQueue.m`）**：使用单串行 GCD 队列（`com.aapl.relaxin.engine.tasks`，启用 `DISPATCH_QUEUE_SERIAL_WITH_AUTORELEASE_POOL`）按序执行每个 `RLXEngineTask -execute`：
@@ -59,7 +59,7 @@ flowchart TD
 
 ---
 
-## 2. 阶段文档导航（按 `kStageTable` 执行顺序）
+## 2. 阶段文档导航（按 `stages[]` 执行顺序）
 
 | 序号 | Stage 枚举 | Task 类 | 分支 | 错误码 | 文档 | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |

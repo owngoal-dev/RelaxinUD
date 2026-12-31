@@ -7,6 +7,7 @@
 
 #import "RLXBootstrapRootScanner.h"
 
+#import "Engine/RLXEngineError.h"
 #import "Log/RLXEngineLog.h"
 #import "RLXBootstrapPreparationError.h"
 
@@ -14,9 +15,9 @@
 #include <libjailbreak/jbroot_removal.h>
 #include <stdlib.h>
 
-static NSString *const RLXPrimaryRootDirectory = @"/var/containers/Bundle/Application";
-static NSString *const RLXSecondaryRootDirectory = @"/var/mobile/Containers/Shared/AppGroup";
-static NSString *const RLXInstalledMarker = @".installed_relaxin";
+NSString *const RLXPrimaryRootDirectory = @"/var/containers/Bundle/Application";
+NSString *const RLXSecondaryRootDirectory = @"/var/mobile/Containers/Shared/AppGroup";
+NSString *const RLXInstalledMarker = @".installed_relaxin";
 
 static uint8_t rlx_brand_checksum(uint64_t value) {
     return (uint8_t)(value >> 8) ^ (uint8_t)(value >> 16) ^ (uint8_t)(value >> 24) ^ (uint8_t)(value >> 32)

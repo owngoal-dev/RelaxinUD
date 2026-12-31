@@ -34,7 +34,7 @@ extension HomeView {
             }
             return items
         case .credits:
-            return softwareLicenseURL.map { [.showSoftwareLicense: $0] } ?? [:]
+            return RelaxinCredits.softwareLicenseURL(in: runtime.resourceBundle).map { [.showSoftwareLicense: $0] } ?? [:]
         case .home, .advancedOptions, .jetsamMultiplier, .confirmation, .engine:
             return [:]
         }

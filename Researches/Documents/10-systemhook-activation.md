@@ -4,9 +4,9 @@
 
 | 属性 | 取值 |
 | --- | --- |
-| **阶段序号** | Jailbreak 序列第 10 步（共 12 步）；总注册表 `kStageTable` 第 11 项（跳过 Removal 专属阶段后按执行顺位为第 10 步） |
+| **阶段序号** | Jailbreak 序列第 10 步（共 12 步）；总注册表 `stages[]` 第 11 项（跳过 Removal 专属阶段后按执行顺位为第 10 步） |
 | **阶段枚举** | `RLXEngineStageSystemHookActivation`（`RelaxinEngine/Engine/RLXEngineTaskUpdate.h`） |
-| **展示名称** | `"SystemHook activation"`（`RelaxinEngine/Engine/RLXEngineTask.m`） |
+| **展示名称** | `"SystemHook activation"`（`RelaxinEngine/Engine/RLXEngineStageRegistry.m:86-89`） |
 | **Task 类** | `RLXSystemHookActivationTask`（继承自 `RLXEngineTask`） |
 | **所属分支** | 仅 `RLXEngineStageBranchJailbreak`（Removal 分支不执行本阶段） |
 | **前置依赖** | Stage 06 已解包 BaseBin（含 `<JBROOT>/basebin/systemhook.dylib`）并落盘 `tweakInjectionEnabled` 对应的 `.safe_mode` / `present` 状态；Stage 07 已随机化并发布 BaseBin CDHash 至运行时 trust cache；Stage 08 已将 `appJITEnabled`（`markAppsAsDebugged`）与 `jetsamMultiplier` 经 boomerang 发布给 PID 1 的 `launchdhook.dylib`（处于 `firstLoad == true` 态），并在注入 `opainject` 前临时调用 `exec_set_patch(false)`；Stage 09 已确认 `jailbreakd` 完成端口 check-in（`JBS_ROOTHIDE_JAILBREAKD_CHECKIN_STATUS`） |
@@ -61,7 +61,7 @@ flowchart TD
 
 ### 2.2 Stage 10 本地执行顺序逐行拆解
 
-`RLXSystemHookActivationTask` 实现于 `RelaxinEngine/Stages/Runtime/RLXSystemHookActivationTask.m`（第 39-85 行），执行过程高度线性且无分支回退：
+`RLXSystemHookActivationTask` 实现于 `RelaxinEngine/Stages/Runtime/RLXSystemHookActivationTask.m`（第 39-81 行），执行过程高度线性且无分支回退：
 
 1. **定位与可读性校验（第 46-56 行）**：
    - 通过 `JBROOT_PATH("/basebin/systemhook.dylib")` 解析出运行期有效路径 `systemHookPath`（其底层读取 Stage 06 发布的 `gSystemInfo.jailbreakInfo.rootPath`）。
@@ -366,15 +366,15 @@ RelaxinBase 的目标运行平台是虚拟化 iOS 环境。Stage 10 激活的 Sy
 | 仓库相对路径 | 关键行号 | 核心符号 / 函数与职责 |
 | --- | --- | --- |
 | `RelaxinEngine/Stages/Runtime/RLXSystemHookActivationTask.h/.m` | `.m:24-85` | `RLXSystemHookActivationTask -execute`、`rlx_systemhook_activation_error`：Stage 10 入口，校验 `systemhook.dylib`、开启 `exec_set_patch(true)`、配置 stock-dyld 环境变量并重启 `iconservicesagent` |
-| `RelaxinEngine/Engine/RLXEngineStageRegistry.m` | `46-95` | `kStageTable`、`rlx_task_class_for_stage`：定义 Stage 10 在 Jailbreak 分支的第 10 顺位 |
+| `RelaxinEngine/Engine/RLXEngineStageRegistry.m` | `43-110` | `stages[]`：定义 Stage 10 在 Jailbreak 分支的第 10 顺位 |
 | `RelaxinEngine/Engine/RLXEngine.h/.m` | `.h:28-52` | 定义 4 个运行时 Manifest 键与错误码 `RLXEngineErrorCodeSystemHookActivationFailed` |
 | `RelaxinEngine/Engine/RLXEngineTaskQueue.m` | `83-166` | `errorByFinalizingKernelAccessForContext:error:`：阶段失败后的 kernel access 清理与脏状态保留语义 |
 | `RelaxinEngine/Engine/RLXCommand.m` | `59-111` | `rlx_run_command`、`rlx_run_icli`：通过 `exec_cmd_roothide_spawn(..., environ)` 继承 Stage 10 环境 |
-| `RelaxinEngine/Stages/Runtime/RLXLaunchdHandoffTask.m` | `132-141, 240` | 发布 `appJITEnabled` / `jetsamMultiplier` 至 PID 1；注入 `opainject` 前临时调用 `exec_set_patch(false)` |
-| `RelaxinEngine/Stages/Runtime/RLXJailbreakdCheckinTask.m` | `45-77` | Stage 09 轮询等待 `jailbreakd` check-in，为 Stage 10 启用 `exec_set_patch(true)` 提供前置保证 |
-| `RelaxinEngine/Stages/Bootstrap/RLXBootstrapFinalizationTask.m` | `28-57` | Stage 11 在已激活的 SystemHook 环境下执行 bootstrap 终结，并按 `idownloadEnabled` 启用/禁用 `idownloadd` |
-| `RelaxinEngine/Bootstrap/RLXBootstrapPreparer.m` | `196-205` | Stage 06 按 `tweakInjectionEnabled` 落盘 `basebin/.safe_mode` 并调用 `setBasebinDependency` |
-| `RelaxinPostJailbreak/Controller/RLXPostJailbreakController.m` | `199-302` | 运行期读取/热切换 `tweakInjectionEnabled`、`appJITEnabled`、`iDownloadEnabled` |
+| `RelaxinEngine/Stages/Runtime/RLXLaunchdHandoffTask.m` | `128-137, 236` | 发布 `appJITEnabled` / `jetsamMultiplier` 至 PID 1；注入 `opainject` 前临时调用 `exec_set_patch(false)` |
+| `RelaxinEngine/Stages/Runtime/RLXJailbreakdCheckinTask.m` | `45-73` | Stage 09 轮询等待 `jailbreakd` check-in，为 Stage 10 启用 `exec_set_patch(true)` 提供前置保证 |
+| `RelaxinEngine/Stages/Bootstrap/RLXBootstrapFinalizationTask.m` | `24-53` | Stage 11 在已激活的 SystemHook 环境下执行 bootstrap 终结，并按 `idownloadEnabled` 启用/禁用 `idownloadd` |
+| `RelaxinEngine/Bootstrap/RLXBootstrapPreparer.m` | `197-206` | Stage 06 按 `tweakInjectionEnabled` 落盘 `basebin/.safe_mode` 并调用 `setBasebinDependency` |
+| `RelaxinPostJailbreak/Controller/RLXPostJailbreakController.m` | `185-275` | 运行期读取/热切换 `tweakInjectionEnabled`、`appJITEnabled`、`iDownloadEnabled` |
 | `Vendor/Dopamine/BaseBin/systemhook/src/main.c` | `665-1186` | `initializer()`、`perform_process_checkin()`、`dyld_hook_routine()`、`should_enable_tweaks()`、`__posix_spawn_hook()`、`ptrace_hook()`、`csops_hook()`、`necp_*_hook()` |
 | `Vendor/Dopamine/BaseBin/systemhook/src/common.c` | `66-561` | `spawn_config_for_executable()`、`spawn_exec_hook_common()`（Jetsam 倍增、persona 修复、envp 注入/剥离）、`posix_spawn_hook_shared()`、`execve_hook_shared()`、`litehook_hook_memory_hookd()`、`mach_vm_protect_fixed()` |
 | `Vendor/Dopamine/BaseBin/systemhook/src/envbuf.c` | `1-119` | `envbuf_mutcopy`、`envbuf_getenv`、`envbuf_setenv`、`envbuf_unsetenv`、`envbuf_free` |

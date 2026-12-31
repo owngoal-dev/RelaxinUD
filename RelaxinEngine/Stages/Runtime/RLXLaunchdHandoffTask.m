@@ -90,10 +90,6 @@ static void rlx_stop_boomerang_server(RLXBoomerangServerContext *context, pthrea
 
 @implementation RLXLaunchdHandoffTask
 
-- (instancetype)initWithContext:(RLXEngineRunContext *)context {
-    return [super initWithStage:RLXEngineStageLaunchdHandoff context:context];
-}
-
 - (nullable NSError *)execute {
     RLXKernelAccess *kernelAccess = self.context.kernelAccess;
     if (!kernelAccess.isActive || !kernelAccess.isBootstrapIdentityActive) {

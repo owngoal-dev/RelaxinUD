@@ -27,12 +27,7 @@ extension EngineSession {
             )
         let eventLog: String
         if let line = output.last(where: { $0.status == .failed }) {
-            var header = ""
-            if let position = line.position, let count = line.count {
-                header = "[\(position)/\(count)] "
-            }
-            header += "\(line.label) [\(line.status.rawValue)]"
-            var lines = [header]
+            var lines = ["\(line.heading) [\(line.status.rawValue)]"]
             for detail in line.details {
                 lines.append("  \(detail)")
             }

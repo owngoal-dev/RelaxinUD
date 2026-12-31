@@ -5,7 +5,11 @@
 //  Copyright © 2026 Relaxin contributors. All rights reserved.
 //
 
+import RelaxinEngine
+
 extension EngineSession {
+    typealias Manifest = [RLXEngineManifestKey: String]
+
     struct Failure {
         let report: String
     }

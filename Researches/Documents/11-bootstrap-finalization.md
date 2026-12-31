@@ -31,9 +31,9 @@ Stage 11（`RLXEngineStageBootstrapFinalization`）承担 **用户态 Bootstrap 
    只有当 `firmware` 记录、包管理器/符号链接、内置补丁包（`libkrw-relaxin`、`basebin-link`）、额外包及 `libroot.dylib` 全部成功落地后，Stage 11 才在末尾写入 `<jbroot>/.installed_relaxin`。若在此之前任一步骤失败，下次运行 Stage 06 时 `RLXBootstrapRootScanner` 会识别出缺少 `.installed_relaxin` 的目录并将其自动清除（`discarded incomplete root`），避免半残 bootstrap 污染系统。
 4. **明确划分 Stage 11、Stage 12 与 Post-Jailbreak 维护动作的边界**：
    - **`bootstrapper` 的历史遗留与职责迁移**：在 `Vendor/Dopamine/BaseBin/bootstrapper/src/main.m`（L1–L8）中，独立的 `bootstrapper` 二进制虽仍被 `Vendor/Dopamine/BaseBin/Makefile` 编译、赋予特权 entitlements（`platform-application`、`com.apple.private.security.no-sandbox`、`AppBundles`/`AppDataContainers`）并编入 `basebin.tc` 与 `basebin.tar`，但其 `main()` 实际是一个 **仅含 8 行代码的空桩（stub）**，唯一注释说明其预留用途是「当越狱 App 通过证书签名安装且缺乏写入 `.jbroot-*` 权限时代理落盘」。在 RelaxinBase 中，越狱进程在 Stage 05 已完成提权与脱沙盒，因此全部 finalization 操作均直接在引擎进程内由 `RLXBootstrapFinalizer` 协同 `icli` 完成，不调用 `bootstrapper`。
-   - **Boot Logo 渲染不归 Stage 11**：`RLXBootLogoRenderer` 与 `RLXBootLogoWriter`（将 `BootLogoMark` 渲染编码为 JPEG 2000 写入 `/basebin/bootlogo.jp2`）由 Stage 12 的 `RLXUserspaceRebootTask`（`RelaxinEngine/Stages/Runtime/RLXUserspaceRebootTask.m` L182–L192）及越狱后动作 `RLXRestartUserspaceAction`（`RelaxinPostJailbreak/Actions/RLXRestartUserspaceAction.m` L25–L34）调用，不属于 Stage 11。
+   - **Boot Logo 渲染不归 Stage 11**：`RLXBootLogoRenderer` 与 `RLXBootLogoWriter`（将 `BootLogoMark` 渲染编码为 JPEG 2000 写入 `/basebin/bootlogo.jp2`）由 Stage 12 的 `RLXUserspaceRebootTask`（`RelaxinEngine/Stages/Runtime/RLXUserspaceRebootTask.m` L181–L188）及越狱后动作 `RLXRestartUserspaceAction`（`RelaxinPostJailbreak/Actions/RLXRestartUserspaceAction.m` L23–L31）调用，不属于 Stage 11。
    - **服务全量引导与全量 App 刷新延后至 Userspace Reboot 后**：Stage 11 仅在结束时通过 `icli svc enable|disable` 写入 `idownloadd` 的持久化状态；真正的 `/Library/LaunchDaemons` 引导、全量 `icli sb uicache` 与 Irisin 网络策略修复由 Stage 12 userspace reboot 后 `launchdhook` 启动的 `com.aapl.relaxin.startup.plist` → `jbctl internal startup` 完成。
-   - **与 `RelaxinPostJailbreak` 共享能力与状态**：`RLXResetPasswordAction` 共享 `RLXPostJailbreakPasswordToolsInstalled()` 并在检测到 `/prep_bootstrap.sh` 尚存时调用 `jbctl internal prep_bootstrap`；`RLXRefreshAppsAction` 复用 `icli sb uicache`；`RLXReinstallPackageManagerAction` 直接复用 `RLXBootstrapFinalizer` 的两个类方法安装 `irisin.deb` 并覆写推荐源，随后手动 `icli svc unload/load wiki.qaq.irisind.plist`。
+   - **与 `RelaxinPostJailbreak` 共享能力与状态**：`RLXResetPasswordAction` 共享 `RLXPostJailbreakPasswordToolsInstalled()` 并在检测到 `/prep_bootstrap.sh` 尚存时调用 `jbctl internal prep_bootstrap`；`RLXRefreshAppsAction` 复用 `icli sb uicache`；`RLXReinstallPackageManagerAction` 直接复用 `RLXBundledPackages` 的类方法安装 `irisin.deb` 并覆写推荐源，随后手动 `icli svc unload/load wiki.qaq.irisind.plist`。
 5. **免交互自动化兼容**：
    通过 `manifest` 中的 `RLXEngineManifestSkipInitialPromptsKey` 与 `RLXEngineManifestDefaultPasswordKey`（来自 `ColdLaunchAutorun` 解析的 `autorun.json`），在不破坏手动交互路径的前提下支持无人值守自动设置 `mobile` 密码或跳过密码弹窗。
 
@@ -95,13 +95,13 @@ flowchart TD
 - `self.context.runtimeEnvironment.resourceBundle` 与 `temporaryDirectoryURL`
 - `self.context.additionalBootstrapPackageResourceNames`（由 `RLXEngine` 初始化器注入，默认为空数组 `@[]`）
 
-`RLXBootstrapFinalizer` 构造函数（`RLXBootstrapFinalizer.m` L117–L130）立即对 `defaultPassword` 做严格安全过滤：仅当非空、UTF-8 编码长度 `<= 1024` 字节且不包含任何 `NSCharacterSet.controlCharacterSet`（换行、NUL、控制符等）时才保留 `_defaultPassword`，否则置为 `nil`。
+`RLXBootstrapFinalizer` 构造函数（`RLXBootstrapFinalizer.m` L48–L64）立即对 `defaultPassword` 做严格安全过滤：仅当非空、UTF-8 编码长度 `<= 1024` 字节且不包含任何 `NSCharacterSet.controlCharacterSet`（换行、NUL、控制符等）时才保留 `_defaultPassword`，否则置为 `nil`。
 
 #### 步骤 2：解析 `jbroot` 与确定路由
-`finalizeBootstrap`（`RLXBootstrapFinalizer.m` L132–L143）调用 `get_jbroot()`（来自 `libjailbreak/jbroot.c`，读取 Stage 06 发布的 `gSystemInfo.jailbreakInfo.rootPath`），校验非空且以 `'/'` 开头，否则返回 `phase=resolve_jbroot`（`ENOENT`）。随后检测 `<jbroot>/.installed_relaxin` 是否存在，设定 `firstFinalization`（`route=initial` 或 `route=update`）。
+`finalizeBootstrap`（`RLXBootstrapFinalizer.m` L66–L107）调用 `get_jbroot()`（来自 `libjailbreak/jbroot.c`，读取 Stage 06 发布的 `gSystemInfo.jailbreakInfo.rootPath`），校验非空且以 `'/'` 开头，否则返回 `phase=resolve_jbroot`（`ENOENT`）。随后检测 `<jbroot>/.installed_relaxin` 是否存在，设定 `firstFinalization`（`route=initial` 或 `route=update`）。
 
-#### 步骤 3：记录虚拟 `firmware` 包（`recordFirmwareVersion`）
-`RLXBootstrapFinalizer.m` L176–L214 在**两条路线中都会执行**：
+#### 步骤 3：记录虚拟 `firmware` 包（`+recordFirmwareVersionInRoot:`）
+`RLXPackageDatabase.m` L18–L57 在**两条路线中都会执行**：
 1. 读取 `/System/Library/CoreServices/SystemVersion.plist` 中的 `ProductVersion` 与 `<jbroot>/Library/dpkg/status` 全文；任一缺失即返回 `phase=read_firmware_version`。
 2. 以 `"\n\n"` 拆分段落扫描 `Package: firmware\n`：
    - 若已存在且段落中已包含 `Version: <ProductVersion>`，直接快速路径返回 `nil`（幂等无写入）；
@@ -111,17 +111,17 @@ flowchart TD
 > **设计背景**：源码注释明确指出，`darwintools` 提供的 `/usr/libexec/firmware` 通常负责生成该条目，但在首次越狱时 `irisin.deb` 必须在 `darwintools` 之前安装，而 `irisin.deb` 及其后续依赖包均声明依赖 `firmware`，因此 Stage 11 必须先由引擎代为登记。
 
 #### 步骤 4A（`initial` 路线）：安装 Irisin 与托管源（`installPackageManager`）
-`RLXBootstrapFinalizer.m` L216–L231 仅在 `firstFinalization == YES` 时执行：
-1. 调用 `+installBundledPackageNamed:@"irisin" resourceBundle:_resourceBundle`：在 `resourceBundle` 中定位 `irisin.deb`，通过 `rlx_run_icli(@[ @"pkg", @"install", package ], &output)` 原生解包、写 `dpkg/status` 与 `info/wiki.qaq.irisin.*` 并尝试注册 `irisin.app` 到 LaunchServices。
-2. 调用 `+writeIrisinRecommendationsWithResourceBundle:_resourceBundle`（`RLXBootstrapFinalizer.m` L73–L110）：
+`RLXBootstrapFinalizer.m` L109–L125 仅在 `firstFinalization == YES` 时执行：
+1. 调用 `+installPackageNamed:@"irisin" resourceBundle:_resourceBundle`：在 `resourceBundle` 中定位 `irisin.deb`，通过 `rlx_run_icli(@[ @"pkg", @"install", package ], &output)` 原生解包、写 `dpkg/status` 与 `info/wiki.qaq.irisin.*` 并尝试注册 `irisin.app` 到 LaunchServices。
+2. 调用 `+writeIrisinRecommendationsWithResourceBundle:_resourceBundle`（`RLXBundledPackages.m` L36–L87）：
    - 定位目标 `<jbroot>/Applications/irisin.app/default-list-managed.plist`；
    - 通过 `lstat()` 确认目标**已经存在且必须是普通文件**（`S_ISREG`，防止符号链接劫持或未安装 Irisin 误写）；
    - 读取 App Bundle 中的 `irisin-default-list-managed.plist`（包含 7 个托管源，首位即 `deb https://stripe.owngoal.dev/ 1900 main`）以 `NSDataWritingAtomic` 原子覆盖，再通过 `NSFileManager` 将权限与属主设为 `0644`、`0:0`（`root:wheel`）。
 3. 删除 `/var/mobile/Library/SplashBoard/Snapshots/wiki.qaq.irisin`（忽略错误），避免旧启动图缓存导致界面残影。
 
 #### 步骤 4B（`update` 路线）：修复重随机化后的符号链接（`updateBootstrapLinks`）
-`RLXBootstrapFinalizer.m` L281–L305 仅在 `firstFinalization == NO` 时执行：
-1. 先对 `@"/bin/sh"` 和 `@"/usr/bin/sh"` 依次调用 `fixBootstrapSymlink:`（`RLXBootstrapFinalizer.m` L439–L479）：
+`RLXBootstrapFinalizer.m` L170–L193 仅在 `firstFinalization == NO` 时执行：
+1. 先对 `@"/bin/sh"` 和 `@"/usr/bin/sh"` 依次调用 `fixBootstrapSymlink:`（`RLXBootstrapFinalizer.m` L269–L310）：
    - `lstat()` 不存在（`ENOENT`）或非符号链接均视为无需修复返回 `0`；
    - `readlink()` 若目标已是相对路径（首字节非 `'/'`）直接返回 `0`；
    - 若目标是绝对路径，则标准化后以正则 `^(?:/private)?/var/containers/Bundle/Application/\.jbroot-[0-9A-Z]{16}(/.+)$` 提取后缀 `<suffix>`（不匹配则返回 `EINVAL`）；
@@ -130,9 +130,9 @@ flowchart TD
 3. 工具齐备时，通过 `exec_cmd_trusted(JBROOT_PATH("/bin/sh"), "/usr/libexec/updatelinks.sh", NULL)` 批量刷新整个 jbroot 内残留的旧随机根绝对链接；非零退出则返回 `phase=updatelinks`。
 
 #### 步骤 5：延迟账户与默认密码初始化（`prepareAccounts`）
-`RLXBootstrapFinalizer.m` L235–L278 在两条路线都会检查，但存在双重前置守卫：
+`RLXBootstrapFinalizer.m` L129–L167 在两条路线都会检查，但存在双重前置守卫：
 1. `<jbroot>/prep_bootstrap.sh` 必须存在（执行成功后该脚本末尾会 `rm -f /prep_bootstrap.sh` 自删，因此至多成功执行一次）；
-2. `RLXPostJailbreakPasswordToolsInstalled()`（`RelaxinPostJailbreak/Actions/RLXResetPasswordAction.m` L18–L33）必须返回 `YES`，即以下 5 个文件全部存在于 `<jbroot>` 内：
+2. `RLXPostJailbreakPasswordToolsInstalled()`（`RelaxinPostJailbreak/Execution/RLXPostJailbreakExecution.m` L147–L162）必须返回 `YES`，即以下 5 个文件全部存在于 `<jbroot>` 内：
    - `/etc/master.passwd`（来自 `base`）
    - `/usr/bin/dash`（来自 `dash`）
    - `/usr/bin/sed`（来自 `sed`）
@@ -149,15 +149,15 @@ flowchart TD
 6. 若该命令返回非零状态，**Stage 11 仅记录 WARNING 日志而不中止越狱**。
 
 #### 步骤 6：按版本按需安装内置核心包（`updateBundledPackages`）
-`RLXBootstrapFinalizer.m` L307–L342 通过 `shouldInstallPackage:bundledVersion:`（L413–L437）解析 `<jbroot>/var/lib/dpkg/status`（经由 `root.tar` 中 `var/lib/dpkg -> .jbroot/Library/dpkg` 符号链接指向同一数据库），利用 `rlx_compare_debian_versions()` 判断是否缺失、状态非 `" ok installed"`、版本解析失败或已装版本严格小于内置版本：
+`RLXBootstrapFinalizer.m` L195–L231 通过 `+[RLXPackageDatabase shouldInstallPackage:bundledVersion:inRoot:]`（L59–L84）解析 `<jbroot>/var/lib/dpkg/status`（经由 `root.tar` 中 `var/lib/dpkg -> .jbroot/Library/dpkg` 符号链接指向同一数据库），利用 `rlx_compare_debian_versions()` 判断是否缺失、状态非 `" ok installed"`、版本解析失败或已装版本严格小于内置版本：
 1. `libkrw0-dopamine` vs `"0:2.0.6:compat"`：需要时通过 `icli pkg install` 安装 `libkrw-relaxin.deb`（内含 `usr/lib/libkrw/libkrw-relaxin.dylib`，为越狱工具提供 `libkrw` 后端插件）。
 2. `dopamine-basebin-link` vs `"1.0.0"`：需要时先用 `lstat()` 检查并移除 4 个可能存在旧文件或旧软链的路径（`/usr/bin/opainject`、`/usr/bin/jbctl`、`/usr/lib/libjailbreak.dylib`、`/usr/bin/libjailbreak.dylib`），防止替换冲突或残留错误路径，再通过 `icli pkg install` 安装 `basebin-link.deb`（创建指向 `../../basebin/{jbctl,opainject,libjailbreak.dylib}` 的相对符号链接）。
 
 #### 步骤 7：安装额外附加包（`installAdditionalPackages`）
-`RLXBootstrapFinalizer.m` L344–L361 按顺序遍历 `_additionalPackageResourceNames`，逐个调用 `+installBundledPackageNamed:resourceBundle:`（`icli pkg install`）。在当前主 App（`Relaxin/Backend/EngineSession/EngineSession.swift` L103）中该列表默认为空，该扩展点供衍生宿主按需挂载额外 `.deb` 资源。
+`RLXBootstrapFinalizer.m` L344–L361 按顺序遍历 `_additionalPackageResourceNames`，逐个调用 `+installPackageNamed:resourceBundle:`（`icli pkg install`）。在当前主 App（`Relaxin/Backend/EngineSession/EngineSession.swift` L103）中该列表默认为空，该扩展点供衍生宿主按需挂载额外 `.deb` 资源。
 
 #### 步骤 8：提取并覆盖刷新 `libroot.dylib`（`refreshLibroot`）
-`RLXBootstrapFinalizer.m` L363–L394 **刻意不走 `icli pkg install`**，而是采用「提取 + 精准拷贝」：
+`RLXBootstrapFinalizer.m` L233–L267 **刻意不走 `icli pkg install`**，而是采用「提取 + 精准拷贝」：
 1. 若 `<jbroot>/usr/lib/libroot.dylib` 存在（含断链），先移除；
 2. 定位 `resourceBundle` 内的 `libroot.deb`；
 3. 创建 `_temporaryDirectoryURL` 下的随机 UUID 暂存目录；
@@ -273,7 +273,7 @@ Stage 11 并非运行在已经历 userspace reboot 的完整越狱环境中，�
 ### 3.5 `prep_bootstrap.sh` 与 `RLXResetPasswordAction` 的跨阶段协作
 
 由于初次越狱的 `root.tar` 不含基础命令行包，账户初始化在架构上被设计为**双入口、单次自删状态机**：
-1. **入口一（越狱后手动触发）**：用户在 Irisin 完成基础包安装后，在 Relaxin App 点击「Reset Mobile Password」（`RLXResetPasswordAction.m` L35–L117）。该动作先检查 `RLXPostJailbreakPasswordToolsInstalled()`，若缺失五件套则直接提示先去 Irisin 安装 `base, dash, sed, system-cmds, uikittools`；齐备后先检测 `/prep_bootstrap.sh` 是否仍存在，若存在则调用 `jbctl internal prep_bootstrap`（设置 `NO_PASSWORD_PROMPT=1` 执行一次 `/prep_bootstrap.sh` 完成 `pwd_mkdb`、`postinst` 与 `chsh` 并自删脚本），随后由 App 自身派生 `dash` + `uialert` + `pw usermod mobile -h 0` 交互设置密码。
+1. **入口一（越狱后手动触发）**：用户在 Irisin 完成基础包安装后，在 Relaxin App 点击「Reset Mobile Password」（`RLXResetPasswordAction.m` L19–L91）。该动作先检查 `RLXPostJailbreakPasswordToolsInstalled()`，若缺失五件套则直接提示先去 Irisin 安装 `base, dash, sed, system-cmds, uikittools`；齐备后先检测 `/prep_bootstrap.sh` 是否仍存在，若存在则调用 `jbctl internal prep_bootstrap`（设置 `NO_PASSWORD_PROMPT=1` 执行一次 `/prep_bootstrap.sh` 完成 `pwd_mkdb`、`postinst` 与 `chsh` 并自删脚本），随后由 App 自身派生 `dash` + `uialert` + `pw usermod mobile -h 0` 交互设置密码。
 2. **入口二（重越狱 Stage 11 自动触发）**：若用户在 Irisin 安装完五件套后尚未点击改密便执行了重越狱，下一次 Stage 11 的 `prepareAccounts` 检测到 `/prep_bootstrap.sh` 与五件套同时存在，即根据 `manifest` 自动应用 `autorun.json` 提供的 `defaultPassword`（或跳过弹窗，或弹 `uialert`）并完成账户初始化与脚本自删。
 
 ---
@@ -282,7 +282,7 @@ Stage 11 并非运行在已经历 userspace reboot 的完整越狱环境中，�
 
 ### 4.1 失败 Phase 与错误诊断全表
 
-Stage 11 中 `RLXBootstrapFinalizer` 发生致命错误时统一由 `rlx_finalization_error()`（`RLXBootstrapFinalizer.m` L36–L57）封装为 `RLXEngineErrorCodeBootstrapFinalizationFailed`（`RLXEngineErrorDomain` 错误码 `12`），在 `userInfo[RLXEngineDiagnosticKey]` 中以 `key=value` 逐行记录 `phase=`、`status=<jbstatus_string>` 与可选上下文明细：
+Stage 11 中 `RLXBootstrapFinalizer` 发生致命错误时统一由 `rlx_finalization_error()`（`RLXBootstrapFinalizationError.m` L19–L41）封装为 `RLXEngineErrorCodeBootstrapFinalizationFailed`（`RLXEngineErrorDomain` 错误码 `12`），在 `userInfo[RLXEngineDiagnosticKey]` 中以 `key=value` 逐行记录 `phase=`、`status=<jbstatus_string>` 与可选上下文明细：
 
 | 失败 `phase` | 触发点与条件 | `status` 来源 | 附加诊断明细 | 是否致命 |
 | --- | --- | --- | --- | --- |
@@ -340,7 +340,7 @@ Stage 11 **不包含阶段内文件系统事务回滚**，其状态恢复语义�
 | 维度 | RelaxinBase（Stage 11） | `iphone-cli` VM（实证实现） | 对照结论与风险提示 |
 | --- | --- | --- | --- |
 | **Irisin 包来源与校验** | 构建期 `DevKit/Helpers/fetch-resources.sh` 拉取最新 `irisin.deb` 静态打入 App Bundle，Stage 11 离线安装 | `iphone-cli/Sources/IPhoneHostGuest/ManagerPackage.swift`（L14–L92）由宿主机拉取 `Lakr233/Irisin/releases/latest` 并按 GitHub `digest` 校验 SHA-256 缓存，`PhoneBootstrap.swift`（L72–L98）上传至 guest `/private/var/tmp/<UUID>.deb` 后调 `bootstrap.install` | 两者均不依赖设备侧 dpkg/shell，完全依托 `IcliKit.installDebFile` 原生解包落库。 |
-| **虚拟 `firmware` 包写入** | `RLXBootstrapFinalizer.recordFirmwareVersion` 直接重写 `<jbroot>/Library/dpkg/status`，**未加 `dpkg/lock` 锁，也未创建 `info/firmware.list` 与 `info/firmware.md5sums`** | `iphone-cli/Guest/Sources/IPhoneCLIDaemon/GuestAPI+Bootstrap.swift`（L243–L274）先对 `<database>/lock` 加 `fcntl(F_WRLCK)` 锁，使用 `GuestBootstrap.status(_:firmware:)` 写入 `status`（含 `Installed-Size: 0` 与 `Maintainer`），并**显式创建空的 `info/firmware.list` 与 `info/firmware.md5sums`** | `GuestAPI+Bootstrap.swift` L267 明确注释：*"Without lists that say so, dpkg takes it for damaged."* RelaxinBase 仅在初次安装 `irisin` 阶段有效，后续安装 `dpkg` 后若未及时跑 `/usr/libexec/firmware` 可能触发 `dpkg` 缺失文件列表警告，建议后续补齐空列表文件。 |
+| **虚拟 `firmware` 包写入** | `+[RLXPackageDatabase recordFirmwareVersionInRoot:]` 直接重写 `<jbroot>/Library/dpkg/status`，**未加 `dpkg/lock` 锁，也未创建 `info/firmware.list` 与 `info/firmware.md5sums`** | `iphone-cli/Guest/Sources/IPhoneCLIDaemon/GuestAPI+Bootstrap.swift`（L243–L274）先对 `<database>/lock` 加 `fcntl(F_WRLCK)` 锁，使用 `GuestBootstrap.status(_:firmware:)` 写入 `status`（含 `Installed-Size: 0` 与 `Maintainer`），并**显式创建空的 `info/firmware.list` 与 `info/firmware.md5sums`** | `GuestAPI+Bootstrap.swift` L267 明确注释：*"Without lists that say so, dpkg takes it for damaged."* RelaxinBase 仅在初次安装 `irisin` 阶段有效，后续安装 `dpkg` 后若未及时跑 `/usr/libexec/firmware` 可能触发 `dpkg` 缺失文件列表警告，建议后续补齐空列表文件。 |
 | **RootHide 根路径与 `.jbroot` 符号链接维护** | Stage 06 每次重随机化 `.jbroot-<16HEX>`；`root.tar` 预置 8 个目录的 `.jbroot` 软链；重越狱在 Stage 11 `updateBootstrapLinks` 先修 `/bin/sh`、`/usr/bin/sh` 再跑 `/usr/libexec/updatelinks.sh` | `iphone-cli/Guest/Sources/IPhoneGuestProtocol/GuestBootstrap.swift`（L18–L25, L192–L240）使用固定 XOR 合法根 `.jbroot-000114514191980C`；`GuestAPI+RootHide.swift`（L14–L79）通过 `DispatchSourceFileSystemObject` 监听 `Library/dpkg` 写入，防抖 1 秒后扫描全根所有 Mach-O 所在目录自动补建 `.jbroot` 软链并将 `/tmp` 强制 `chmod 01777` | `GuestBootstrap.swift` L197–L198 揭示：RootHide 二进制通过 `@loader_path/.jbroot/usr/lib/...` 寻址依赖库，但常规 deb 包和包管理器本身不会自动创建该目录链接；`RelaxinBase` 仅在 `root.tar` 预置了 8 个目录，且安装 `base` 后 `/tmp` 权限亦需留意保持 `01777`。 |
 | **基础工具与账户初始化** | 初次越狱不装基础包，用户进 Irisin 后自选 Bootstrap Install；账户 `pwd_mkdb` 与密码延后至 `/prep_bootstrap.sh` 或 `RLXResetPasswordAction` | `GuestAPI+Bootstrap.swift`（L278–L327）在 `bootstrap.packages` 阶段调用 `irisin-cli install -y --bootstrap-install` 安装 `GuestBootstrap.basePackages`（29 个核心包），完成后立即执行 `makeAccounts`（若 `/etc/pwd.db` 不存在则直接运行 `pwd_mkdb -p /etc/master.passwd`）并逐个加载 `LaunchDaemons` | `GuestAPI+Bootstrap.swift` L317 实证：`base` 包不会自动生成 `/etc/pwd.db`，缺少它会导致 SSH 无法识别 `root` 账户甚至无法生成主机密钥。RelaxinBase 依靠 `prep_bootstrap.sh` 的两处 `pwd_mkdb` 调用满足同一需求，但用户首次在 Irisin 装完包后必须触发改密或重越狱才会生成 `pwd.db`。 |
 | **软件源与 iOS 26+ 兼容** | `Relaxin/Resources/irisin-default-list-managed.plist` 首条即 `deb https://stripe.owngoal.dev/ 1900 main` | `GuestBootstrap.swift`（L68–L73, L161–L178）实证：roothide 基础源主机为 `roothide.github.io` 与 `stripe.owngoal.dev`；而 rootless 在 iOS 26+ 因 iOS 18 源中的 `launchctl 1.1.1` 依赖已移除符号 `launch_active_user_switch` 会令所有含 `launchctl` 的包脚本失败，必须回落至 iOS 16 源 | 验证了 RelaxinBase 选择 `stripe.owngoal.dev` 作为 RootHide 首选托管源以及使用原生 `icli svc` 替代传统 `launchctl` 二进制的必要性。 |
@@ -389,25 +389,25 @@ Stage 11 **不包含阶段内文件系统事务回滚**，其状态恢复语义�
 
 | 仓库相对路径 | 行号范围 | 关键类 / 函数与职责 |
 | --- | --- | --- |
-| `RelaxinEngine/Engine/RLXEngineStageRegistry.m` | L44–L61, L102–L114 | 定义 `kStageTable` 中 `RLXEngineStageBootstrapFinalization` 位于 Jailbreak 分支第 11 位及任务队列构造 |
+| `RelaxinEngine/Engine/RLXEngineStageRegistry.m` | L43-L110 | 定义 `stages[]` 中 `RLXEngineStageBootstrapFinalization` 位于 Jailbreak 分支第 11 位及任务队列构造 |
 | `RelaxinEngine/Engine/RLXEngine.h` | L21–L53 | 声明 `RLXEngineManifestIDownloadEnabledKey`、`SkipInitialPromptsKey`、`DefaultPasswordKey` 及 `RLXEngineErrorCodeBootstrapFinalizationFailed` |
-| `RelaxinEngine/Stages/Bootstrap/RLXBootstrapFinalizationTask.m` | L24–L59 | Stage 11 Task 入口：创建并运行 `RLXBootstrapFinalizer`，成功后通过 `rlx_run_icli` 应用 `iDownload` 持久化启用/禁用策略 |
-| `RelaxinEngine/Bootstrap/RLXBootstrapFinalizer.m` | L36–L57 | `rlx_finalization_error()`：构造带 `phase`/`status`/明细的诊断错误对象 |
-| `RelaxinEngine/Bootstrap/RLXBootstrapFinalizer.m` | L73–L110 | `+writeIrisinRecommendationsWithResourceBundle:`：校验普通文件后原子写入 `default-list-managed.plist` 并设 `0644 0:0` |
-| `RelaxinEngine/Bootstrap/RLXBootstrapFinalizer.m` | L117–L173 | `initWithResourceBundle:...` 与 `finalizeBootstrap`：密码过滤、路由判定、主流程编排与 `/.installed_relaxin` 提交标记写入 |
-| `RelaxinEngine/Bootstrap/RLXBootstrapFinalizer.m` | L176–L214 | `recordFirmwareVersion`：幂等维护 `/Library/dpkg/status` 中的 `Package: firmware` 段落 |
-| `RelaxinEngine/Bootstrap/RLXBootstrapFinalizer.m` | L216–L305 | `installPackageManager`、`prepareAccounts`、`updateBootstrapLinks`：首次装 Irisin、条件执行 `prep_bootstrap.sh`、重随机化符号链接修复 |
-| `RelaxinEngine/Bootstrap/RLXBootstrapFinalizer.m` | L307–L479 | `updateBundledPackages`、`installAdditionalPackages`、`refreshLibroot`、`+installBundledPackageNamed:`、`shouldInstallPackage:`、`fixBootstrapSymlink:` |
+| `RelaxinEngine/Stages/Bootstrap/RLXBootstrapFinalizationTask.m` | L24–L54 | Stage 11 Task 入口：创建并运行 `RLXBootstrapFinalizer`，成功后通过 `rlx_run_icli` 应用 `iDownload` 持久化启用/禁用策略 |
+| `RelaxinEngine/Bootstrap/RLXBootstrapFinalizationError.m` | L19–L41 | `rlx_finalization_error()`：构造带 `phase`/`status`/明细的诊断错误对象 |
+| `RelaxinEngine/Bootstrap/RLXBundledPackages.m` | L21–L97 | `+writeIrisinRecommendationsWithResourceBundle:`：校验普通文件后原子写入 `default-list-managed.plist` 并设 `0644 0:0` |
+| `RelaxinEngine/Bootstrap/RLXBootstrapFinalizer.m` | L48–L107 | `initWithResourceBundle:...` 与 `finalizeBootstrap`：密码过滤、路由判定、主流程编排与 `/.installed_relaxin` 提交标记写入 |
+| `RelaxinEngine/Bootstrap/RLXPackageDatabase.m` | L18–L84 | `+recordFirmwareVersionInRoot:`：幂等维护 `/Library/dpkg/status` 中的 `Package: firmware` 段落；`+shouldInstallPackage:bundledVersion:inRoot:`：比较已装与内置版本 |
+| `RelaxinEngine/Bootstrap/RLXBootstrapFinalizer.m` | L109–L193 | `installPackageManager`、`prepareAccounts`、`updateBootstrapLinks`：首次装 Irisin、条件执行 `prep_bootstrap.sh`、重随机化符号链接修复 |
+| `RelaxinEngine/Bootstrap/RLXBootstrapFinalizer.m` | L195–L310 | `updateBundledPackages`、`installAdditionalPackages`、`refreshLibroot`、`fixBootstrapSymlink:` |
 | `RelaxinEngine/Bootstrap/RLXDebianVersion.c` | L1–L221 | `rlx_compare_debian_versions()`：无外部依赖的 dpkg 语义版本号解析与比较实现 |
 | `RelaxinEngine/Engine/RLXCommand.m` | L19–L112 | `rlx_run_command()` 与 `rlx_run_icli()`：合并 stdout/stderr 管道、调用 `exec_cmd_roothide_spawn` 并等待退出状态 |
 | `RelaxinEngine/Engine/RLXEngineTaskQueue.m` | L49–L164 | 阶段循环调度、失败中断后调用 `errorByFinalizingKernelAccessForContext:error:` 释放内核访问并修订诊断 |
-| `RelaxinEngine/Bootstrap/RLXBootstrapRootScanner.m` | L28–L98 | 依据 `/.installed_relaxin` 区分已提交 jbroot 与未提交残余目录并自动清除后者 |
-| `RelaxinEngine/Stages/Runtime/RLXSystemHookActivationTask.m` | L43–L83 | Stage 10：启用 `exec_set_patch(true)`、配置 `DYLD_INSERT_LIBRARIES`/`DYLD_IN_CACHE`/`DISABLE_TWEAKS` 并重启 `iconservicesagent` |
-| `RelaxinEngine/Stages/Runtime/RLXUserspaceRebootTask.m` | L175–L266 | Stage 12：调用 `RLXBootLogoWriter`、与 `jbctl reboot_userspace --waitfor 3` 握手并在释放内核访问后放行重启 |
-| `RelaxinEngine/Actions/RLXReinstallPackageManagerAction.m` | L18–L59 | 复用 `RLXBootstrapFinalizer` 类方法重装 Irisin，并手动 `icli svc unload/load wiki.qaq.irisind.plist` |
-| `RelaxinPostJailbreak/Controller/RLXPostJailbreakController.m` | L44–L54, L246–L304 | `RLXPostJailbreakInstalledIDownloadLabel()` 及越狱后实时开关 `iDownload`（`enable+load` / `unload+disable`） |
-| `RelaxinPostJailbreak/Actions/RLXResetPasswordAction.m` | L18–L117 | `RLXPostJailbreakPasswordToolsInstalled()` 五件套检测与越狱后改密（含按需补跑 `jbctl internal prep_bootstrap`） |
-| `RelaxinPostJailbreak/Actions/RLXRefreshAppsAction.m` | L16–L38 | 越狱后手动触发 `icli sb uicache` |
+| `RelaxinEngine/Bootstrap/RLXBootstrapRootScanner.m` | L29–L99 | 依据 `/.installed_relaxin` 区分已提交 jbroot 与未提交残余目录并自动清除后者 |
+| `RelaxinEngine/Stages/Runtime/RLXSystemHookActivationTask.m` | L40–L79 | Stage 10：启用 `exec_set_patch(true)`、配置 `DYLD_INSERT_LIBRARIES`/`DYLD_IN_CACHE`/`DISABLE_TWEAKS` 并重启 `iconservicesagent` |
+| `RelaxinEngine/Stages/Runtime/RLXUserspaceRebootTask.m` | L175–L262 | Stage 12：调用 `RLXBootLogoWriter`、与 `jbctl reboot_userspace --waitfor 3` 握手并在释放内核访问后放行重启 |
+| `RelaxinEngine/Actions/RLXReinstallPackageManagerAction.m` | L18–L53 | 复用 `RLXBundledPackages` 类方法重装 Irisin，并手动 `icli svc unload/load wiki.qaq.irisind.plist` |
+| `RelaxinPostJailbreak/Controller/RLXPostJailbreakController.m` | L228–L277 | 经 `RLXPostJailbreakInstalledIDownloadLabel()`（`Execution/RLXPostJailbreakExecution.m`）取得标签，越狱后实时开关 `iDownload`（`enable+load` / `unload+disable`） |
+| `RelaxinPostJailbreak/Actions/RLXResetPasswordAction.m` | L19–L91 | 越狱后改密（含按需补跑 `jbctl internal prep_bootstrap`） |
+| `RelaxinPostJailbreak/Actions/RLXRefreshAppsAction.m` | L16–L33 | 越狱后手动触发 `icli sb uicache` |
 | `RelaxinPostJailbreak/BootLogo/RLXBootLogo{Renderer,Writer}.m` | L1–L131 | 渲染编码 JPEG 2000 启动图至 `/basebin/bootlogo.jp2`（由 Stage 12 与 `RLXRestartUserspaceAction` 调用） |
 | `Vendor/Dopamine/BaseBin/bootstrapper/src/main.m` | L1–L8 | `bootstrapper` 8 行空桩实现及保留说明 |
 | `Vendor/Dopamine/BaseBin/jbctl/src/{main,internal}.m` | `main.m` L199–L408; `internal.m` L224–L339 | `jbctl` 提权归一化、子命令分发及 `internal startup`（`svc bootstrap`、`sb uicache`、`fix_app_network`）与 `internal prep_bootstrap` |

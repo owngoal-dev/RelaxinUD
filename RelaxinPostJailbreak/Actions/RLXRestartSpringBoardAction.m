@@ -7,7 +7,7 @@
 
 #import "RLXPostJailbreakActions.h"
 
-#import "RLXPostJailbreakActionRunner.h"
+#import "Execution/RLXPostJailbreakExecutionInternal.h"
 
 #include <errno.h>
 #include <signal.h>

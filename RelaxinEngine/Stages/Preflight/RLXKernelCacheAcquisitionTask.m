@@ -9,10 +9,7 @@
 
 #import <IOKit/IOKitLib.h>
 #import <errno.h>
-#import <fcntl.h>
 #import <stdio.h>
-#import <sys/stat.h>
-#import <unistd.h>
 
 #import <libgrabkernel2/libgrabkernel2.h>
 
@@ -20,6 +17,7 @@
 #import "Engine/RLXEngine.h"
 #import "Engine/RLXEngineError.h"
 #import "Engine/RLXEngineRunContext.h"
+#import "KernelAccess/Analysis/RLXFirmwareImageFile.h"
 #import "KernelAccess/Analysis/RLXKernelOffsetTable.h"
 #import "Log/RLXEngineLog.h"
 #import "RLXSysctl.h"
@@ -28,8 +26,6 @@ static NSString *const RLXKernelcacheName = @"kernelcache";
 
 @interface RLXKernelCacheAcquisitionTask ()
 
-- (BOOL)isUsableKernelcacheAtPath:(NSString *)path;
-- (nullable NSString *)kernelcachePathInDirectory:(NSString *)directoryPath;
 - (nullable NSString *)systemKernelcachePath;
 - (nullable NSString *)osNameForDeviceIdentifier:(NSString *)deviceIdentifier;
 - (nullable NSString *)downloadedKernelcacheForTarget:(NSDictionary<RLXEngineManifestKey, NSString *> *)target
@@ -39,10 +35,6 @@ static NSString *const RLXKernelcacheName = @"kernelcache";
 @end
 
 @implementation RLXKernelCacheAcquisitionTask
-
-- (instancetype)initWithContext:(RLXEngineRunContext *)context {
-    return [super initWithStage:RLXEngineStageKernelCacheAcquisition context:context];
-}
 
 - (nullable NSError *)execute {
     NSDictionary<RLXEngineManifestKey, NSString *> *target = self.context.confirmedTarget;
@@ -62,10 +54,16 @@ static NSString *const RLXKernelcacheName = @"kernelcache";
 
     NSString *kernelcachePath = [self systemKernelcachePath];
     if (!kernelcachePath) {
-        kernelcachePath = [self kernelcachePathInDirectory:resourceBundle.bundlePath];
+        kernelcachePath = rlx_find_firmware_image(resourceBundle.bundlePath,
+                                                  RLXKernelcacheName,
+                                                  RLXKernelcacheName,
+                                                  NULL);
     }
     if (!kernelcachePath) {
-        kernelcachePath = [self kernelcachePathInDirectory:runtimeEnvironment.dataDirectoryURL.path];
+        kernelcachePath = rlx_find_firmware_image(runtimeEnvironment.dataDirectoryURL.path,
+                                                  RLXKernelcacheName,
+                                                  RLXKernelcacheName,
+                                                  NULL);
     }
 
     /*
@@ -106,46 +104,6 @@ static NSString *const RLXKernelcacheName = @"kernelcache";
     return nil;
 }
 
-- (BOOL)isUsableKernelcacheAtPath:(NSString *)path {
-    struct stat attributes = {0};
-    const char *fileSystemPath = path.fileSystemRepresentation;
-    if (stat(fileSystemPath, &attributes) != 0 || !S_ISREG(attributes.st_mode) || attributes.st_size == 0) {
-        return NO;
-    }
-
-    int descriptor = open(fileSystemPath, O_RDONLY | O_CLOEXEC);
-    if (descriptor < 0) {
-        return NO;
-    }
-    uint8_t byte = 0;
-    BOOL isReadable = read(descriptor, &byte, sizeof(byte)) == sizeof(byte);
-    close(descriptor);
-    return isReadable;
-}
-
-- (nullable NSString *)kernelcachePathInDirectory:(NSString *)directoryPath {
-    NSString *exactPath = [directoryPath stringByAppendingPathComponent:RLXKernelcacheName];
-    if ([self isUsableKernelcacheAtPath:exactPath]) {
-        return exactPath;
-    }
-
-    NSArray<NSString *> *entries = [[NSFileManager.defaultManager contentsOfDirectoryAtPath:directoryPath error:nil]
-        sortedArrayUsingSelector:@selector(compare:)];
-    for (NSString *entry in entries) {
-        if ([entry isEqualToString:RLXKernelcacheName] || ![entry hasPrefix:RLXKernelcacheName] ||
-            [entry hasSuffix:@".identity.plist"] || [entry containsString:@".partial-"] ||
-            [entry containsString:@".next"]) {
-            continue;
-        }
-
-        NSString *candidate = [directoryPath stringByAppendingPathComponent:entry];
-        if ([self isUsableKernelcacheAtPath:candidate]) {
-            return candidate;
-        }
-    }
-    return nil;
-}
-
 - (nullable NSString *)systemKernelcachePath {
     io_registry_entry_t chosen = IORegistryEntryFromPath(kIOMainPortDefault, "IODeviceTree:/chosen");
     if (chosen != IO_OBJECT_NULL) {
@@ -163,14 +121,14 @@ static NSString *const RLXKernelcacheName = @"kernelcache";
             NSString *prebootPath = [NSString
                 stringWithFormat:@"/private/preboot/%@/System/Library/Caches/" "com.apple.kernelcaches/kernelcache",
                                  hashString];
-            if ([self isUsableKernelcacheAtPath:prebootPath]) {
+            if (rlx_firmware_image_status(prebootPath) == 0) {
                 return prebootPath;
             }
         }
     }
 
     NSString *systemPath = @"/System/Library/Caches/com.apple.kernelcaches/kernelcache";
-    return [self isUsableKernelcacheAtPath:systemPath] ? systemPath : nil;
+    return rlx_firmware_image_status(systemPath) == 0 ? systemPath : nil;
 }
 
 - (nullable NSString *)osNameForDeviceIdentifier:(NSString *)deviceIdentifier {
@@ -210,7 +168,7 @@ static NSString *const RLXKernelcacheName = @"kernelcache";
                                            boardConfiguration,
                                            temporaryPath,
                                            &downloadError);
-    if (downloaded && [self isUsableKernelcacheAtPath:temporaryPath]) {
+    if (downloaded && rlx_firmware_image_status(temporaryPath) == 0) {
         if (rename(temporaryPath.fileSystemRepresentation, downloadPath.fileSystemRepresentation) == 0) {
             return downloadPath;
         } else {

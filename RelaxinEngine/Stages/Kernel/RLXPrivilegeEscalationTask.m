@@ -17,10 +17,6 @@
 
 @implementation RLXPrivilegeEscalationTask
 
-- (instancetype)initWithContext:(RLXEngineRunContext *)context {
-    return [super initWithStage:RLXEngineStagePrivilegeEscalation context:context];
-}
-
 - (nullable NSError *)execute {
     RLXKernelAccess *kernelAccess = self.context.kernelAccess;
     if (!kernelAccess.active) {

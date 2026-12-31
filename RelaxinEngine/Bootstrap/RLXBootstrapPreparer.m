@@ -12,6 +12,7 @@
 #import "RLXBootstrapRootPublisher.h"
 #import "RLXBootstrapRootScanner.h"
 
+#import "Engine/RLXEngineError.h"
 #import "KernelAccess/PostExploitation/RLXKernelAccess+DeveloperMode.h"
 #import "Log/RLXEngineLog.h"
 

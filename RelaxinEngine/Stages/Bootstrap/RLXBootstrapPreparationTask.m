@@ -14,10 +14,6 @@
 
 @implementation RLXBootstrapPreparationTask
 
-- (instancetype)initWithContext:(RLXEngineRunContext *)context {
-    return [super initWithStage:RLXEngineStageBootstrapPreparation context:context];
-}
-
 - (nullable NSError *)execute {
     NSString *tweakInjection = self.context.manifest[RLXEngineManifestTweakInjectionEnabledKey];
     BOOL tweakInjectionEnabled = tweakInjection.length == 0 || tweakInjection.boolValue;

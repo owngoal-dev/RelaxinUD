@@ -15,10 +15,6 @@
 
 @implementation RLXKernelCacheLayoutAnalysisTask
 
-- (instancetype)initWithContext:(RLXEngineRunContext *)context {
-    return [super initWithStage:RLXEngineStageKernelCacheLayoutAnalysis context:context];
-}
-
 - (nullable NSError *)execute {
     NSString *kernelcachePath = self.context.kernelcachePath;
     RLXKernelOffsetProfile *offsetProfile = self.context.kernelOffsetProfile;

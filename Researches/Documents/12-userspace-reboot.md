@@ -87,7 +87,7 @@ flowchart TD
 5. **放行载体提交 `reboot3(RB2_USERREBOOT)`**（`RLXUserspaceRebootTask.m:251-264`）
    - `rlx_release_userspace_reboot_handoff()` 向 `handoffDescriptor` 写入单字节 `release = 1` 并关闭描述符。
    - `jbctl` 解除阻塞、关闭 FD 3、调用 `jbclient_get_jbroot()`（非致命，仅填充 `gSystemInfo`），随后命中 `command == "reboot_userspace"` 分支执行 `reboot3(RB2_USERREBOOT)`（`0x2000000000000000llu`）。
-   - 宿主 `RLXUserspaceRebootTask` 返回 `nil`，主队列按正常路径收到完成回调（`HomeView+Actions.swift:66-71` 对非卸载分支直接返回，等待系统 userspace reboot 终止并重建用户态）。
+   - 宿主 `RLXUserspaceRebootTask` 返回 `nil`，主队列按正常路径收到完成回调（`HomeView+Actions.swift:64-67` 对非卸载分支直接返回，等待系统 userspace reboot 终止并重建用户态）。
 
 ### 2.2 跨越 Userspace Reboot 的 PID 1 与 Boomerang 协作时序
 
@@ -135,7 +135,7 @@ sequenceDiagram
 | 触发路径 | 入口源码 | 触发条件与差异 |
 | :--- | :--- | :--- |
 | **Stage 12 首次激活** | `RLXUserspaceRebootTask.m` | 必须先关闭宿主 `RLXKernelAccess`；使用 `--waitfor 3` 两阶段握手；Boot Logo 失败会中止重启；重启前 `firstLoad = true`，重启后变为 `firstLoad = false`。 |
-| **Post-Jailbreak 手动重启** | `RLXRestartUserspaceAction.m` (`RLXPostJailbreakRestartUserspace`) | 在已越狱态运行，宿主不持有 `RLXKernelAccess`；经 `RLXPostJailbreakRunAsEffectiveRoot` 与 `RLXPostJailbreakRunUnsandboxed` 提权去沙盒后写 Boot Logo（**失败仅打 Warning 日志，不阻断重启**），直接以 `exec_cmd_suspended` + `kill(pid, SIGCONT)` 拉起 `jbctl reboot_userspace`（不带 `--waitfor`）。 |
+| **Post-Jailbreak 手动重启** | `RLXRestartUserspaceAction.m` (`RLXPostJailbreakRestartUserspace`) | 在已越狱态运行，宿主不持有 `RLXKernelAccess`；经 `RLXPostJailbreakRunPrivileged` 提权去沙盒后写 Boot Logo（**失败仅打 Warning 日志，不阻断重启**），直接以 `exec_cmd_suspended` + `kill(pid, SIGCONT)` 拉起 `jbctl reboot_userspace`（不带 `--waitfor`）。 |
 | **BaseBin 热更新重启** | `jbctl/src/main.m` (`update basebin`) + `launchdhook/src/update.m` | 先经 `jbclient_platform_stage_jailbreak_update` 校验 `basebin/system-info-profile` 兼容性并设置 `STAGED_JAILBREAK_UPDATE`，再调用 `reboot3(RB2_USERREBOOT)`。旧 `launchd` 在 `__posix_spawn_hook` 暂存 primitives 之后执行 `jbupdate_basebin()` 解包、追加新版 trust cache、覆盖文件并设置 `JBUPDATE_PREV_VERSION`/`JBUPDATE_NEW_VERSION`；新 `launchd` 恢复原语后调用 `jbupdate_finalize_stage2()` 修复权限。 |
 | **Watchdog Panic 拦截重启** | `watchdoghook/src/main.m` + `jbdomain_watchdog.c` + `daemon_hook.m` | `watchdoghook` 拦截 `IOWatchdog` 的 selector `2` 调用，通过 `jbclient_watchdog_intercept_userspace_panic` 落盘崩溃报告、写入 `.safe_mode`、设置 `WATCHDOG_PANIC_MESSAGE` 并调用 `reboot3(RB2_USERREBOOT)` 将整机 panic 降级为安全模式 userspace reboot；重启后 `jbctl internal startup` 弹窗告知用户。`daemon_hook.m:56-67` 专门将 `com.apple.private.iowatchdog.user-access` 映射放行给 `com.apple.private.xpc.launchd.userspace-reboot` 权限检查。 |
 
@@ -298,7 +298,7 @@ Boot Logo 横跨 App 渲染、文件落盘与 PID 1 帧缓冲绘制三个环节�
 | `kernel_access_finalize` | `ENXIO` 或非 0 / 非 `EALREADY` | `context.kernelAccess == nil`（`ENXIO`），或 `[kernelAccess finalizeAccess]` 返回除 `0`/`EALREADY` 外的错误 | 调用 `rlx_cancel_userspace_reboot_handoff()` 关闭 FD，令等待中的 `jbctl` 读到 EOF 并以 `ECANCELED` 退出，阻止发起重启 |
 | `reboot_release` | `EPIPE` / `EIO` / `errno` | 向 `handoffDescriptor` 写入 `release=1` 失败（通常说明载体在 `ready` 与 `release` 窗口期异常死亡） | 调用 `rlx_cancel_userspace_reboot_handoff()` 回收载体 |
 
-> **与 Post-Jailbreak 路径的失败策略差异**：在 `RelaxinPostJailbreak/Actions/RLXRestartUserspaceAction.m:27-57` 中，Boot Logo 写入失败仅输出 `WARNING` 日志并继续执行 userspace reboot，其硬错误 phase 为外层的 `root_enter_*`/`unsandbox_enter`/`jailbreak_root` 及本层的 `userspace_reboot_path`、`userspace_reboot_spawn`、`userspace_reboot_resume`（其中 `SIGCONT` 失败时会 `SIGKILL` 并回收子进程）。
+> **与 Post-Jailbreak 路径的失败策略差异**：在 `RelaxinPostJailbreak/Actions/RLXRestartUserspaceAction.m:24-49` 中，Boot Logo 写入失败仅输出 `WARNING` 日志并继续执行 userspace reboot，其硬错误 phase 为外层的 `root_enter_*`/`unsandbox_enter`/`jailbreak_root` 及本层的 `userspace_reboot_path`、`userspace_reboot_spawn`、`userspace_reboot_resume`（其中 `SIGCONT` 失败时会 `SIGKILL` 并回收子进程）。
 
 ### 4.2 回滚语义、半激活态与 `RLXEngineTaskQueue` 收尾协同
 
@@ -397,18 +397,17 @@ Boot Logo 横跨 App 渲染、文件落盘与 PID 1 帧缓冲绘制三个环节�
 
 | 仓库相对路径 | 关键行号 | 核心符号 / 职责说明 |
 | :--- | :--- | :--- |
-| `RelaxinEngine/Engine/RLXEngineStageRegistry.m` | `42-113` | `kStageTable` 与 `rlx_task_class_for_stage`：定义 `RLXEngineStageUserspaceReboot` 为 Jailbreak 分支第 12 步，映射至 `RLXUserspaceRebootTask` |
+| `RelaxinEngine/Engine/RLXEngineStageRegistry.m` | `43-110` | `stages[]`：定义 `RLXEngineStageUserspaceReboot` 为 Jailbreak 分支第 12 步，映射至 `RLXUserspaceRebootTask` |
 | `RelaxinEngine/Engine/RLXEngineTaskUpdate.h` | `17-32` | 声明 `RLXEngineStageUserspaceReboot` 枚举 |
-| `RelaxinEngine/Engine/RLXEngineTask.m` | `50-52` | 将 `RLXEngineStageUserspaceReboot` 映射为显示名 `@"userspace reboot"` |
 | `RelaxinEngine/Engine/RLXEngine.h` | `35, 50` | 声明 `RLXEngineManifestBootLogoDarkAppearanceKey` 与 `RLXEngineErrorCodeUserspaceRebootFailed` |
-| `RelaxinEngine/Stages/Runtime/RLXUserspaceRebootTask.m` | `44-267` | Stage 12 完整实现：Boot Logo 写入、`socketpair`/FD 3 两阶段握手（`rlx_begin/await/release/cancel_userspace_reboot_handoff`）、提前释放与丢弃 `RLXKernelAccess` |
+| `RelaxinEngine/Stages/Runtime/RLXUserspaceRebootTask.m` | `44-263` | Stage 12 完整实现：Boot Logo 写入、`socketpair`/FD 3 两阶段握手（`rlx_begin/await/release/cancel_userspace_reboot_handoff`）、提前释放与丢弃 `RLXKernelAccess` |
 | `RelaxinEngine/Engine/RLXEngineRunContext.h` / `.m` | `.h:39-49`, `.m:25-39` | `finalizeKernelAccessReturningStatus:` 与 `discardKernelAccess` |
 | `RelaxinEngine/Engine/RLXEngineTaskQueue.m` | `79-165` | `errorByFinalizingKernelAccessForContext:error:`：队列收尾兜底释放及 `EALREADY` / `kernel_state_may_be_dirty` 诊断处理 |
-| `RelaxinEngine/KernelAccess/Access/RLXKernelAccess.m` | `303-317` | `-finalizeAccess`：调用 `kernel_access_deinit()` 置 `_active = NO`，已关闭时返回 `EALREADY` |
+| `RelaxinEngine/KernelAccess/Access/RLXKernelAccess.m` | `292-293` | `-finalizeAccess`：调用 `kernel_access_deinit()` 置 `_active = NO`，已关闭时返回 `EALREADY` |
 | `RelaxinPostJailbreak/BootLogo/RLXBootLogoWriter.m` | `47-129` | `+writeBootLogoForDarkAppearance:resourceBundle:`：读取主屏原生分辨率/缩放、调用渲染器并写入 `<JBROOT>/basebin/bootlogo.jp2` |
 | `RelaxinPostJailbreak/BootLogo/RLXBootLogoRenderer.m` | `25-129` | `+jpeg2000DataWithMark:...`、`+renderBootLogoWithMark:...`、`+encodeJPEG2000:` |
-| `RelaxinPostJailbreak/Actions/RLXRestartUserspaceAction.m` | `20-61` | `RLXPostJailbreakRestartUserspace`：已越狱态手动重启入口（Boot Logo 非致命、`exec_cmd_suspended` + `SIGCONT`） |
-| `Relaxin/Interface/Home/HomeView+Actions.swift` | `33-34, 66-71` | App 侧写入 `bootLogoDarkAppearance` manifest 键并启动引擎会话 |
+| `RelaxinPostJailbreak/Actions/RLXRestartUserspaceAction.m` | `19-52` | `RLXPostJailbreakRestartUserspace`：已越狱态手动重启入口（Boot Logo 非致命、`exec_cmd_suspended` + `SIGCONT`） |
+| `Relaxin/Interface/Home/HomeView+Actions.swift` | `28-33, 62-68` | App 侧经 `JailbreakConfiguration.manifest(…)` 写入 `bootLogoDarkAppearance` manifest 键并启动引擎会话 |
 | `Vendor/Dopamine/BaseBin/jbctl/src/main.m` | `40-41, 227-244, 357-359` | root 权限归一化、调用 `jbctl_wait_for_parent`、`reboot_userspace` 执行 `reboot3(RB2_USERREBOOT)` |
 | `Vendor/Dopamine/BaseBin/jbctl/src/wait_for_parent.c` | `10-43` | `jbctl_wait_for_parent`：`--waitfor <fd>` 发送 `ready=1`、阻塞等待 `release=1`、遇 EOF 返回 `ECANCELED` |
 | `Vendor/Dopamine/BaseBin/jbctl/src/internal.m` | `261-333` | `launchd_stash_port`（Stage 08 对比）与 `startup`（userspace reboot 后由 LaunchDaemon 触发的启动收尾） |

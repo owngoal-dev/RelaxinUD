@@ -9,6 +9,8 @@
 
 #import "RLXBootstrapPreparationError.h"
 
+#import "Engine/RLXEngineError.h"
+
 #include <errno.h>
 #include <libjailbreak/util.h>
 

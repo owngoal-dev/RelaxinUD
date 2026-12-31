@@ -5,14 +5,14 @@
 | 属性 | 说明 |
 | --- | --- |
 | 阶段序号 | Stage 01（Jailbreak 分支第 `[1/12]` 步；Removal 分支第 `[1/6]` 步） |
-| 阶段枚举名 | `RLXEngineStageTargetConfirmation`（`RLXEngineTaskUpdate.h` 枚举值 `0`；执行顺位由 `kStageTable[0]` 唯一定义） |
-| 阶段显示名 | `"target confirmation"`（`RLXEngineTask.m`） |
+| 阶段枚举名 | `RLXEngineStageTargetConfirmation`（`RLXEngineTaskUpdate.h` 枚举值 `0`；执行顺位由 `stages[0]` 唯一定义） |
+| 阶段显示名 | `"target confirmation"`（`RLXEngineStageRegistry.m:52-55`） |
 | Task 实现类 | `RLXTargetConfirmationTask`（继承自 `RLXEngineTask`） |
 | 所属执行分支 | `RLXEngineStageBranchAll`（`RLXEngineStageBranchJailbreak \| RLXEngineStageBranchRemoval`，Jailbreak 与 Removal 双分支共用） |
 | 依赖输入 | 1. `RLXEngineRunContext.manifest` 中的 4 个必填目标身份键：`targetDeviceIdentifier`、`targetCPUFamily`、`targetOSVersion`、`targetOSBuild`<br>2. 运行时只读内核接口：`uname(3)`、`sysctlbyname(3)`（`hw.cpufamily`、`kern.osproductversion`、`kern.osversion`）及回退源 `NSProcessInfo.operatingSystemVersion` |
 | 产出输出 | 1. 写入 `RLXEngineRunContext.confirmedTarget`（经实时内核复核的四键值 `NSDictionary<RLXEngineManifestKey, NSString *> *` 副本）<br>2. 输出 1 条 `RLX_ENGINE_LOG_INFO` 级别的确认日志 |
 | 错误域与错误码 | `RLXEngineErrorDomain`（`"com.aapl.relaxin.engine"`） / `RLXEngineErrorCodeInvalidTarget`（枚举值 `2`，失败报告停止码 `RLX_ENGINE_2`）；App 侧预检错误为 `JailbreakTarget.ConfirmationError` |
-| 核心源码文件 | `RelaxinEngine/Stages/Preflight/RLXTargetConfirmationTask.{h,m}`、`RelaxinEngine/Stages/Preflight/RLXSysctl.{h,m}`、`RelaxinEngine/Engine/RLXEngine.{h,m}`、`RelaxinEngine/Engine/RLXEngineRunContext.{h,m}`、`RelaxinEngine/Engine/RLXEngineStageRegistry.m`、`RelaxinEngine/Engine/RLXEngineTaskQueue.m`、`Relaxin/Application/DeviceInfo.swift`、`Relaxin/Backend/JailbreakConfiguration/JailbreakTarget.swift`、`Relaxin/Backend/JailbreakConfiguration/JailbreakConfiguration.swift` |
+| 核心源码文件 | `RelaxinEngine/Stages/Preflight/RLXTargetConfirmationTask.{h,m}`、`RelaxinEngine/Stages/Preflight/RLXSysctl.{h,m}`、`RelaxinEngine/Engine/RLXEngine.{h,m}`、`RelaxinEngine/Engine/RLXEngineRunContext.{h,m}`、`RelaxinEngine/Engine/RLXEngineStageRegistry.m`、`RelaxinEngine/Engine/RLXEngineTaskQueue.m`、`Relaxin/Backend/Environment/DeviceInfo.swift`、`Relaxin/Backend/JailbreakConfiguration/JailbreakTarget.swift`、`Relaxin/Backend/JailbreakConfiguration/JailbreakConfiguration.swift` |
 
 ---
 
@@ -20,7 +20,7 @@
 
 ### 1.1 在双分支流水线中的门禁定位
 
-`RLXEngineStageTargetConfirmation` 是 RelaxinEngine 整个执行管线的第一道门禁，归属于 Preflight 阶段组（Stage 01–03）。在 `RelaxinEngine/Engine/RLXEngineStageRegistry.m` 静态表 `kStageTable` 中，它被注册在首位并标记为 `RLXEngineStageBranchAll`，因此在两条运行分支中均无条件首先执行：
+`RLXEngineStageTargetConfirmation` 是 RelaxinEngine 整个执行管线的第一道门禁，归属于 Preflight 阶段组（Stage 01–03）。在 `RelaxinEngine/Engine/RLXEngineStageRegistry.m` 阶段表 `stages[]` 中，它被注册在首位并标记为 `RLXEngineStageBranchAll`，因此在两条运行分支中均无条件首先执行：
 
 - **Jailbreak 分支**（`removeJailbreakEnabled` 为 `false` 或未设置）：共 12 个阶段，Stage 01 对应位置 `[1/12]`。
 - **Removal 分支**（`removeJailbreakEnabled` 为 `true`）：共 6 个阶段（Stage 01–05 + `RLXEngineStageBootstrapRemoval`），Stage 01 对应位置 `[1/6]`。
@@ -139,7 +139,7 @@ flowchart TD
 
 #### Step A：App 侧静态快照采集与 manifest 构造
 
-1. 应用初始化时，`RelaxinApp.init()`（`Relaxin/Application/RelaxinApp.swift:32`）即调用 `JailbreakTarget.current.logDescription`，触发 Swift `static let` 的一次性懒加载，从 `DeviceInfo` 读取并缓存以下 4 项值（`Relaxin/Application/DeviceInfo.swift`）：
+1. 应用初始化时，`RelaxinApp.init()`（`Relaxin/Application/RelaxinApp.swift:32`）即调用 `JailbreakTarget.current.logDescription`，触发 Swift `static let` 的一次性懒加载，从 `DeviceInfo` 读取并缓存以下 4 项值（`Relaxin/Backend/Environment/DeviceInfo.swift`）：
    - `DeviceInfo.modelIdentifier`：调用 `uname(&systemInfo)`，按首个 `\0` 截断并解码 `systemInfo.machine`。
    - `DeviceInfo.cpuFamily`：调用 `sysctlbyname("hw.cpufamily", &value, &size, nil, 0)`，要求返回值 `0` 且 `size == 4`。
    - `DeviceInfo.osVersion`：调用 `sysctlString(named: "kern.osproductversion")`，返回 `nil` 时回退到 `ProcessInfo.processInfo.operatingSystemVersion`。
@@ -153,7 +153,7 @@ flowchart TD
 #### Step B：引擎初始化、分支装配与串行队列派发
 
 1. `RLXEngine.runWithManifest:updateHandler:completion:`（`RelaxinEngine/Engine/RLXEngine.m:49-59`）以传入的 `manifest`（深拷贝保存）、`runtimeEnvironment` 与 `additionalBootstrapPackageResourceNames` 初始化 `RLXEngineRunContext`。
-2. `RLXEngineStageRegistry.tasksForContext:`（`RLXEngineStageRegistry.m:102-112`）读取 `context.manifest[RLXEngineManifestRemoveJailbreakEnabledKey].boolValue` 决定执行分支（`RLXEngineStageBranchRemoval` 或 `RLXEngineStageBranchJailbreak`），遍历 `kStageTable` 按表顺序实例化对应的 `RLXEngineTask` 子类；由于 `kStageTable[0]` 标记为 `RLXEngineStageBranchAll`，`RLXTargetConfirmationTask` 总是任务数组索引 `0`（`position = 1`）。
+2. `RLXEngineStageRegistry.tasksForContext:`（`RLXEngineStageRegistry.m:43-110`）读取 `context.manifest[RLXEngineManifestRemoveJailbreakEnabledKey].boolValue` 决定执行分支（`RLXEngineStageBranchRemoval` 或 `RLXEngineStageBranchJailbreak`），遍历 `stages[]` 按表顺序实例化对应的 `RLXEngineTask` 子类；由于 `stages[0]` 标记为 `RLXEngineStageBranchAll`，`RLXTargetConfirmationTask` 总是任务数组索引 `0`（`position = 1`）。
 3. `RLXEngineTaskQueue.enqueueTasks:updateHandler:completion:` 将任务列表拷贝后提交到串行队列 `"com.aapl.relaxin.engine.tasks"`（属性为 `DISPATCH_QUEUE_SERIAL_WITH_AUTORELEASE_POOL`、`QOS_CLASS_DEFAULT`）。
 4. 循环执行第 1 个任务前，队列构造 `RLXEngineTaskUpdate(stage: RLXEngineStageTargetConfirmation, message: @"target confirmation", position: 1, count: taskCount, status: RLXEngineTaskStatusRunning)` 并异步派发到主队列，UI 立即渲染 `[1/12] target confirmation`（或 `[1/6]`）处于运行态。
 
@@ -282,7 +282,7 @@ return value;
 
 #### Gate 1：App 侧预检失败（未进入 `RLXEngine`）
 
-触发位置：`Relaxin/Backend/JailbreakConfiguration/JailbreakConfiguration.swift:87-104`、`Relaxin/Interface/Home/HomeView+Actions.swift:41-55`。
+触发位置：`Relaxin/Backend/JailbreakConfiguration/JailbreakConfiguration.swift:97-113`、`Relaxin/Interface/Home/HomeView+Actions.swift:34-48`。
 
 | 失败条件 | 抛出错误 | 用户界面表现 |
 | --- | --- | --- |
@@ -292,7 +292,7 @@ return value;
 
 #### Gate 2：Engine Stage 01 核验失败
 
-触发位置：`RelaxinEngine/Stages/Preflight/RLXTargetConfirmationTask.m:87-129`。所有失败均统一产出 `RLXEngineErrorDomain` / `RLXEngineErrorCodeInvalidTarget`（code = `2`）：
+触发位置：`RelaxinEngine/Stages/Preflight/RLXTargetConfirmationTask.m:83-125`。所有失败均统一产出 `RLXEngineErrorDomain` / `RLXEngineErrorCodeInvalidTarget`（code = `2`）：
 
 | 触发场景 | `problems` 条目格式 | `observed` 对应字段值 |
 | --- | --- | --- |
@@ -430,27 +430,26 @@ problems=targetCPUFamily expected=0xda33d83d observed=0xDA33D83D; targetOSBuild 
 
 | 仓库相对路径 | 行号范围 | 关键符号 / 函数 | 职责说明 |
 | --- | --- | --- | --- |
-| `RelaxinEngine/Stages/Preflight/RLXTargetConfirmationTask.h` | `1-18` | `RLXTargetConfirmationTask` | Stage 01 Task 类接口声明，继承 `RLXEngineTask` |
-| `RelaxinEngine/Stages/Preflight/RLXTargetConfirmationTask.m` | `30-51` | `-initWithContext:` / `-execute` | 绑定 `RLXEngineStageTargetConfirmation`，执行校验、写入 `context.confirmedTarget` 并输出 `INFO` 日志 |
-| `RelaxinEngine/Stages/Preflight/RLXTargetConfirmationTask.m` | `53-85` | `-currentOSVersion` / `-currentTarget` | 实时调用 `uname()`、`sysctlbyname("hw.cpufamily")`、`rlx_sysctl_string()` 及 `NSProcessInfo` 回退采集 4 字段 |
-| `RelaxinEngine/Stages/Preflight/RLXTargetConfirmationTask.m` | `87-129` | `-confirmedTargetForManifest:error:` | 非短路遍历 4 个必填键、校验类型与等值性，失败时构建 `RLXEngineDiagnostic` 与 `RLXEngineErrorCodeInvalidTarget` |
+| `RelaxinEngine/Stages/Preflight/RLXTargetConfirmationTask.h` | `1-16` | `RLXTargetConfirmationTask` | Stage 01 Task 类接口声明，继承 `RLXEngineTask` |
+| `RelaxinEngine/Stages/Preflight/RLXTargetConfirmationTask.m` | `30-47` | `-execute` | 执行校验、写入 `context.confirmedTarget` 并输出 `INFO` 日志 |
+| `RelaxinEngine/Stages/Preflight/RLXTargetConfirmationTask.m` | `49-81` | `-currentOSVersion` / `-currentTarget` | 实时调用 `uname()`、`sysctlbyname("hw.cpufamily")`、`rlx_sysctl_string()` 及 `NSProcessInfo` 回退采集 4 字段 |
+| `RelaxinEngine/Stages/Preflight/RLXTargetConfirmationTask.m` | `83-125` | `-confirmedTargetForManifest:error:` | 非短路遍历 4 个必填键、校验类型与等值性，失败时构建 `RLXEngineDiagnostic` 与 `RLXEngineErrorCodeInvalidTarget` |
 | `RelaxinEngine/Stages/Preflight/RLXSysctl.h` / `.m` | `1-15` / `1-33` | `rlx_sysctl_string()` | 两段式 `sysctlbyname` + `calloc` + `strnlen` 安全字符串读取工具（Stage 01 与 Stage 02 共用） |
 | `RelaxinEngine/Engine/RLXEngine.h` / `.m` | `22-54` / `14-59` | `RLXEngineManifestTarget*Key`、`RLXEngineErrorCodeInvalidTarget`、`-runWithManifest:updateHandler:completion:` | 声明 manifest 键常量、错误码及引擎入口调度 |
 | `RelaxinEngine/Engine/RLXEngineRunContext.h` / `.m` | `19-56` / `12-40` | `RLXEngineRunContext.confirmedTarget`、`-finalizeKernelAccessReturningStatus:` | 队列独占运行上下文；保存 Stage 01 产出的 `confirmedTarget` 并在失败收尾时判定是否持有内核访问 |
-| `RelaxinEngine/Engine/RLXEngineStageRegistry.m` | `28-114` | `kStageTable`、`rlx_task_class_for_stage()`、`+tasksForContext:` | 定义双分支阶段顺序表，将 `RLXEngineStageTargetConfirmation` 置于所有分支第 1 步 |
-| `RelaxinEngine/Engine/RLXEngineTask.m` | `13-65` | `-initWithStage:context:` | 映射 `RLXEngineStageTargetConfirmation` 到显示名 `"target confirmation"` |
+| `RelaxinEngine/Engine/RLXEngineStageRegistry.m` | `43-110` | `stages[]`、`+tasksForContext:` | 定义双分支阶段顺序表，将 `RLXEngineStageTargetConfirmation` 置于所有分支第 1 步 |
 | `RelaxinEngine/Engine/RLXEngineTaskQueue.m` | `46-174` | `-executeTasks:updateHandler:completion:`、`-errorByFinalizingKernelAccessForContext:error:` | 串行执行任务、派发 Running/Succeeded/Failed 进度更新、失败中断及运行结束收尾 |
 | `RelaxinEngine/Engine/RLXEngineError.h` / `.m` | `1-63` / `1-59` | `RLXEngineError` | 统一构造带描述、原因、恢复建议和诊断文本的 `RLXEngineErrorDomain` 错误 |
 | `RelaxinEngine/Diagnostic/RLXEngineDiagnostic.h` / `.m` | `1-85` / `1-132` | `RLXEngineDiagnostic` | 线性有序 `key=value` 诊断文本构造与渲染器 |
 | `RelaxinEngine/Log/RLXEngineLog.h` / `.m` | `1-42` / `1-29` | `rlx_engine_log()`、`rlx_engine_set_log_handler()` | 线程安全 C 层引擎日志通道 |
-| `Relaxin/Application/DeviceInfo.swift` | `11-110` | `DeviceInfo` | App 侧静态缓存 `modelIdentifier`、`cpuFamily`、`osVersion`、`osBuild` |
+| `Relaxin/Backend/Environment/DeviceInfo.swift` | `11-110` | `DeviceInfo` | App 侧静态缓存 `modelIdentifier`、`cpuFamily`、`osVersion`、`osBuild` |
 | `Relaxin/Backend/JailbreakConfiguration/JailbreakTarget.swift` | `11-61` | `JailbreakTarget`、`ConfirmationError` | 不可变设备身份快照、日志格式化与 Gate 1 错误枚举 |
-| `Relaxin/Backend/JailbreakConfiguration/JailbreakConfiguration.swift` | `72-105` | `manifest(for:removesJailbreak:)`、`confirmedManifest()` | 执行 Gate 1 预检并组装传入 `RLXEngine` 的完整 `manifest` 字典 |
-| `Relaxin/Interface/Home/HomeView+Actions.swift` | `13-75` | `startEngine(removesJailbreak:autorunConfiguration:)` | 收敛 4 种启动入口，拦截 Gate 1 异常弹窗并在通过后调用 `EngineSession.start` |
-| `Relaxin/Backend/EngineSession/EngineSession.swift` | `124-212` | `start(manifest:after:onSuccess:)`、`recordTaskUpdate(_:)`、`recordEngineOutput(_:)` | 管理后台租约、日志桥接、任务进度行更新与失败处理 |
-| `Relaxin/Backend/EngineSession/EngineSession+FailureReport.swift` | `11-69` | `makeFailureReport(for:)` | 渲染包含 `STOP CODE RLX_ENGINE_2` 与 `DIAGNOSTICS` 的结构化失败报告 |
-| `RelaxinEngine/Stages/Preflight/RLXKernelCacheAcquisitionTask.m` | `47-93, 196-209` | `-execute`、`-downloadedKernelcacheForTarget:offsetTable:error:` | Stage 02 对 `confirmedTarget` 与 `rlx_sysctl_string("hw.target")` 的下游消费 |
-| `RelaxinEngine/Stages/Preflight/RLXKernelCacheLayoutAnalysisTask.m` | `23-58` | `-execute` | Stage 03 对 `confirmedTarget != nil` 的前置门禁检查 |
+| `Relaxin/Backend/JailbreakConfiguration/JailbreakConfiguration.swift` | `72-114` | `manifest(for:removesJailbreak:)`、`confirmedManifest()` | 执行 Gate 1 预检并组装传入 `RLXEngine` 的完整 `manifest` 字典 |
+| `Relaxin/Interface/Home/HomeView+Actions.swift` | `12-68` | `startEngine(removesJailbreak:autorunConfiguration:)` | 收敛 4 种启动入口，拦截 Gate 1 异常弹窗并在通过后调用 `EngineSession.start` |
+| `Relaxin/Backend/EngineSession/EngineSession.swift` | `121-204` | `start(manifest:after:onSuccess:)`、`recordTaskUpdate(_:)`、`recordEngineOutput(_:)` | 管理后台租约、日志桥接、任务进度行更新与失败处理 |
+| `Relaxin/Backend/EngineSession/EngineSession+FailureReport.swift` | `11-64` | `makeFailureReport(for:)` | 渲染包含 `STOP CODE RLX_ENGINE_2` 与 `DIAGNOSTICS` 的结构化失败报告 |
+| `RelaxinEngine/Stages/Preflight/RLXKernelCacheAcquisitionTask.m` | `39-91, 154-167` | `-execute`、`-downloadedKernelcacheForTarget:offsetTable:error:` | Stage 02 对 `confirmedTarget` 与 `rlx_sysctl_string("hw.target")` 的下游消费 |
+| `RelaxinEngine/Stages/Preflight/RLXKernelCacheLayoutAnalysisTask.m` | `19-54` | `-execute` | Stage 03 对 `confirmedTarget != nil` 的前置门禁检查 |
 | `Configuration/Base.xcconfig` | `11-17` | `ARCHS`、`IPHONEOS_DEPLOYMENT_TARGET` | 编译期限定 `iphoneos`、`arm64e` 与最低 iOS 16.0 |
 
 ### 6.2 iphone-cli VM 实证源码索引（只读参考）

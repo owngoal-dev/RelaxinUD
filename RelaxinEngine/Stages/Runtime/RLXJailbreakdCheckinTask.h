@@ -11,8 +11,6 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface RLXJailbreakdCheckinTask : RLXEngineTask
 
-- (instancetype)initWithContext:(RLXEngineRunContext *)context;
-
 @end
 
 NS_ASSUME_NONNULL_END

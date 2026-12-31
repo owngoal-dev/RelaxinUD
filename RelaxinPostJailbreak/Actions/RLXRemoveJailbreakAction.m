@@ -7,7 +7,7 @@
 
 #import "RLXPostJailbreakActions.h"
 
-#import "RLXPostJailbreakActionRunner.h"
+#import "Execution/RLXPostJailbreakExecutionInternal.h"
 
 #include <errno.h>
 
@@ -22,23 +22,19 @@ int RLXPostJailbreakRemove(NSString *_Nullable __strong *_Nullable failurePhase)
     }
 
     __block pid_t helperPID = -1;
-    return RLXPostJailbreakRunAsEffectiveRoot(
+    return RLXPostJailbreakRunPrivileged(
         ^int {
-            return RLXPostJailbreakRunUnsandboxed(
-                ^int {
-                    int spawnStatus = exec_cmd_nowait(&helperPID, jbctlPath, "internal", "remove_jailbreak", NULL);
-                    if (spawnStatus != 0) {
-                        RLXPostJailbreakSetFailurePhase(failurePhase, @"removal_helper_spawn");
-                        return spawnStatus;
-                    }
+            int spawnStatus = exec_cmd_nowait(&helperPID, jbctlPath, "internal", "remove_jailbreak", NULL);
+            if (spawnStatus != 0) {
+                RLXPostJailbreakSetFailurePhase(failurePhase, @"removal_helper_spawn");
+                return spawnStatus;
+            }
 
-                    int waitStatus = cmd_wait_for_exit(helperPID);
-                    if (waitStatus != 0) {
-                        RLXPostJailbreakSetFailurePhase(failurePhase, @"removal_helper_exit");
-                    }
-                    return waitStatus;
-                },
-                failurePhase);
+            int waitStatus = cmd_wait_for_exit(helperPID);
+            if (waitStatus != 0) {
+                RLXPostJailbreakSetFailurePhase(failurePhase, @"removal_helper_exit");
+            }
+            return waitStatus;
         },
         failurePhase);
 }

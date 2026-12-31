@@ -42,39 +42,19 @@ enum TerminalCharacterBackgroundImage {
 
     /// Every input is in pixels; point-based theme metrics are converted with `scale`.
     private static func drawCharacters(size: CGSize, scale: CGFloat) {
-        let fontSize = Theme.fontSize * scale
-        let rowHeight = fontSize * 1.45
-        let columnWidth = fontSize * 5
-        let rowCount = Int(size.height / rowHeight) + 3
-        let columnCount = Int(size.width / columnWidth) + 3
-
+        let pattern = TerminalCharacterPattern(size: size, scale: scale)
         let characters = NSAttributedString(
             string: "relaxin",
             attributes: [
-                .font: UIFont.monospacedSystemFont(ofSize: fontSize, weight: .regular),
+                .font: UIFont.monospacedSystemFont(ofSize: pattern.fontSize, weight: .regular),
                 .foregroundColor: UIColor.white,
             ]
         )
         // `draw(at:)` anchors top-left, the pattern anchors leading-center.
         let verticalAnchorOffset = characters.size().height / 2
 
-        for row in 0 ..< rowCount {
-            for column in 0 ..< columnCount {
-                let x = CGFloat(column) * columnWidth - columnWidth
-                let y = CGFloat(row) * rowHeight - rowHeight
-                let normalizedX = x / max(size.width, 1) * 2 - 1
-                let normalizedY = y / max(size.height, 1) * 2 - 1
-                let radialDistance = hypot(normalizedX, normalizedY)
-                let horizontalWarp = sin(normalizedY * 7) * 7 * scale
-                let verticalWarp = sin(radialDistance * 8) * 10 * scale
-
-                characters.draw(
-                    at: CGPoint(
-                        x: x + horizontalWarp,
-                        y: y + verticalWarp - verticalAnchorOffset
-                    )
-                )
-            }
+        pattern.forEachWord { point in
+            characters.draw(at: CGPoint(x: point.x, y: point.y - verticalAnchorOffset))
         }
     }
 }

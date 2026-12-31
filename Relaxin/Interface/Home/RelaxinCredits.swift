@@ -11,6 +11,26 @@ enum RelaxinCredits {
     static let discordURL = URL(string: "https://discord.gg/vqhDEep2mN")!
     static let ownGoalStudioPicksURL = URL(string: "https://owngoal.dev")!
 
+    static func softwareLicenseURL(in resourceBundle: Bundle) -> URL? {
+        resourceBundle.url(forResource: "Licenses", withExtension: "txt")
+    }
+
+    /// What to say when there is no license file to share.
+    static func softwareLicenseUnavailable(
+        in resourceBundle: Bundle
+    ) -> (title: String, message: String) {
+        (
+            String(
+                localized: "Software License Unavailable",
+                bundle: resourceBundle
+            ),
+            String(
+                localized: "The software license file is missing.",
+                bundle: resourceBundle
+            )
+        )
+    }
+
     private struct Entry: Sendable {
         let name: String
         let destination: URL?

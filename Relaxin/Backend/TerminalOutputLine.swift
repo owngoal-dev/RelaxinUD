@@ -24,6 +24,12 @@ struct TerminalOutputLine {
     let count: Int?
     let details: [String]
 
+    /// The label after its position, as the engine writes it in its log.
+    var heading: String {
+        guard let position, let count else { return label }
+        return "[\(position)/\(count)] \(label)"
+    }
+
     init(
         label: String,
         status: Status,

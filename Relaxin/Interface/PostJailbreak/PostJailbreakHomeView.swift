@@ -92,10 +92,7 @@ struct PostJailbreakHomeView: View {
 
     private var menuShareItems: [MenuAction: URL] {
         guard screen == .credits,
-              let url = resourceBundle.url(
-                  forResource: "Licenses",
-                  withExtension: "txt"
-              )
+              let url = RelaxinCredits.softwareLicenseURL(in: resourceBundle)
         else {
             return [:]
         }
@@ -289,17 +286,8 @@ struct PostJailbreakHomeView: View {
     }
 
     private func showSoftwareLicenseUnavailable() {
-        let message = String(
-            localized: "The software license file is missing.",
-            bundle: resourceBundle
-        )
-        AppLog.error(Self.self, message)
-        alert = Alert(
-            title: String(
-                localized: "Software License Unavailable",
-                bundle: resourceBundle
-            ),
-            message: message
-        )
+        let text = RelaxinCredits.softwareLicenseUnavailable(in: resourceBundle)
+        AppLog.error(Self.self, text.message)
+        alert = Alert(title: text.title, message: text.message)
     }
 }

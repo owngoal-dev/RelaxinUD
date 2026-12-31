@@ -7,18 +7,16 @@
 
 #import "RLXRuntimeFirmwareExtraction.h"
 
+#import "KernelAccess/Analysis/RLXFirmwareImageFile.h"
 #import "Log/RLXEngineLog.h"
 
 #include <errno.h>
-#include <fcntl.h>
 #include <libjailbreak/info.h>
 #include <libjailbreak/primitives_external.h>
 #include <libjailbreak/status.h>
 #include <mach-o/loader.h>
 #include <stdint.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 static NSString *const RLXRuntimeSPTMName = @"sptm.runtime.release";
 static NSString *const RLXRuntimeTXMName = @"txm.runtime.release";
@@ -41,68 +39,6 @@ static NSString *const RLXRuntimeTXMName = @"txm.runtime.release";
 }
 
 @end
-
-static BOOL rlx_is_usable_runtime_image(NSString *path, int *statusOut) {
-    if (statusOut)
-        *statusOut = 0;
-
-    struct stat attributes = {0};
-    const char *fileSystemPath = path.fileSystemRepresentation;
-    if (stat(fileSystemPath, &attributes) != 0) {
-        if (statusOut)
-            *statusOut = errno ?: EIO;
-        return NO;
-    }
-    if (!S_ISREG(attributes.st_mode) || attributes.st_size == 0) {
-        if (statusOut)
-            *statusOut = EPROTO;
-        return NO;
-    }
-
-    int descriptor = open(fileSystemPath, O_RDONLY | O_CLOEXEC);
-    if (descriptor < 0) {
-        if (statusOut)
-            *statusOut = errno ?: EIO;
-        return NO;
-    }
-    uint8_t byte = 0;
-    errno = 0;
-    ssize_t bytesRead = read(descriptor, &byte, sizeof(byte));
-    BOOL readable = bytesRead == sizeof(byte);
-    int status = readable ? 0 : (bytesRead < 0 ? (errno ?: EIO) : EIO);
-    close(descriptor);
-    if (statusOut)
-        *statusOut = status;
-    return readable;
-}
-
-static NSString *rlx_existing_runtime_image_path(NSURL *directoryURL,
-                                                 NSString *preferredName,
-                                                 NSString *prefix,
-                                                 int *preferredStatusOut) {
-    NSString *preferredPath = [directoryURL.path stringByAppendingPathComponent:preferredName];
-    int preferredStatus = 0;
-    if (rlx_is_usable_runtime_image(preferredPath, &preferredStatus)) {
-        if (preferredStatusOut)
-            *preferredStatusOut = 0;
-        return preferredPath;
-    }
-    if (preferredStatusOut)
-        *preferredStatusOut = preferredStatus;
-
-    NSArray<NSString *> *entries = [[NSFileManager.defaultManager contentsOfDirectoryAtPath:directoryURL.path error:nil]
-        sortedArrayUsingSelector:@selector(compare:)];
-    for (NSString *entry in entries) {
-        if ([entry isEqualToString:preferredName] || ![entry hasPrefix:prefix] || [entry hasSuffix:@".identity.plist"]
-            || [entry containsString:@".partial-"] || [entry containsString:@".next"])
-            continue;
-
-        NSString *candidate = [directoryURL.path stringByAppendingPathComponent:entry];
-        if (rlx_is_usable_runtime_image(candidate, NULL))
-            return candidate;
-    }
-    return nil;
-}
 
 static int rlx_runtime_read(uint64_t address, void *output, size_t size) {
     if (!address || !output || !size || !gPrimitives.kreadbuf)
@@ -227,7 +163,7 @@ static NSString *rlx_store_runtime_image(NSData *image,
                                          NSString **failureOperation,
                                          int *failureStatus) {
     NSURL *documentsURL = [dataDirectoryURL URLByAppendingPathComponent:name isDirectory:NO];
-    if (rlx_is_usable_runtime_image(documentsURL.path, NULL)) {
+    if (rlx_firmware_image_status(documentsURL.path) == 0) {
         if (storageOut)
             *storageOut = @"documents_existing";
         return documentsURL.path;
@@ -239,7 +175,7 @@ static NSString *rlx_store_runtime_image(NSData *image,
             *storageOut = @"documents_written";
         return documentsURL.path;
     }
-    if (rlx_is_usable_runtime_image(documentsURL.path, NULL)) {
+    if (rlx_firmware_image_status(documentsURL.path) == 0) {
         if (storageOut)
             *storageOut = @"documents_existing";
         return documentsURL.path;
@@ -265,14 +201,11 @@ RLXRuntimeFirmwareImages *rlx_extract_runtime_firmware_images(uint64_t SPTMArgum
 
     int existingSPTMStatus = 0;
     int existingTXMStatus = 0;
-    NSString *SPTMPath = rlx_existing_runtime_image_path(dataDirectoryURL,
-                                                         RLXRuntimeSPTMName,
-                                                         @"sptm",
-                                                         &existingSPTMStatus);
-    NSString *TXMPath = rlx_existing_runtime_image_path(dataDirectoryURL,
-                                                        RLXRuntimeTXMName,
-                                                        @"txm",
-                                                        &existingTXMStatus);
+    NSString *SPTMPath = rlx_find_firmware_image(dataDirectoryURL.path,
+                                                 RLXRuntimeSPTMName,
+                                                 @"sptm",
+                                                 &existingSPTMStatus);
+    NSString *TXMPath = rlx_find_firmware_image(dataDirectoryURL.path, RLXRuntimeTXMName, @"txm", &existingTXMStatus);
     BOOL needsSPTM = SPTMPath.length == 0;
     BOOL needsTXM = TXMPath.length == 0;
     if (needsSPTM && existingSPTMStatus != ENOENT) {

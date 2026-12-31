@@ -105,17 +105,14 @@ final class EngineSession: ObservableObject {
                 try await engine.perform(
                     action: .reinstallIrisin,
                     arguments: nil,
-                    output: { message in
-                        let localizedMessage = switch message {
-                        case "Reinstall Irisin":
+                    // The engine reports the name of the action, in English only.
+                    output: { _ in
+                        outputHandler(
                             String(
                                 localized: "Reinstall Irisin",
                                 bundle: runtime.resourceBundle
                             )
-                        default:
-                            message
-                        }
-                        outputHandler(localizedMessage)
+                        )
                     }
                 )
             }
@@ -129,7 +126,7 @@ final class EngineSession: ObservableObject {
     }
 
     func start(
-        manifest: [RLXEngineManifestKey: String],
+        manifest: Manifest,
         onSuccess: @escaping () -> Void = {}
     ) {
         guard case .idle = phase else { return }
@@ -194,12 +191,8 @@ final class EngineSession: ObservableObject {
         }
 
         let line = output[index]
-        if let position = line.position,
-           let count = line.count,
-           message == "[\(position)/\(count)] \(line.label)"
-        {
-            return
-        }
+        // The engine logs the heading of the stage too, and that is on screen already.
+        guard message != line.heading else { return }
         output[index] = line.appendingDetails(from: message)
     }
 

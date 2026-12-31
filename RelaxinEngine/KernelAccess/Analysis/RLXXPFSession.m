@@ -8,7 +8,7 @@
 #import "RLXXPFSession.h"
 
 #import "Diagnostic/RLXEngineDiagnostic.h"
-#import "KernelAccess/Access/RLXKernelAccessFailure.h"
+#import "KernelAccess/RLXKernelAccessFailure.h"
 #import "Log/RLXEngineLog.h"
 
 #import <libjailbreak/info.h>

@@ -60,4 +60,11 @@ NS_ASSUME_NONNULL_BEGIN
 
 @end
 
+#pragma GCC visibility push(hidden)
+
+/// The errno-style status an NSFileManager/NSError failure should report.
+int rlx_status_for_error(NSError *_Nullable error);
+
+#pragma GCC visibility pop
+
 NS_ASSUME_NONNULL_END

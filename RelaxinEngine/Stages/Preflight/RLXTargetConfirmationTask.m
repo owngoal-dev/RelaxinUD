@@ -29,10 +29,6 @@
 
 @implementation RLXTargetConfirmationTask
 
-- (instancetype)initWithContext:(RLXEngineRunContext *)context {
-    return [super initWithStage:RLXEngineStageTargetConfirmation context:context];
-}
-
 - (nullable NSError *)execute {
     NSError *error = nil;
     NSDictionary<RLXEngineManifestKey, NSString *> *target = [self confirmedTargetForManifest:self.context.manifest

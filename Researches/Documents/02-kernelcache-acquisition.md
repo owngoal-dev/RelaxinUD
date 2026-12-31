@@ -33,7 +33,7 @@ Stage 02 的核心设计目标可以归纳为五点：
 
 ## 2. 端到端执行流程
 
-在 `RLXEngineStageRegistry.m` 中，`kStageTable` 明确声明 `RLXEngineStageKernelCacheAcquisition` 属于 `RLXEngineStageBranchAll` 并固定排在索引 1（位置 `[2/N]`）。`RLXEngineTaskQueue` 在串行队列 `com.aapl.relaxin.engine.tasks` 上调用 `[task execute]`。
+在 `RLXEngineStageRegistry.m` 中，`stages[]` 明确声明 `RLXEngineStageKernelCacheAcquisition` 属于 `RLXEngineStageBranchAll` 并固定排在索引 1（位置 `[2/N]`）。`RLXEngineTaskQueue` 在串行队列 `com.aapl.relaxin.engine.tasks` 上调用 `[task execute]`。
 
 ### 2.1 执行步骤拆解
 
@@ -46,25 +46,25 @@ Stage 02 的核心设计目标可以归纳为五点：
 2. **源 1：系统路径探测 `systemKernelcachePath`（第 63、149–174 行）**
    - **优先 Preboot 哈希路径**：调用 `IORegistryEntryFromPath(kIOMainPortDefault, "IODeviceTree:/chosen")` 打开设备树 `/chosen` 节点，读取 `boot-manifest-hash` 属性（`NSData`）。若非空，按逐字节大写十六进制 `%02X` 拼接出：
      `/private/preboot/<HEX_BOOT_MANIFEST_HASH>/System/Library/Caches/com.apple.kernelcaches/kernelcache`
-     并调用 `isUsableKernelcacheAtPath:` 校验可用性。
+     并调用 `rlx_firmware_image_status()` 校验可用性。
    - **次选经典系统路径**：若 `chosen` 节点不可用、`boot-manifest-hash` 缺失或 Preboot 路径不可用，回退检测 `/System/Library/Caches/com.apple.kernelcaches/kernelcache`。
-   - **可用性判定 `isUsableKernelcacheAtPath:`（第 109–124 行）**：
+   - **可用性判定 `rlx_firmware_image_status()`（`RLXFirmwareImageFile.m` 第 16–36 行）**：
      1. `stat(2)` 成功，且满足 `S_ISREG(st_mode)`（普通文件，沿符号链接解析后为常规文件）且 `st_size > 0`；
      2. `open(path, O_RDONLY | O_CLOEXEC)` 成功；
      3. `read(fd, &byte, 1) == 1` 实测至少可读出首字节（确保穿透权限/沙盒/TCC 限制，而非仅目录项可见）。
 
 3. **源 2：App 资源包目录扫描（第 64–66、126–147 行）**
-   - 调用 `kernelcachePathInDirectory:resourceBundle.bundlePath`：
+   - 对 `resourceBundle.bundlePath` 调用 `rlx_find_firmware_image()`（与 SPTM/TXM 镜像共用）：
      1. 先精确探测 `<dir>/kernelcache`；
      2. 若不可用，获取目录内容列表并按 `compare:` 字典序排序，依次筛选满足以下全部条件的条目：
         - 不等于 `"kernelcache"`（已测过）；
         - 以 `"kernelcache"` 为前缀（如 `kernelcache.release.iphone14`）；
         - 不以 `".identity.plist"` 结尾；
         - 不包含 `".partial-"` 或 `".next"` 子串；
-     3. 返回首个通过 `isUsableKernelcacheAtPath:` 的候选完整路径。
+     3. 返回首个通过 `rlx_firmware_image_status()` 的候选完整路径。
 
 4. **源 3：可写数据目录扫描（第 67–69 行）**
-   - 以相同逻辑调用 `kernelcachePathInDirectory:runtimeEnvironment.dataDirectoryURL.path`。
+   - 以相同逻辑对 `runtimeEnvironment.dataDirectoryURL.path` 调用 `rlx_find_firmware_image()`。
    - 在原生 Relaxin App 中，`RLXRuntimeEnvironment.defaultEnvironment` 将 `dataDirectoryURL` 指向沙盒 `Documents/`（见 `RLXRuntimeEnvironment.m` 第 27–37 行），且 `Relaxin/Resources/Info.plist` 启用了 `UIFileSharingEnabled = true`，因此可复用前次运行下载的 `Documents/kernelcache` 或用户通过文件共享预先投放的 `kernelcache*` 文件。
 
 5. **源 4：预计算偏移表查询（第 78–93 行）**
@@ -85,7 +85,7 @@ Stage 02 的核心设计目标可以归纳为五点：
         - `osName` ← `osNameForDeviceIdentifier:`（前缀 `"iPhone"` → `"iOS"`，前缀 `"iPad"` → `"iPadOS"`，其余返回 `nil`）
      3. 拼接目标路径 `downloadPath = <dataDirectory>/kernelcache` 与唯一临时路径 `temporaryPath = <dataDirectory>/kernelcache.partial-<UUID>`。
      4. 仅当 `temporaryPath`、`osName`、`build`、`boardConfiguration` 全部非空时，调用 `grab_kernelcache_for_with_error(osName, build, deviceIdentifier, boardConfiguration, temporaryPath, &downloadError)`。
-     5. 若返回成功且 `isUsableKernelcacheAtPath:temporaryPath` 为真，调用 POSIX `rename(temporaryPath, downloadPath)` 原子切换并返回 `downloadPath`；若 `rename` 失败则记录 `NSPOSIXErrorDomain(errno)`。
+     5. 若返回成功且 `rlx_firmware_image_status(temporaryPath)` 为 0，调用 POSIX `rename(temporaryPath, downloadPath)` 原子切换并返回 `downloadPath`；若 `rename` 失败则记录 `NSPOSIXErrorDomain(errno)`。
      6. 失败路径均执行 `removeItemAtPath:temporaryPath` 清理临时文件，并构造 `RLXEngineErrorCodeKernelcacheUnavailable`。
    - 任一文件源（源 1/2/3/5）成功后，将最终路径写入 `self.context.kernelcachePath`，打印 `kernelcache ready path=<path>` 并返回 `nil`。
 
@@ -164,7 +164,7 @@ sequenceDiagram
     end
 
     GK-->>Task: "返回 true"
-    Task->>FS: "isUsableKernelcacheAtPath(partialPath) + rename(partialPath, Documents/kernelcache)"
+    Task->>FS: "rlx_firmware_image_status(partialPath) + rename(partialPath, Documents/kernelcache)"
 ```
 
 ---
@@ -187,7 +187,7 @@ sequenceDiagram
 
 **源码实证的架构现状**：通过全仓符号检索确认，`RLXKernelcacheStaging` 虽然经 Xcode 同步文件组（`PBXFileSystemSynchronizedRootGroup`）编入 `RelaxinEngine.framework`，但在当前代码库中**没有任何活跃调用方**。Stage 02 在命中系统路径或 App Bundle 时直接将原路径写入 `context.kernelcachePath`，仅网络下载路径会落盘到 `<dataDirectory>/kernelcache`。尽管如此，Stage 02 的目录扫描器（`RLXKernelCacheAcquisitionTask.m:136–137`）与 SPTM/TXM 运行时固件扫描器（`RLXRuntimeFirmwareExtraction.m:97–98`）均保留了对 `.next`、`.partial-` 与 `.identity.plist` 的过滤规则，保持与暂存文件命名规范的向后兼容。
 
-这一实现现状在 UI 层带来一个可观察行为：`Relaxin/Interface/Home/HomeView+Maintenance.swift`（第 31–38 行）的菜单导出功能 `kernelcacheExportURL` 固定检查 `runtime.dataDirectory/kernelcache` 是否可读。因此，若运行期间 Stage 02 命中了 `/private/preboot/.../kernelcache` 或 `Relaxin.app/kernelcache` 而未触发下载，且此前未向 `Documents/` 写入过 `kernelcache`，导出按钮将处于不可用状态（`canExportKernelcache == false`）。
+这一实现现状在 UI 层带来一个可观察行为：`Relaxin/Interface/Home/HomeView+Maintenance.swift`（第 27–34 行）的菜单导出功能 `kernelcacheExportURL` 固定检查 `runtime.dataDirectory/kernelcache` 是否可读。因此，若运行期间 Stage 02 命中了 `/private/preboot/.../kernelcache` 或 `Relaxin.app/kernelcache` 而未触发下载，且此前未向 `Documents/` 写入过 `kernelcache`，导出按钮将处于不可用状态（`canExportKernelcache == false`）。
 
 ### 3.2 `Vendor/libgrabkernel2` 的固件发现、身份匹配与摘要强校验
 
@@ -283,7 +283,7 @@ Stage 02 产生的所有错误均通过 `RLXEngineError` 封装在 `RLXEngineErr
 
 ### 4.2 延迟暴露的隐性失败（跨 Stage 传导）
 
-由于本地文件探测（源 1/2/3）仅通过 `isUsableKernelcacheAtPath:` 验证“非空常规文件且首字节可读”，**不做文件头解析、不做摘要校验、也不校验与当前运行内核的匹配性**，以下三类异常会在 Stage 02 表现为成功（甚至在 Stage 03 `RLXKernelCacheLayoutAnalysisTask` 同样通过，因为 Stage 03 只再次检查 `NSFileTypeRegular` 与 `NSFileSize > 0`），直到 Stage 04 才暴露：
+由于本地文件探测（源 1/2/3）仅通过 `rlx_firmware_image_status()` 验证“非空常规文件且首字节可读”，**不做文件头解析、不做摘要校验、也不校验与当前运行内核的匹配性**，以下三类异常会在 Stage 02 表现为成功（甚至在 Stage 03 `RLXKernelCacheLayoutAnalysisTask` 同样通过，因为 Stage 03 只再次检查 `NSFileTypeRegular` 与 `NSFileSize > 0`），直到 Stage 04 才暴露：
 
 1. **错误设备/版本的旧 `kernelcache` 滞留在 `Documents/` 或 Bundle**：由于源 2/3 优先于网络下载，旧文件会屏蔽重新抓取；直至 Stage 04 `kernel_access_init()` 校验 `source.kernelSlide != kconstant(slide)`（报 `EPROTO`）或 `source.kernelBase` 处魔数非 `MH_MAGIC_64` 或 `jbinfo_build()` 校验失败时才中断。
 2. **携带 AES Keybag（KBAG）的加密 IM4P**：无论来自本地投放还是 `libgrabkernel2` 下载，Stage 02 都会接受它；直至 Stage 04 `RLXXPFSession` 调用 `xpf_start_with_image_paths()`，内部 `kdecompress()` 解压失败并报错 `"Failed to load kernel macho"`。
@@ -291,7 +291,7 @@ Stage 02 产生的所有错误均通过 `RLXEngineError` 封装在 `RLXEngineErr
 
 ### 4.3 回滚与脏状态语义
 
-- **文件系统回滚**：网络下载写入独立临时文件 `<dataDirectory>/kernelcache.partial-<UUID>`；只要下载、校验、首字节可读性或 `rename(2)` 任一环节失败，第 220–222 行立即将其删除，确保已有的 `<dataDirectory>/kernelcache` 不会被截断或部分覆盖。即使进程在下载中途被强杀，遗留的 `.partial-*` 文件也会被下次运行时的 `kernelcachePathInDirectory:` 主动跳过（第 136 行）。
+- **文件系统回滚**：网络下载写入独立临时文件 `<dataDirectory>/kernelcache.partial-<UUID>`；只要下载、校验、首字节可读性或 `rename(2)` 任一环节失败，第 220–222 行立即将其删除，确保已有的 `<dataDirectory>/kernelcache` 不会被截断或部分覆盖。即使进程在下载中途被强杀，遗留的 `.partial-*` 文件也会被下次运行时的 `rlx_find_firmware_image()` 主动跳过。
 - **内核脏状态语义**：Stage 02 执行时尚未进入 Stage 04，`self.context.kernelAccess` 恒为 `nil`。当 Stage 02 失败并退出 `RLXEngineTaskQueue` 主循环后，`errorByFinalizingKernelAccessForContext:error:` 调用 `[context finalizeKernelAccessReturningStatus:]` 直接返回 `NO`，不会附加 `kernel_access_finalize` 或 `kernel_state_may_be_dirty=true`。因此，**Stage 02 失败完全不污染内核状态，用户修正网络或投放正确文件后可直接重试，无需重启设备或虚拟机**。
 
 ---
@@ -376,19 +376,20 @@ RelaxinBase 的目标运行环境是由宿主机提供物理内存读写与内�
 
 | 仓库相对路径 | 行号范围 | 核心类型 / 函数与职责 |
 | --- | --- | --- |
-| `RelaxinEngine/Stages/Preflight/RLXKernelCacheAcquisitionTask.h` | 1–18 | Stage 02 任务接口定义 |
-| `RelaxinEngine/Stages/Preflight/RLXKernelCacheAcquisitionTask.m` | 47–107 | `execute`：前置校验 + 5 级优先获取链 + 写入 `context.kernelcachePath` / `kernelOffsetProfile` |
-| `RelaxinEngine/Stages/Preflight/RLXKernelCacheAcquisitionTask.m` | 109–184 | `isUsableKernelcacheAtPath:`、`kernelcachePathInDirectory:`、`systemKernelcachePath`、`osNameForDeviceIdentifier:` |
-| `RelaxinEngine/Stages/Preflight/RLXKernelCacheAcquisitionTask.m` | 186–248 | `downloadedKernelcacheForTarget:offsetTable:error:`：`.partial-<UUID>` 下载、原子 `rename(2)` 与错误诊断装配 |
+| `RelaxinEngine/Stages/Preflight/RLXKernelCacheAcquisitionTask.h` | 1–16 | Stage 02 任务接口定义 |
+| `RelaxinEngine/Stages/Preflight/RLXKernelCacheAcquisitionTask.m` | 39–105 | `execute`：前置校验 + 5 级优先获取链 + 写入 `context.kernelcachePath` / `kernelOffsetProfile` |
+| `RelaxinEngine/Stages/Preflight/RLXKernelCacheAcquisitionTask.m` | 107–142 | `systemKernelcachePath`、`osNameForDeviceIdentifier:` |
+| `RelaxinEngine/Stages/Preflight/RLXKernelCacheAcquisitionTask.m` | 144–206 | `downloadedKernelcacheForTarget:offsetTable:error:`：`.partial-<UUID>` 下载、原子 `rename(2)` 与错误诊断装配 |
 | `RelaxinEngine/KernelAccess/Access/RLXKernelcacheStaging.h/.m` | 1–37 / 1–83 | `RLXKernelcacheStaging`：基于 `copyfile(COPYFILE_DATA \| COPYFILE_EXCL)` + `.next-<UUID>` + `rename` 的原子暂存器（当前无活跃调用方） |
 | `RelaxinEngine/KernelAccess/Analysis/RLXKernelOffsetTable.h/.m` | 1–50 / 1–33 | `RLXKernelOffsetProfile` 与 `RLXKernelOffsetTable` 预计算偏移表接口及空桩实现 |
 | `RelaxinEngine/Engine/RLXRuntimeEnvironment.h/.m` | 1–32 / 1–67 | 不可变运行时目录封装（`resourceBundle`、`dataDirectoryURL`、`cacheDirectoryURL`、`temporaryDirectoryURL`） |
 | `RelaxinEngine/Engine/RLXEngineRunContext.h/.m` | 18–35 | `confirmedTarget`、`kernelcachePath` 与 `kernelOffsetProfile` 跨 Stage 共享契约 |
-| `RelaxinEngine/Engine/RLXEngineStageRegistry.m` | 44–59, 66–99 | `kStageTable` 与 `tasksForContext:`：将 Stage 02 绑定到 `RLXEngineStageBranchAll` 位置 2 |
+| `RelaxinEngine/Engine/RLXEngineStageRegistry.m` | 43-110 | `stages[]` 与 `tasksForContext:`：将 Stage 02 绑定到 `RLXEngineStageBranchAll` 位置 2 |
 | `RelaxinEngine/Stages/Preflight/RLXSysctl.h/.m` | 1–15 / 1–33 | `rlx_sysctl_string()`：读取 `hw.target` 等字符串型 sysctl |
-| `RelaxinEngine/Stages/Preflight/RLXKernelCacheLayoutAnalysisTask.m` | 23–58 | 下游 Stage 03 对 Stage 02 产出的存在性与常规文件预检 |
-| `RelaxinEngine/KernelAccess/Access/RLXKernelAccess.m` | 97–250 | 下游 Stage 04 两阶段 XPF 调用、SPTM/TXM 内存提取与 `jbinfo_build` 消费链 |
-| `RelaxinEngine/KernelAccess/Access/RLXRuntimeFirmwareExtraction.m` | 77–106, 250–389 | `rlx_existing_runtime_image_path` 与 `rlx_extract_runtime_firmware_images`：运行时从内存重建 SPTM/TXM |
+| `RelaxinEngine/Stages/Preflight/RLXKernelCacheLayoutAnalysisTask.m` | 19–54 | 下游 Stage 03 对 Stage 02 产出的存在性与常规文件预检 |
+| `RelaxinEngine/KernelAccess/Access/RLXKernelAccess.m` | 86–239 | 下游 Stage 04 两阶段 XPF 调用、SPTM/TXM 内存提取与 `jbinfo_build` 消费链 |
+| `RelaxinEngine/KernelAccess/Access/RLXRuntimeFirmwareExtraction.m` | 186–321 | `rlx_extract_runtime_firmware_images`：运行时从内存重建 SPTM/TXM |
+| `RelaxinEngine/KernelAccess/Analysis/RLXFirmwareImageFile.m` | 16–62 | `rlx_firmware_image_status` 与 `rlx_find_firmware_image`：kernelcache、SPTM、TXM 共用的可用性判定与目录查找 |
 | `RelaxinEngine/KernelAccess/Analysis/RLXXPFSession.m` | 56–198 | 动态加载 `libchoma`/`libxpf`，调用 `xpf_start_with_image_paths` 解析各偏移集合 |
 | `Vendor/libgrabkernel2/RELAXIN_PATCHES.md` | 1–25 | Relaxin 相对上游 `libgrabkernel2` 的定制改造说明（禁用全量下载、摘要校验、错误回传、日志路由） |
 | `Vendor/libgrabkernel2/src/appledb.m` | 31–202 | `makeSynchronousRequest`、`linksFromSources`、`firmwareCandidatesFromDirect`、`firmwareCandidatesFromAll`、`getFirmwareURLCandidatesFor` |
@@ -400,7 +401,7 @@ RelaxinBase 的目标运行环境是由宿主机提供物理内存读写与内�
 | `Vendor/Dopamine/BaseBin/XPF/src/decompress.c` | 94–146 | `kdecompress()`：IMG4/IM4P("krnl") DER 解析与 LZSS/LZFSE 解压（不含 KBAG 解密） |
 | `Relaxin/Resources/Relaxin.entitlements` | 1–32 | App 沙盒豁免与全文件访问权限声明（支撑源 1 访问 `/private/preboot/...`） |
 | `Relaxin/Resources/Info.plist` | 1–33 | `NSAllowsArbitraryLoads=true`（允许 HTTP Range CDN 访问）与 `UIFileSharingEnabled=true` |
-| `Relaxin/Interface/Home/HomeView+Maintenance.swift` | 31–38 | `kernelcacheExportURL`：仅当 `Documents/kernelcache` 存在且可读时开放导出 |
+| `Relaxin/Interface/Home/HomeView+Maintenance.swift` | 27–34 | `kernelcacheExportURL`：仅当 `Documents/kernelcache` 存在且可读时开放导出 |
 | `Relaxin/Backend/Utilities/RelaxinReset.swift` | 10–51 | 重置仅清理 Caches/tmp/Defaults，保留 `Documents/` |
 
 ### 6.2 `iphone-cli` VM 实证参考源码

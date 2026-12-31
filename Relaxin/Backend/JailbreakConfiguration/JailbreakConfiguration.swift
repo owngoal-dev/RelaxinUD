@@ -71,20 +71,29 @@ struct JailbreakConfiguration {
 
     func manifest(
         for target: JailbreakTarget,
-        removesJailbreak: Bool
-    ) throws -> [RLXEngineManifestKey: String] {
+        removesJailbreak: Bool,
+        bootLogoUsesDarkAppearance: Bool,
+        autorunConfiguration: AutorunConfiguration?
+    ) throws -> EngineSession.Manifest {
         var manifest = try target.confirmedManifest()
         manifest[.tweakInjectionEnabledKey] = tweakInjectionEnabled ? "true" : "false"
         manifest[.appJITEnabledKey] = appJITEnabled ? "true" : "false"
         manifest[.iDownloadEnabledKey] = idownloadEnabled ? "true" : "false"
         manifest[.jetsamMultiplierKey] = jetsamMultiplier.rawValue
         manifest[.removeJailbreakEnabledKey] = removesJailbreak ? "true" : "false"
+        manifest[.bootLogoDarkAppearanceKey] = bootLogoUsesDarkAppearance ? "true" : "false"
+        if let autorunConfiguration, !removesJailbreak {
+            manifest[.skipInitialPromptsKey] = "true"
+            if let password = autorunConfiguration.password {
+                manifest[.defaultPasswordKey] = password
+            }
+        }
         return manifest
     }
 }
 
 private extension JailbreakTarget {
-    func confirmedManifest() throws -> [RLXEngineManifestKey: String] {
+    func confirmedManifest() throws -> EngineSession.Manifest {
         guard !deviceIdentifier.isEmpty else {
             throw ConfirmationError.missingDeviceIdentifier
         }

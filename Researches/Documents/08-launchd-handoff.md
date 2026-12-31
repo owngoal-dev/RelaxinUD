@@ -4,11 +4,11 @@
 
 | 属性 | 取值 |
 | --- | --- |
-| **阶段序号** | Jailbreak 分支第 8 步（共 12 步）；总注册表 `kStageTable` 第 9 项（前序 Stage 07 `RLXEngineStageBaseBinTrust`，后继 Stage 09 `RLXEngineStageJailbreakdCheckin`） |
+| **阶段序号** | Jailbreak 分支第 8 步（共 12 步）；总注册表 `stages[]` 第 9 项（前序 Stage 07 `RLXEngineStageBaseBinTrust`，后继 Stage 09 `RLXEngineStageJailbreakdCheckin`） |
 | **阶段枚举** | `RLXEngineStageLaunchdHandoff`（`RelaxinEngine/Engine/RLXEngineTaskUpdate.h:26`） |
-| **展示名称** | `"launchd handoff"`（`RelaxinEngine/Engine/RLXEngineTask.m:39-40`） |
+| **展示名称** | `"launchd handoff"`（`RelaxinEngine/Engine/RLXEngineStageRegistry.m:81`） |
 | **Task 类** | `RLXLaunchdHandoffTask`（继承自 `RLXEngineTask`） |
-| **所属分支** | 仅 `RLXEngineStageBranchJailbreak`（`RelaxinEngine/Engine/RLXEngineStageRegistry.m:55`；Removal 分支不执行本阶段） |
+| **所属分支** | 仅 `RLXEngineStageBranchJailbreak`（`RelaxinEngine/Engine/RLXEngineStageRegistry.m:81`；Removal 分支不执行本阶段） |
 | **依赖输入** | 1. Stage 04/05 已激活内核访问与根引导身份（`kernelAccess.isActive == YES` 且 `isBootstrapIdentityActive == YES`），`gPrimitives` 6 项必需函数指针已就绪<br>2. Stage 06 已设置 `gSystemInfo.jailbreakInfo.rootPath` 与 `jbrand`，并在 `<rootPath>/basebin` 落盘 `jbctl`、`opainject`、`launchdhook.dylib`（iOS 19.0+ 另含 `hookd`）<br>3. Stage 07 已将 BaseBin 全部合法 Mach-O 的随机化 CDHash 发布至运行时 trust cache（Singleton 载体）并通过核心启动链验真<br>4. `self.context.manifest` 可选提供 `RLXEngineManifestAppJITEnabledKey` 与 `RLXEngineManifestJetsamMultiplierKey` |
 | **产出输出** | 1. PID 1（`launchd`）加载 `launchdhook.dylib` 并完成首轮初始化（`firstLoad = true`）<br>2. PID 1 经 Boomerang 协议接收迁移后的 `gSystemInfo` 与内核访问原语，初始化自身地址翻译上下文（`libjailbreak_translation_init()`）<br>3. PID 1 启动常驻无 kcall trust cache owner（`trustcache_owner_start`），并尝试重载 OS/App 签名 boot trust cache 恢复系统载体<br>4. PID 1 安装双轨 IPC 拦截器（5 域 XPC `gGlobalServer` + 原始 Mach 快速通道）以及 `daemon` / `spawn` / `ipc` / `jetsam` / `sysctlbyname` / `bind`（iOS 16+）钩子<br>5. PID 1 写入跨 Userspace Reboot 环境变量（`DYLD_INSERT_LIBRARIES`、`RELAXIN_INITIALIZED=1`、`LAUNCHD_UUID`），保持 `gLaunchdHookFirstLoad = true` 暂缓全局 SystemHook 注入，并异步派生 `jailbreakd` 供 Stage 09 校验报到 |
 | **错误码** | `RLXEngineErrorCodeLaunchdHandoffFailed`（域 `RLXEngineErrorDomain`，`RelaxinEngine/Engine/RLXEngine.h:46`） |
@@ -84,7 +84,7 @@ sequenceDiagram
 
 ### 2.2 宿主侧执行步骤拆解（`RLXLaunchdHandoffTask.m`）
 
-`RLXLaunchdHandoffTask -execute`（`RelaxinEngine/Stages/Runtime/RLXLaunchdHandoffTask.m:94-264`）按严格线性顺序推进以下 8 个步骤，任意步骤失败立即清理已分配的 Boomerang 资源并返回 `RLXEngineErrorCodeLaunchdHandoffFailed`：
+`RLXLaunchdHandoffTask -execute`（`RelaxinEngine/Stages/Runtime/RLXLaunchdHandoffTask.m:92-260`）按严格线性顺序推进以下 8 个步骤，任意步骤失败立即清理已分配的 Boomerang 资源并返回 `RLXEngineErrorCodeLaunchdHandoffFailed`：
 
 #### 步骤 1：前置条件与原语完备性检查（`RLXLaunchdHandoffTask.m:95-128`）
 1. 校验 `self.context.kernelAccess.isActive` 与 `self.context.kernelAccess.isBootstrapIdentityActive`；任一为假时返回 phase `"precondition"`、状态 `ENXIO`。
@@ -434,7 +434,7 @@ Stage 08 步骤 6 的 `jbctl internal launchd_stash_port`（`Vendor/Dopamine/Bas
 | 文件（仓库相对路径） | 行号范围 | 关键函数 / 符号 | 职责说明 |
 | --- | --- | --- | --- |
 | `RelaxinEngine/Stages/Runtime/RLXLaunchdHandoffTask.m` | `42-88` | `rlx_launchd_handoff_error` / `rlx_boomerang_server` / `rlx_stop_boomerang_server` | 错误诊断封装、宿主侧 Boomerang XPC 监听线程与资源回收 |
-| `RelaxinEngine/Stages/Runtime/RLXLaunchdHandoffTask.m` | `94-264` | `-execute` | Stage 08 全流程主控（8 步顺序执行与错误早退） |
+| `RelaxinEngine/Stages/Runtime/RLXLaunchdHandoffTask.m` | `92-260` | `-execute` | Stage 08 全流程主控（8 步顺序执行与错误早退） |
 | `Vendor/Dopamine/BaseBin/jbctl/src/internal.m` | `261-303` | `launchd_stash_port` | 通过 `task_for_pid(1)` 与 `mach_ports_register` 将 `serverPort` 写入 PID 1 `registeredPorts[2]` |
 | `Vendor/Dopamine/BaseBin/libjailbreak/src/translation.c` | `44-115, 277-290` | `translation_init_ppl_context` / `translation_init_sptm_context` / `libjailbreak_translation_init` | 解析 PPL/SPTM `ptov_table`、绑定 `phystokv`/`vtophys` 与提取 SPTM `kernelRootPa` |
 | `Vendor/Dopamine/BaseBin/libjailbreak/src/jbserver_boomerang.c` | `15-103` | `boomerang_domain_allowed` / `boomerang_get_physrw` / `boomerang_get_sysinfo` / `jbserver_received_boomerang_xpc_message` | 双向限定 PID 1 参与的 Boomerang XPC 服务端与 `JBS_BOOMERANG_DONE` 握手 |

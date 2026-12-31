@@ -9,6 +9,17 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+#pragma GCC visibility push(hidden)
+
+/// The two directories that hold the parts of a root.
+extern NSString *const RLXPrimaryRootDirectory;
+extern NSString *const RLXSecondaryRootDirectory;
+
+/// The file in a root that says its bootstrap was finalized.
+extern NSString *const RLXInstalledMarker;
+
+#pragma GCC visibility pop
+
 /**
  * Owns the `.jbroot-<brand>` naming scheme.
  *
