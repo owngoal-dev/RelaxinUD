@@ -1,0 +1,39 @@
+//
+//  AppInfo.swift
+//  Relaxin
+//
+//  Copyright © 2026 Relaxin contributors. All rights reserved.
+//
+
+import Foundation
+import MachO
+
+enum AppInfo {
+    static func version(in resourceBundle: Bundle) -> String {
+        resourceBundle.object(forInfoDictionaryKey: "CFBundleShortVersionString")
+            as? String ?? "0"
+    }
+
+    static func build(in resourceBundle: Bundle) -> String {
+        resourceBundle.object(forInfoDictionaryKey: "CFBundleVersion")
+            as? String ?? "0"
+    }
+
+    static func displayVersion(in resourceBundle: Bundle) -> String {
+        "v\(version(in: resourceBundle)) (\(build(in: resourceBundle)))"
+    }
+
+    static func minimumOSVersion(in resourceBundle: Bundle) -> String {
+        resourceBundle.object(forInfoDictionaryKey: "MinimumOSVersion")
+            as? String ?? "0"
+    }
+
+    static let arch: String = {
+        guard let header = _dyld_get_image_header(0) else { return "unknown" }
+        let subtype = header.pointee.cpusubtype & ~Int32(bitPattern: CPU_SUBTYPE_MASK)
+        switch (header.pointee.cputype, subtype) {
+        case (CPU_TYPE_ARM64, CPU_SUBTYPE_ARM64E): return "arm64e"
+        default: return "unknown"
+        }
+    }()
+}

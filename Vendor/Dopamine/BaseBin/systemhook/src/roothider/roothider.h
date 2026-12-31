@@ -1,0 +1,67 @@
+#include "../private.h"
+
+#include <spawn.h>
+
+#include <libjailbreak/jbclient_xpc.h>
+#include <libjailbreak/jbroot.h>
+#include <libjailbreak/roothider/jailbreakd.h>
+
+#define OS_REASON_DYLD          6
+#define DYLD_EXIT_REASON_OTHER  9
+void abort_with_reason(uint32_t reason_namespace,
+                       uint64_t reason_code,
+                       const char *reason_string,
+                       uint64_t reason_flags);
+
+#define ASSERT(e)	(__builtin_expect(!(e), 0) ?\
+ ((void)fprintf(stderr, "%s:%d: failed ASSERTion `%s'\n", __FILE_NAME__, __LINE__, #e),\
+ abort_with_reason(OS_REASON_DYLD,DYLD_EXIT_REASON_OTHER, #e, 0)), abort() : (void)0)
+
+#include <stdlib.h>
+#ifndef DEBUG
+#define DEBUG 0
+#endif
+
+#ifndef SYSTEMHOOK_LOG_BACKEND_SYSLOG
+#define SYSTEMHOOK_LOG_BACKEND_SYSLOG 0
+#endif
+
+#if SYSTEMHOOK_LOG_BACKEND_SYSLOG
+#include "../log.h"
+#else
+#include <libjailbreak/log.h>
+#define SYSTEMHOOK_LOG_ERROR(...) JBLogError(__VA_ARGS__)
+#define SYSTEMHOOK_LOG_DEBUG(...) JBLogDebug(__VA_ARGS__)
+#endif
+
+pid_t __getppid();
+
+bool has_trollstore_lite_marker(const char *path);
+bool is_removable_bundle_path(const char *path);
+bool allow_inject_with_safe_mode(const char *path);
+
+void roothide_init();
+void roothide_init_with_checkin(const char *rootDirectory);
+void roothide_init_with_executable(const char *executable);
+
+int roothide_systemhook___execve_prehook(const char *path,
+                                         char *const argv[],
+                                         char *const envp[],
+                                         void *orig,
+                                         int (*trustBinary)(const char *path));
+int roothide_systemhook___execve_posthook(const char *path, char *const argv[], char *const envp[]);
+
+int roothide_systemhook___posix_spawn_prehook(pid_t *restrict pid,
+                                              const char *restrict path,
+                                              struct _posix_spawn_args_desc *desc,
+                                              char *const argv[restrict],
+                                              char *const envp[restrict],
+                                              void *orig,
+                                              int (*trustBinary)(const char *path),
+                                              int (*set_process_debugged)(uint64_t pid, bool fullyDebugged),
+                                              double jetsamMultiplier);
+int roothide_systemhook___posix_spawn_posthook(pid_t *restrict pidp,
+                                               const char *restrict path,
+                                               struct _posix_spawn_args_desc *desc,
+                                               char *const argv[restrict],
+                                               char *const envp[restrict]);

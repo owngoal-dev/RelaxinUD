@@ -1,0 +1,73 @@
+//
+//  RLXRestartSpringBoardAction.m
+//  RelaxinPostJailbreak
+//
+//  Copyright © 2026 Relaxin contributors. All rights reserved.
+//
+
+#import "RLXPostJailbreakActions.h"
+
+#import "Execution/RLXPostJailbreakExecutionInternal.h"
+
+#include <errno.h>
+#include <signal.h>
+
+#include <libjailbreak/jbroot.h>
+#include <libjailbreak/util.h>
+
+int RLXPostJailbreakRestartSpringBoard(NSString *_Nullable __strong *_Nullable failurePhase) {
+    return RLXPostJailbreakRunAsEffectiveRoot(
+        ^int {
+            __block pid_t pid = 0;
+            __block int spawnStatus = 0;
+            __block int resumeStatus = 0;
+            int scopeStatus = RLXPostJailbreakRunUnsandboxed(
+                ^int {
+                    const char *icliPath = JBROOT_PATH("/basebin/icli");
+                    if (!icliPath) {
+                        RLXPostJailbreakSetFailurePhase(failurePhase, @"icli_path");
+                        spawnStatus = ENOENT;
+                        return spawnStatus;
+                    }
+
+                    spawnStatus = exec_cmd_suspended(&pid, icliPath, "sb", "respring", NULL);
+                    if (spawnStatus != 0) {
+                        RLXPostJailbreakSetFailurePhase(failurePhase, @"respring_spawn");
+                        return spawnStatus;
+                    }
+
+                    if (kill(pid, SIGCONT) != 0) {
+                        resumeStatus = errno ?: EIO;
+                        RLXPostJailbreakSetFailurePhase(failurePhase, @"respring_resume");
+                    }
+                    return 0;
+                },
+                failurePhase);
+            if (spawnStatus != 0) {
+                return scopeStatus;
+            }
+
+            int waitStatus = cmd_wait_for_exit(pid);
+            int fallbackStatus = 0;
+            if (waitStatus != 0) {
+                NSString *fallbackPhase = nil;
+                fallbackStatus = RLXPostJailbreakRunUnsandboxed(
+                    ^int {
+                        killall("/usr/libexec/backboardd", SIGTERM);
+                        return 0;
+                    },
+                    &fallbackPhase);
+                if (fallbackStatus != 0 && failurePhase && !*failurePhase) {
+                    *failurePhase = fallbackPhase;
+                }
+            }
+            if (scopeStatus != 0) {
+                return scopeStatus;
+            }
+            if (resumeStatus != 0) {
+                return resumeStatus;
+            }
+            return fallbackStatus;
+        },
+        failurePhase);
+}
