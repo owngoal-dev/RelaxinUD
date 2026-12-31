@@ -6,9 +6,9 @@
 | --- | --- |
 | 阶段序号 | 第 6 步（Jailbreak 分支共 12 个阶段中的第 6 步；前序为 Stage 05 `RLXEngineStagePrivilegeEscalation`，后继为 Stage 07 `RLXEngineStageBaseBinTrust`） |
 | 阶段枚举 | `RLXEngineStageBootstrapPreparation`（`RelaxinEngine/Engine/RLXEngineTaskUpdate.h:24`） |
-| Task 名称 | `"bootstrap preparation"`（`RelaxinEngine/Engine/RLXEngineTask.m:32-34`） |
+| Task 名称 | `"bootstrap preparation"`（`RelaxinEngine/Engine/RLXEngineStageRegistry.m:76-79`） |
 | Task 类 | `RLXBootstrapPreparationTask`（`RelaxinEngine/Stages/Bootstrap/RLXBootstrapPreparationTask.h/.m`） |
-| 所属分支 | 仅 `RLXEngineStageBranchJailbreak`（`RelaxinEngine/Engine/RLXEngineStageRegistry.m:53`；Removal 分支不执行本阶段） |
+| 所属分支 | 仅 `RLXEngineStageBranchJailbreak`（`RelaxinEngine/Engine/RLXEngineStageRegistry.m:76-79`；Removal 分支不执行本阶段） |
 | 依赖输入 | 1. `context.kernelAccess`（Stage 04 提供的活跃内核读写上下文，VM 环境下直接由 VM 能力提供，底层接入细节略；Stage 05 已完成提权与去沙盒）<br>2. `gSystemInfo.kernelSymbol.developer_mode_enabled` 与（SPTM/TXM 平台可选）`txm_developer_mode_storage`<br>3. `context.manifest[RLXEngineManifestTweakInjectionEnabledKey]`（缺省或空串视为启用）<br>4. `context.runtimeEnvironment.resourceBundle`（内含 `root.tar`、`basebin.tar` 及宿主 `bundleIdentifier`） |
 | 产出输出 | 1. 全新安装或重随机化后的 RootHide 双根目录：<br>   - 主根目录 `/var/containers/Bundle/Application/.jbroot-<16HEX>`<br>   - 副根目录 `/var/mobile/Containers/Shared/AppGroup/.jbroot-<16HEX>`<br>2. 进程内发布状态：`gSystemInfo.jailbreakInfo.rootPath` 与 `gSystemInfo.jailbreakInfo.jbrand`<br>3. 已解包、修补 LaunchDaemon plist（`@JBROOT@` 替换）、剔除静态 `basebin.tc`、写入 `.AppIdentifier`、设定 `jbctl` 为 `04755` 的 `<root>/basebin/`<br>4. 已开启的内核（及 SPTM/TXM 平台下的 TXM）Developer Mode 标志位<br>5. 插件注入控制状态：禁用时写入 `<root>/basebin/.safe_mode`，并按开关维护 `<root>/basebin/present` 符号链接<br>6. 已配置的进程环境变量（`HOME`、`CFFIXED_USER_HOME`、`TMPDIR`、`PATH`、`TERM`）<br>7. 已清理的不兼容遗留路径（`/var/jb` 等）与尽力设置的 `SBShowNonDefaultSystemApps = true`<br>8. **刻意不产出** `/.installed_relaxin` 提交标记（延后至 Stage 11）与 BaseBin 信任缓存（延后至 Stage 07） |
 | 错误码 | `RLXEngineErrorCodeBootstrapPreparationFailed`（域 `RLXEngineErrorDomain`，`RelaxinEngine/Engine/RLXEngine.h:44`） |
@@ -35,9 +35,9 @@ Stage 06 是 Jailbreak 主线中**从内核态提权向用户态 RootHide 文件
 
 ## 2. 端到端执行流程
 
-本阶段入口为 `RLXBootstrapPreparationTask -execute`（`RelaxinEngine/Stages/Bootstrap/RLXBootstrapPreparationTask.m:22-34`）：读取 `manifest[RLXEngineManifestTweakInjectionEnabledKey]`（字符串为空或未配置时默认 `YES`），实例化 `RLXBootstrapPreparer`（其内部组合 `RLXBootstrapRootScanner`、`RLXBaseBinInstaller` 与 `RLXBootstrapRootPublisher`），并同步调用 `[preparer prepare]`。
+本阶段入口为 `RLXBootstrapPreparationTask -execute`（`RelaxinEngine/Stages/Bootstrap/RLXBootstrapPreparationTask.m:18-30`）：读取 `manifest[RLXEngineManifestTweakInjectionEnabledKey]`（字符串为空或未配置时默认 `YES`），实例化 `RLXBootstrapPreparer`（其内部组合 `RLXBootstrapRootScanner`、`RLXBaseBinInstaller` 与 `RLXBootstrapRootPublisher`），并同步调用 `[preparer prepare]`。
 
-以下按 `RLXBootstrapPreparer -prepare`（`RelaxinEngine/Bootstrap/RLXBootstrapPreparer.m:96-211`）的真实源码顺序拆解全部 13 个步骤：
+以下按 `RLXBootstrapPreparer -prepare`（`RelaxinEngine/Bootstrap/RLXBootstrapPreparer.m:97-212`）的真实源码顺序拆解全部 13 个步骤：
 
 ```mermaid
 flowchart TD
@@ -85,7 +85,7 @@ flowchart TD
    - 调用 `JBSetNonDefaultSystemAppsVisible(true)`（`Vendor/Dopamine/BaseBin/libjailbreak/src/util.m:207-226`），写入 `SBShowNonDefaultSystemApps = true` 以便 SpringBoard 显示后续注册在 RootHide 容器中的系统级 App（如 Irisin）。
    - **非致命容错分支**：若返回非 0，仅记录 `RLX_ENGINE_LOG_ERROR` 并继续执行，不阻断越狱。
 4. **开启内核与 TXM Developer Mode（`RLXBootstrapPreparer.m:121-125`）**
-   - 调用 `[kernelAccess enableDeveloperMode]`（`RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+DeveloperMode.m:17-63`），无 kcall 直接改写内核（以及 SPTM/TXM 平台下的 TXM）Developer Mode 存储字节并回读验证。失败则返回 `enable_developer_mode`。
+   - 调用 `[kernelAccess enableDeveloperMode]`（`RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+DeveloperMode.m:15-61`），无 kcall 直接改写内核（以及 SPTM/TXM 平台下的 TXM）Developer Mode 存储字节并回读验证。失败则返回 `enable_developer_mode`。
 5. **清除不兼容的文件系统残留（`RLXBootstrapPreparer.m:127-133, 491-535`）**
    - 调用 `removeIncompatibleFilesystemResidue:`：
      - **强制清理 `/var/jb`**：先用 `[_rootPublisher deleteSymlinkAtPath:@"/var/jb" error:&error]` 删除符号链接；若其不是符号链接（例如真实的 rootless 目录），进入 `fileExistsAtPath:` 分支尝试 `removeItemAtPath:@"/var/jb"`。任一失败均中断并返回 `remove_incompatible_residue`。
@@ -218,8 +218,8 @@ Stage 06 的第 4 步需要开启系统的 Developer Mode，以满足后续 AMFI
 #### 为何可以没有 Shell / dpkg / sudo，以及 `prep_bootstrap.sh` 与 `RLXDebianVersion` 的真实角色
 
 1. **零 Shell / 零 dpkg 闭环**：传统 bootstrap 必须在越狱流程里自带完整的 `dash`/`dpkg`/`tar`/`gzip` 才能在首次越狱时把包管理器装进去。RelaxinBase 将原生二进制工具 `icli` 直接内置到 `basebin/icli` 并随 `basebin.tar` 在 Stage 06 落盘、在 Stage 07 进入 trust cache；到 Stage 11 时，`RLXCommand.m` 中的 `rlx_run_icli` 直接通过 `exec_cmd_roothide_spawn` 启动 `<root>/basebin/icli`，无需任何 POSIX shell 或 `dpkg` 二进制即可完成 `.deb` 解包安装（`icli pkg install` / `icli pkg extract`）与服务控制（`icli svc`）。shell、dpkg、apt、sudo 等重型组件全部延后由用户在 Irisin 中自行安装，从而极大缩减了 App 体积、冷启动解包耗时与签名信任面。
-2. **`DevKit/Bootstrap/Root/prep_bootstrap.sh` 的延迟执行机制**：该脚本虽然随 `root.tar` 在 Stage 06 落盘到 `<root>/prep_bootstrap.sh`（内部调用 `/usr/libexec/firmware`、`/usr/sbin/pwd_mkdb`、`*.postinst`、`chsh`、`uialert`、`pw usermod mobile` 并最终 `rm -f /prep_bootstrap.sh`），但 **Stage 06 完全不运行它**。在 Stage 11 的 `RLXBootstrapFinalizer -prepareAccounts`（`RLXBootstrapFinalizer.m:227-269`）中，只有当 `RLXPostJailbreakPasswordToolsInstalled()` 返回真（即用户已在 Irisin 中安装好 `dash`、`pw`、`uialert` 等依赖包）后，才会在后续运行中调用 `exec_cmd_trusted(JBROOT_PATH("/usr/bin/dash"), ...)` 执行并自毁。
-3. **`RLXDebianVersion.h/.c` 的定位**：该文件虽位于 `RelaxinEngine/Bootstrap/` 目录下，完整实现了 `dpkg` 版本的 `[epoch:]upstream[-revision]` 语法解析与比较（包括 `~` 小于字符串结束符、非数字段按字符序、数字段剥离前导零比大小等完整 `dpkg` 规则），但它**并不在 Stage 06 中调用**，而是供同目录的 Stage 11 `RLXBootstrapFinalizer -shouldInstallPackage:bundledVersion:`（`RLXBootstrapFinalizer.m:412-437`）在读取 `<root>/var/lib/dpkg/status` 后比较已装版本与 App 内置版本（`libkrw0-dopamine`、`dopamine-basebin-link`）之用。
+2. **`DevKit/Bootstrap/Root/prep_bootstrap.sh` 的延迟执行机制**：该脚本虽然随 `root.tar` 在 Stage 06 落盘到 `<root>/prep_bootstrap.sh`（内部调用 `/usr/libexec/firmware`、`/usr/sbin/pwd_mkdb`、`*.postinst`、`chsh`、`uialert`、`pw usermod mobile` 并最终 `rm -f /prep_bootstrap.sh`），但 **Stage 06 完全不运行它**。在 Stage 11 的 `RLXBootstrapFinalizer -prepareAccounts`（`RLXBootstrapFinalizer.m:129-167`）中，只有当 `RLXPostJailbreakPasswordToolsInstalled()` 返回真（即用户已在 Irisin 中安装好 `dash`、`pw`、`uialert` 等依赖包）后，才会在后续运行中调用 `exec_cmd_trusted(JBROOT_PATH("/usr/bin/dash"), ...)` 执行并自毁。
+3. **`RLXDebianVersion.h/.c` 的定位**：该文件虽位于 `RelaxinEngine/Bootstrap/` 目录下，完整实现了 `dpkg` 版本的 `[epoch:]upstream[-revision]` 语法解析与比较（包括 `~` 小于字符串结束符、非数字段按字符序、数字段剥离前导零比大小等完整 `dpkg` 规则），但它**并不在 Stage 06 中调用**，而是供同目录的 Stage 11 `+[RLXPackageDatabase shouldInstallPackage:bundledVersion:inRoot:]`（`RLXPackageDatabase.m:59-84`）在读取 `<root>/var/lib/dpkg/status` 后比较已装版本与 App 内置版本（`libkrw0-dopamine`、`dopamine-basebin-link`）之用。
 4. **`carboncopy.h/.m` 的定位**：`Vendor/Dopamine/BaseBin/libjailbreak/src/carboncopy.h/.m` 提供了保留可写 `NSFileManager` 属性列表的递归文件树复制工具 `carbon_copy()`，当前主线 Stage 06 解包完全由 `libarchive_unarchive`（`util.c:2062-2122`，启用 `ARCHIVE_EXTRACT_TIME | PERM | ACL | FFLAGS | OWNER`）和 `NSFileManager moveItemAtPath:` 完成，未直接调用 `carbon_copy()`，后者作为 `libjailbreak` 的遗留通用原语保留。
 
 ### 3.5 BaseBin 运行时联动：`.AppIdentifier`、`.safe_mode`、`basebin/present` 与删除 `basebin.tc`
@@ -253,7 +253,7 @@ Stage 06 在清理未提交残缺根目录（以及 Removal 分支清除全部�
 
 ## 4. 失败路径、诊断信息与回滚/脏状态语义
 
-本阶段所有致命错误统一由 `rlx_bootstrap_preparation_error()`（`RelaxinEngine/Bootstrap/RLXBootstrapPreparationError.m:25-56`）封装为 `RLXEngineErrorCodeBootstrapPreparationFailed`，并在 `userInfo[RLXEngineDiagnosticKey]` 中渲染标准诊断键值：`stage=bootstrap_preparation`、`phase=<phase>`、`status=<errno/jbstatus>`、`filesystem_state_may_be_partial=<true|false>`、`kernel_state_may_be_dirty=true` 以及具体 `detail`。
+本阶段所有致命错误统一由 `rlx_bootstrap_preparation_error()`（`RelaxinEngine/Bootstrap/RLXBootstrapPreparationError.m:16-47`）封装为 `RLXEngineErrorCodeBootstrapPreparationFailed`，并在 `userInfo[RLXEngineDiagnosticKey]` 中渲染标准诊断键值：`stage=bootstrap_preparation`、`phase=<phase>`、`status=<errno/jbstatus>`、`filesystem_state_may_be_partial=<true|false>`、`kernel_state_may_be_dirty=true` 以及具体 `detail`。
 
 ### 4.1 全部失败 Phase 清单
 
@@ -356,21 +356,20 @@ Stage 06 在清理未提交残缺根目录（以及 Removal 分支清除全部�
 | 仓库相对路径 | 行号范围 | 核心符号 / 职责说明 |
 | --- | --- | --- |
 | `RelaxinEngine/Engine/RLXEngineTaskUpdate.h` | `18-33` | `RLXEngineStage` 枚举定义（含 `RLXEngineStageBootstrapPreparation`） |
-| `RelaxinEngine/Engine/RLXEngineStageRegistry.m` | `44-114` | 权威执行顺序表 `kStageTable`，注册 Stage 06 归属 `RLXEngineStageBranchJailbreak` 并绑定 `RLXBootstrapPreparationTask` |
+| `RelaxinEngine/Engine/RLXEngineStageRegistry.m` | `43-110` | 权威执行顺序表 `stages[]`，注册 Stage 06 归属 `RLXEngineStageBranchJailbreak` 并绑定 `RLXBootstrapPreparationTask` |
 | `RelaxinEngine/Engine/RLXEngine.h` | `37-52` | `RLXEngineErrorCodeBootstrapPreparationFailed` 错误码与 Manifest 键定义 |
-| `RelaxinEngine/Engine/RLXEngineTask.m` | `12-56` | 将 `RLXEngineStageBootstrapPreparation` 映射为任务名 `"bootstrap preparation"` |
 | `RelaxinEngine/Engine/RLXEngineTaskQueue.m` | `104-169` | `errorByFinalizingKernelAccessForContext:error:`；任务失败后的内核访问收尾与 `kernel_state_may_be_dirty` 保留策略 |
 | `RelaxinEngine/Stages/Bootstrap/RLXBootstrapPreparationTask.h/.m` | `1-36` | Stage 06 Task 封装：解析 `tweakInjectionEnabled` 并驱动 `RLXBootstrapPreparer -prepare` |
 | `RelaxinEngine/Bootstrap/RLXBootstrapPreparer.h/.m` | `1-537` | 阶段主编排器：`prepare`（96–211）、`installBootstrapWithBrand:error:`（213–260）、`rerandomizeRoot:brand:error:`（262–348）、`configureBootstrapAtRoot:brand:detail:underlying:`（350–427）、`validateMetadataAtRoot:expectations:count:detail:`（429–489）、`removeIncompatibleFilesystemResidue:underlying:`（491–535） |
 | `RelaxinEngine/Bootstrap/RLXBootstrapRootScanner.h/.m` | `1-139` | `.jbroot-<brand>` XOR 校验和生成/解析、`scanJailbreakRootsWithInstalledRoot:error:` 冲突拒绝与残缺根回收 |
 | `RelaxinEngine/Bootstrap/RLXBootstrapRootPublisher.h/.m` | `1-64` | `publishJailbreakRoot:brand:detail:` 更新 `gSystemInfo.jailbreakInfo`；符号链接创建/替换/条件删除工具 |
 | `RelaxinEngine/Bootstrap/RLXBaseBinInstaller.h/.m` | `1-104` | `installBaseBinAtRoot:detail:underlying:` 解包 `basebin.tar`、删 `basebin.tc`、写 `.AppIdentifier`；`patchBaseBinDaemonPlistsAtRoot:` 替换 `@JBROOT@` |
-| `RelaxinEngine/Bootstrap/RLXBootstrapPreparationError.h/.m` | `1-57` | `rlx_status_for_error` 与 `rlx_bootstrap_preparation_error`：统一诊断构造、`filesystem_state_may_be_partial` 判别及定向恢复建议 |
+| `RelaxinEngine/Bootstrap/RLXBootstrapPreparationError.h/.m` | `1-52` | `rlx_bootstrap_preparation_error`（`rlx_status_for_error` 在 `Engine/RLXEngineError.m`）：统一诊断构造、`filesystem_state_may_be_partial` 判别及定向恢复建议 |
 | `RelaxinEngine/Bootstrap/RLXDebianVersion.h/.c` | `1-221` | `rlx_compare_debian_versions`：dpkg 语义版本比较器（由 Stage 11 `RLXBootstrapFinalizer` 消费） |
-| `RelaxinEngine/Bootstrap/RLXBootstrapFinalizer.m` | `131-180`, `227-269`, `412-437` | 下游消费端：写入 `/.installed_relaxin` 提交标记、通过 `basebin/icli` 离线装包、条件执行 `prep_bootstrap.sh` 与调用 `rlx_compare_debian_versions` |
-| `RelaxinEngine/Bootstrap/RLXBootstrapRemover.m` | `348-457` | Removal 分支双容器清理实现（对应 `validate_existing_jbroot_topology` 恢复建议） |
+| `RelaxinEngine/Bootstrap/RLXBootstrapFinalizer.m` | `66-107`, `129-167` | 下游消费端：写入 `/.installed_relaxin` 提交标记、通过 `basebin/icli` 离线装包、条件执行 `prep_bootstrap.sh` 与调用 `rlx_compare_debian_versions` |
+| `RelaxinEngine/Bootstrap/RLXBootstrapRemover.m` | `44-167` | Removal 分支双容器清理实现（对应 `validate_existing_jbroot_topology` 恢复建议） |
 | `RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+DeveloperMode.h/.m` | `1-65` | 无 kcall 开启内核与 SPTM/TXM Developer Mode 并执行写后回读校验 |
-| `RelaxinEngine/Stages/Bootstrap/RLXBaseBinTrustTask.m` | `46-109` | Stage 07 消费端：校验 `gSystemInfo.jailbreakInfo` 与 `<root>/basebin` 后触发 CDHash 随机化与 trust cache 发布 |
+| `RelaxinEngine/Stages/Bootstrap/RLXBaseBinTrustTask.m` | `46-105` | Stage 07 消费端：校验 `gSystemInfo.jailbreakInfo` 与 `<root>/basebin` 后触发 CDHash 随机化与 trust cache 发布 |
 | `RelaxinEngine/Engine/RLXCommand.m` | `100-112` | `rlx_run_icli`：通过 `JBROOT_PATH("/basebin/icli")` 零 shell 执行包管理与服务管理命令 |
 | `Vendor/Dopamine/BaseBin/libjailbreak/src/jbroot.h/.c` | `1-44` / `1-5` | `get_jbroot()`、`JBROOT_PATH` 与 `ROOTFS_PATH` 重载路径转换宏 |
 | `Vendor/Dopamine/BaseBin/libjailbreak/src/jbroot_removal.h/.m` | `1-219` | `JBRemoveJailbreakRoot`：路径白名单校验与 `fts` 全树清除 flags/ACL/权限的自适应删除 |

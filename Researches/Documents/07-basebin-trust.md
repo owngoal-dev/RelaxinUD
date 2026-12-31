@@ -6,7 +6,7 @@
 | --- | --- |
 | **阶段序号** | Jailbreak 序列第 7 步（共 12 步）；总注册表第 8 项（位于 Removal 专属阶段之后） |
 | **阶段枚举** | `RLXEngineStageBaseBinTrust`（`RelaxinEngine/Engine/RLXEngineTaskUpdate.h`） |
-| **展示名称** | `"BaseBin trust"`（`RelaxinEngine/Engine/RLXEngineTask.m`） |
+| **展示名称** | `"BaseBin trust"`（`RelaxinEngine/Engine/RLXEngineStageRegistry.m:80`） |
 | **Task 类** | `RLXBaseBinTrustTask`（继承自 `RLXEngineTask`） |
 | **所属分支** | 仅 `RLXEngineStageBranchJailbreak`（Removal 分支不执行本阶段，改为在 `RLXBootstrapRemover` 中使用可逆临时信任路径） |
 | **前置依赖** | Stage 04/05 已激活内核访问与 bootstrap 身份（`kernelAccess.isActive == YES` 且 `isBootstrapIdentityActive == YES`）；Stage 06 已创建并写入 `gSystemInfo.jailbreakInfo.rootPath`、`jbrand` 且已将 `basebin` 目录解包落地；XPF 已解析 `ppl_trust_cache_rt`（PPL）或 `txm_trustcache_root`（SPTM/TXM）及 `trustcache` 节点布局 |
@@ -375,12 +375,12 @@ sequenceDiagram
 
 | 仓库相对路径 | 关键行号范围 | 核心符号与职责 |
 | --- | --- | --- |
-| `RelaxinEngine/Engine/RLXEngineStageRegistry.m` | `L38-L99` | 定义 `kStageTable[]` 执行顺序，将 `RLXEngineStageBaseBinTrust` 注册在 Jailbreak 分支第 7 位并绑定 `RLXBaseBinTrustTask` |
+| `RelaxinEngine/Engine/RLXEngineStageRegistry.m` | `L43-L110` | 定义 `stages[]` 执行顺序，将 `RLXEngineStageBaseBinTrust` 注册在 Jailbreak 分支第 7 位并绑定 `RLXBaseBinTrustTask` |
 | `RelaxinEngine/Engine/RLXEngineTaskUpdate.h` | `L17-L32` | 声明 `RLXEngineStageBaseBinTrust` 阶段枚举 |
 | `RelaxinEngine/Engine/RLXEngine.h` | `L38-L53` | 声明 `RLXEngineErrorCodeBaseBinTrustFailed` 错误码 |
 | `RelaxinEngine/Engine/RLXEngineTaskQueue.m` | `L99-L162` | 阶段失败后终结内核访问并保留独立内核脏状态诊断语义 |
-| `RelaxinEngine/Stages/Bootstrap/RLXBaseBinTrustTask.h` | `L1-L18` | Stage 07 Task 接口声明 |
-| `RelaxinEngine/Stages/Bootstrap/RLXBaseBinTrustTask.m` | `L22-L111` | 前置条件检查、定位 `<rootPath>/basebin`、调用 `randomizeAndBootstrapBasebinTrustcache`、统一构造失败诊断与完成日志 |
+| `RelaxinEngine/Stages/Bootstrap/RLXBaseBinTrustTask.h` | `L1-L16` | Stage 07 Task 接口声明 |
+| `RelaxinEngine/Stages/Bootstrap/RLXBaseBinTrustTask.m` | `L22-L107` | 前置条件检查、定位 `<rootPath>/basebin`、调用 `randomizeAndBootstrapBasebinTrustcache`、统一构造失败诊断与完成日志 |
 | `Vendor/Dopamine/BaseBin/libjailbreak/src/roothider/common.m` | `L364-L470` | `randomize_and_publish_basebin_trustcache`、递归扫描 BaseBin（iOS < 19 跳过 `hookd`）、组装核心 `requiredHashes` 并触发 bootstrap/append |
 | `Vendor/Dopamine/BaseBin/libjailbreak/src/roothider/recdhash.m` | `L62-L90, L208-L477` | `calc_cdhash`、`prepare_signature_in_fat`、`ensure_randomized_cdhash_for_slice`：只读探测优先、嵌入 `jbrand`、按策略归一化 `CS_ADHOC`、重算第 0 页哈希 |
 | `Vendor/Dopamine/BaseBin/libjailbreak/src/roothider/signature_policy.c` | `L11-L119` | `roothide_signature_has_macho_magic`、`roothide_signature_normalize_code_directory_flags`（SPTM+TeamID 清除 `CS_ADHOC`）、CodeDirectory 布局与 Team ID 状态校验 |

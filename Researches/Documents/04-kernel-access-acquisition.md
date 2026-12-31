@@ -180,7 +180,7 @@ Stage 04 建立虚拟地址到物理地址翻译的过程跨越 `RLXXPFSession`�
 **需要特别注意的架构边界**：
 - Stage 04 的 `kernel_access_init` **仅调用 `translation_init_levels()`，并不调用 `libjailbreak_translation_init()`**。
 - 这意味着 Stage 04 结束时：`gPrimitives.phystokv` 仍为 `NULL`，`translation.c` 中的 `gTranslationContext`（包括 PPL/SPTM 的 `ptov_table` 缓存与 SPTM `kernelRootPa` 回退根）尚未初始化。
-- 经源码检索确认，`libjailbreak_translation_init()` 推迟到 **Stage 08（`RelaxinEngine/Stages/Runtime/RLXLaunchdHandoffTask.m:164`）** 以及注入后各 BaseBin 进程启动初始化（`Vendor/Dopamine/BaseBin/libjailbreak/src/main.c:55`）时才执行。Stage 04—07 的内核访问均只依赖 `kconstant(cpuTTEP)` 的物理页表遍历，不需要反向 `phystokv` 映射，保持了 Stage 04 的最小依赖面。
+- 经源码检索确认，`libjailbreak_translation_init()` 推迟到 **Stage 08（`RelaxinEngine/Stages/Runtime/RLXLaunchdHandoffTask.m:160`）** 以及注入后各 BaseBin 进程启动初始化（`Vendor/Dopamine/BaseBin/libjailbreak/src/main.c:55`）时才执行。Stage 04—07 的内核访问均只依赖 `kconstant(cpuTTEP)` 的物理页表遍历，不需要反向 `phystokv` 映射，保持了 Stage 04 的最小依赖面。
 
 ### 3.3 SPTM 设备的运行时固件镜像提取与缓存策略
 
@@ -216,9 +216,9 @@ debugHeader + 0x20 ──(kread64)──▶ TXMLoadAddress  (live VA)
 
 #### 3. Documents 目录查找与同步原子缓存策略
 `rlx_extract_runtime_firmware_images` 与 Stage 02 的 kernelcache 查找策略保持一致：
-- **优先复用现有镜像（`rlx_existing_runtime_image_path`，L75-101）**：
+- **优先复用现有镜像（`rlx_find_firmware_image`，`RLXFirmwareImageFile.m` L38-62）**：
   1. 先检测固定运行态文件名：`sptm.runtime.release`（SPTM）与 `txm.runtime.release`（TXM）。
-  2. 可用性判定（`rlx_is_usable_runtime_image`，L42-73）：要求 `stat()` 成功、为普通文件（`S_ISREG`）、`st_size > 0` 且实际 `open(O_RDONLY|O_CLOEXEC)` + `read` 1 字节成功。若首选路径存在但不可用（状态不是 `ENOENT`），打印警告并回退重建。
+  2. 可用性判定（`rlx_firmware_image_status`，同文件 L16-36）：要求 `stat()` 成功、为普通文件（`S_ISREG`）、`st_size > 0` 且实际 `open(O_RDONLY|O_CLOEXEC)` + `read` 1 字节成功。若首选路径存在但不可用（状态不是 `ENOENT`），打印警告并回退重建。
   3. 若首选路径不可用，按字典序扫描 `dataDirectoryURL` 下全部条目，选取首个以 `"sptm"` 或 `"txm"` 为前缀且**排除瞬态/元数据后缀**（`.identity.plist`、含 `.partial-`、含 `.next`）的可用文件。
   4. 若 SPTM 与 TXM 均已命中现有文件，**完全跳过内存读取与重建**，直接返回路径。
 - **按需单侧重建与原子落盘（`rlx_store_runtime_image`，L216-247）**：
@@ -467,19 +467,19 @@ RelaxinBase 的 Stage 04 当前面向 Apple Silicon 虚拟化环境构建。结�
 
 | 仓库相对路径 | 行号范围 | 关键类 / 函数与职责 |
 | --- | --- | --- |
-| `RelaxinEngine/Engine/RLXEngineStageRegistry.m` | L44-59, L76-77 | 定义 Stage 04 位于总执行序第 4 位，属 `RLXEngineStageBranchAll`（双分支共用） |
-| `RelaxinEngine/Stages/Kernel/RLXKernelAccessAcquisitionTask.m` | L25-71 | Stage 04 引擎入口：校验输入、构造并挂载 `RLXKernelAccess`、调用 `-build`、转换错误并记录 `kbase` |
+| `RelaxinEngine/Engine/RLXEngineStageRegistry.m` | L43-L110 | 定义 Stage 04 位于总执行序第 4 位，属 `RLXEngineStageBranchAll`（双分支共用） |
+| `RelaxinEngine/Stages/Kernel/RLXKernelAccessAcquisitionTask.m` | L22-66 | Stage 04 引擎入口：校验输入、构造并挂载 `RLXKernelAccess`、调用 `-build`、转换错误并记录 `kbase` |
 | `RelaxinEngine/Stages/Kernel/RLXKernelAccessFailureError.m` | L14-30 | 将 `RLXKernelAccessFailureKind` 一对一映射为 `RLXEngineErrorCode` |
-| `RelaxinEngine/KernelAccess/RLXKernelAccess.h` | L18-48 | `RLXKernelAccess` 公开契约（含只保留 `gSystemInfo` 单副本与不回滚凭证说明） |
-| `RelaxinEngine/KernelAccess/Access/RLXKernelAccessInternal.h` | L15-43 | 内部初始化器（含 `offsetProfile`）、`buildFailure`、`-finalizeAccess`、读写包装 |
-| `RelaxinEngine/KernelAccess/Access/RLXKernelAccess.m` | L22-36, L83-319 | 四步构建编排（打开源 → 阶段一 XPF + `kernel_access_init` → SPTM/TXM 提取 + 阶段二 XPF → `jbinfo_build`）、失败回滚、`-finalizeAccess` 与 `-dealloc` |
-| `RelaxinEngine/KernelAccess/Access/RLXKernelAccessFailure.m` | L40-80 | `failureByFoldingIntoKernelAccessBuild` 折叠 XPF 失败、`rlx_kernel_access_failure` 工厂与恢复建议 |
-| `RelaxinEngine/KernelAccess/Access/RLXRuntimeFirmwareExtraction.m` | L42-389 | Documents 现有固件查找、瞬态文件过滤、`rlx_runtime_macho` 按 `LC_SEGMENT_64` 重建 Mach-O、原子落盘 |
+| `RelaxinEngine/KernelAccess/RLXKernelAccess.h` | L21-56 | `RLXKernelAccess` 公开契约（含只保留 `gSystemInfo` 单副本与不回滚凭证说明） |
+| `RelaxinEngine/KernelAccess/RLXKernelAccess.h` | L28-54 | 初始化器（含 `offsetProfile`）、`buildFailure`、`-finalizeAccess`、读写包装 |
+| `RelaxinEngine/KernelAccess/Access/RLXKernelAccess.m` | L21-35, L72-293 | 四步构建编排（打开源 → 阶段一 XPF + `kernel_access_init` → SPTM/TXM 提取 + 阶段二 XPF → `jbinfo_build`）、失败回滚、`-finalizeAccess` 与 `-dealloc` |
+| `RelaxinEngine/KernelAccess/RLXKernelAccessFailure.m` | L40-74 | `failureByFoldingIntoKernelAccessBuild` 折叠 XPF 失败、`rlx_kernel_access_failure` 工厂与恢复建议 |
+| `RelaxinEngine/KernelAccess/Access/RLXRuntimeFirmwareExtraction.m` | L40-321 | Documents 现有固件查找、瞬态文件过滤、`rlx_runtime_macho` 按 `LC_SEGMENT_64` 重建 Mach-O、原子落盘 |
 | `RelaxinEngine/KernelAccess/Analysis/RLXXPFSession.m` | L53-255 | `dlopen` 加载 `libchoma`/`libxpf`、arm64e 校验、SPTM 集合自动追加、`IOSurface`/TXM DevMode 补项与清理 |
 | `RelaxinEngine/KernelAccess/Analysis/RLXKernelOffsetTable.m` | L10-33 | 预计算偏移表 stub（当前恒返回 `nil`，运行恒走 XPF 路径） |
 | `RelaxinEngine/Engine/RLXEngineRunContext.m` | L25-40 | `finalizeKernelAccessReturningStatus:` 与 `discardKernelAccess` 生命周期管理 |
 | `RelaxinEngine/Engine/RLXEngineTaskQueue.m` | L46-164 | 串行调度所有 Stage 并在运行末尾统一收尾内核访问与修订诊断信息 |
-| `RelaxinEngine/Stages/Runtime/RLXUserspaceRebootTask.m` | L219-243 | 在 `jbctl` 执行用户态重启前主动调用 `finalizeKernelAccessReturningStatus:` 提前退场 |
+| `RelaxinEngine/Stages/Runtime/RLXUserspaceRebootTask.m` | L215-239 | 在 `jbctl` 执行用户态重启前主动调用 `finalizeKernelAccessReturningStatus:` 提前退场 |
 | `Vendor/libvmapplephyrw/include/vmapplephyrw/vmapplephyrw.h` | L30-99 | VM 物理内存读写与 `vmapplephyrw_info_t` 输入契约声明 |
 | `Vendor/Dopamine/BaseBin/libjailbreak/src/kernel_access_vmapple.c` | L16-38 | 将 `vmapplephyrw_get_info` 适配为 `struct kernel_access_source`（选用 `kc_base`） |
 | `Vendor/Dopamine/BaseBin/libjailbreak/src/kernel_access.c` | L11-78 | `kernel_access_init`（TTBR 掩码、`jbinfo_begin`、slide 核验、16KB 页表初始化、`gPrimitives` 装配、`MH_MAGIC_64` 校验）与 `kernel_access_deinit` |

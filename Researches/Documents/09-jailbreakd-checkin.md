@@ -5,10 +5,10 @@
 | 属性 | 说明 |
 | --- | --- |
 | 阶段序号 | 第 9 步（Jailbreak 分支共 12 个阶段中的第 9 步；前序为 Stage 08 `RLXEngineStageLaunchdHandoff`，后继为 Stage 10 `RLXEngineStageSystemHookActivation`） |
-| 阶段枚举 | `RLXEngineStageJailbreakdCheckin`（`RelaxinEngine/Engine/RLXEngineTaskUpdate.h:28`；注意枚举声明顺序与 `kStageTable` 实际执行顺序刻意解耦） |
-| Task 名称 | `"jailbreakd check-in"`（`RelaxinEngine/Engine/RLXEngineTask.m:41-42`） |
+| 阶段枚举 | `RLXEngineStageJailbreakdCheckin`（`RelaxinEngine/Engine/RLXEngineTaskUpdate.h:28`；注意枚举声明顺序与 `stages[]` 实际执行顺序刻意解耦） |
+| Task 名称 | `"jailbreakd check-in"`（`RelaxinEngine/Engine/RLXEngineStageRegistry.m:82-85`） |
 | Task 类 | `RLXJailbreakdCheckinTask`（`RelaxinEngine/Stages/Runtime/RLXJailbreakdCheckinTask.h/.m`） |
-| 所属分支 | 仅 `RLXEngineStageBranchJailbreak`（`RelaxinEngine/Engine/RLXEngineStageRegistry.m:56`；Removal 分支不执行本阶段） |
+| 所属分支 | 仅 `RLXEngineStageBranchJailbreak`（`RelaxinEngine/Engine/RLXEngineStageRegistry.m:82-85`；Removal 分支不执行本阶段） |
 | 依赖输入 | 1. Stage 07 已将 `<JBROOT>/basebin/jailbreakd` 等 BaseBin 成员的随机化 CDHash 发布到运行时 trust cache<br>2. Stage 08 已将 `launchdhook.dylib` 注入 PID 1（`launchd`）并完成 Boomerang 交接，PID 1 已安装 `xpc_receive_mach_msg_hook`、`roothide_launchd___posix_spawn_prehook` 等全部钩子<br>3. PID 1 已在 `roothide_launchd_postinit(true)` 末尾通过 `initJailbreakd(true)` 创建预分配端口 `gJailbreakdPort`（并注册至 `HOST_LAUNCHCTL_PORT`），异步 `posix_spawn` 启动 `<JBROOT>/basebin/jailbreakd` 且将专属引导端口置于子进程 `registeredPorts[2]`<br>4. 当前进程可通过 `jbclient_mach_get_launchd_port()` 获取 PID 1 的 bootstrap 端口并发起同步 XPC 请求 |
 | 产出输出 | 1. **跨进程就绪屏障（Readiness Barrier）**：确认 PID 1 中 `jbdomain_roothide.c` 的原子状态位 `jailbreakdCheckedIn` 已跃迁为 `true`<br>2. **隐含服务就绪保证**：证明 `jailbreakd` 已完成崩溃捕获初始化、Jetsam 软水位配置、引导端口提取与清理、内核读写上下文继承（VM 场景底层能力由 VM 直接提供，接入细节略）、`RLX_P_MEMSTAT_SKIP` 免杀标记，以及通过 `JBS_ROOTHIDE_JAILBREAKD_CHECKIN` 接管 `gJailbreakdPort` 的接收权（`MACH_PORT_RIGHT_RECEIVE`）<br>3. **放行后续执行**：保证 Stage 10 开启 `exec_set_patch(true)` 后，面向 `jailbreakd` 的 `JBD_MSG_*` 协议请求可被稳定消费<br>4. 不修改 `RLXEngineRunContext` 属性，成功即返回 `nil` |
 | 错误码 | `RLXEngineErrorCodeJailbreakdCheckinFailed`（域 `RLXEngineErrorDomain`，`RelaxinEngine/Engine/RLXEngine.h:47`） |
@@ -111,7 +111,7 @@ sequenceDiagram
 
 ### 2.3 RelaxinEngine 侧轮询判定逻辑
 
-Stage 08 返回后，`RLXEngineTaskQueue` 立即串行调度 `RLXJailbreakdCheckinTask -execute`（`RelaxinEngine/Stages/Runtime/RLXJailbreakdCheckinTask.m:46-75`）：
+Stage 08 返回后，`RLXEngineTaskQueue` 立即串行调度 `RLXJailbreakdCheckinTask -execute`（`RelaxinEngine/Stages/Runtime/RLXJailbreakdCheckinTask.m:45-71`）：
 
 ```mermaid
 flowchart TD
@@ -365,13 +365,12 @@ Stage 09 失败后的系统状态具有**不可逆的半激活脏态特征**，�
 | 文件路径（仓库相对路径） | 关键行号 | 核心符号与职责 |
 | --- | --- | --- |
 | `RelaxinEngine/Engine/RLXEngineTaskUpdate.h` | `17-32` | 定义 `RLXEngineStageJailbreakdCheckin` 枚举值 |
-| `RelaxinEngine/Engine/RLXEngineStageRegistry.m` | `42-60` | `kStageTable` 定义 Stage 09 位于 `RLXEngineStageLaunchdHandoff` 与 `RLXEngineStageSystemHookActivation` 之间，仅归属 `RLXEngineStageBranchJailbreak` |
+| `RelaxinEngine/Engine/RLXEngineStageRegistry.m` | `43-110` | `stages[]` 定义 Stage 09 位于 `RLXEngineStageLaunchdHandoff` 与 `RLXEngineStageSystemHookActivation` 之间，仅归属 `RLXEngineStageBranchJailbreak` |
 | `RelaxinEngine/Engine/RLXEngine.h` | `38-52` | 定义错误码 `RLXEngineErrorCodeJailbreakdCheckinFailed` |
-| `RelaxinEngine/Engine/RLXEngineTask.m` | `41-42` | 映射 Stage 09 任务名称 `"jailbreakd check-in"` |
 | `RelaxinEngine/Engine/RLXEngineTaskQueue.m` | `51-160` | 串行执行各 Stage；任意阶段失败后调用 `errorByFinalizingKernelAccessForContext:error:` 清理宿主内核访问并修订诊断字段 |
 | `RelaxinEngine/Stages/Runtime/RLXJailbreakdCheckinTask.h/.m` | `1-18` / `1-78` | Stage 09 实现主体：100 次 × 100 ms 轮询 `jbclient_jailbreakd_checkin_status`、状态去重日志与超时/错误包装 |
-| `RelaxinEngine/Stages/Runtime/RLXLaunchdHandoffTask.m` | `180-265` | Stage 08 尾声：通过 `jbctl` 寄存 Boomerang 端口、`opainject` 注入 `launchdhook.dylib` 并等待 Boomerang 同步完成 |
-| `RelaxinEngine/Stages/Runtime/RLXSystemHookActivationTask.m` | `41-83` | Stage 10 入口：启用 `exec_set_patch(true)` 并配置原生 `dyld` 注入环境变量，直接依赖 Stage 09 就绪 |
+| `RelaxinEngine/Stages/Runtime/RLXLaunchdHandoffTask.m` | `176-261` | Stage 08 尾声：通过 `jbctl` 寄存 Boomerang 端口、`opainject` 注入 `launchdhook.dylib` 并等待 Boomerang 同步完成 |
+| `RelaxinEngine/Stages/Runtime/RLXSystemHookActivationTask.m` | `40-79` | Stage 10 入口：启用 `exec_set_patch(true)` 并配置原生 `dyld` 注入环境变量，直接依赖 Stage 09 就绪 |
 | `Vendor/Dopamine/BaseBin/jailbreakd/src/main.m` | `1-81` | `jailbreakd` 入口：崩溃捕获、50 MB 软水位、提取并清零 `registeredPorts[2]`、`jbclient_initialize_kernel_access()`、`proc_set_memorystatus_skip()`、`jbclient_jailbreakd_checkin()`、挂载 `DISPATCH_SOURCE_TYPE_MACH_RECV` 并进入 `dispatch_main()` |
 | `Vendor/Dopamine/BaseBin/jailbreakd/src/server.m` | `1-197` | `jailbreakd_received_message()` RPC 分发器：处理 `JBD_MSG_SPAWN_PATCH_CHILD`、`SPAWN_EXEC_*`、`TXM_EXEC_TRUST_*`、`EXEC_TRACE_*` 与 `DEBUG` 下的 `TEST_CALL` |
 | `Vendor/Dopamine/BaseBin/jailbreakd/src/txm_exec_trust.h/.m` | `1-17` / `1-402` | SPTM/TXM 临时执行信任租约管理器：引用计数 lease、退出监听防泄漏、`textvp` 与 `TXM_LOCAL_SIGNING_TRUST_LEVEL` 校验及恢复 |

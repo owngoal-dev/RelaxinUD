@@ -365,15 +365,15 @@ RelaxinBase 专为提供底层内核/物理内存读写能力的 Apple 虚拟机
 
 | 仓库相对路径 | 行号范围 | 关键类 / 函数 / 职责说明 |
 | :--- | :--- | :--- |
-| `RelaxinEngine/Stages/Preflight/RLXKernelCacheLayoutAnalysisTask.m` | L17–L60 | Stage 03 Task 主体：检查 `confirmedTarget` 与 `offsetProfile` / 磁盘 `kernelcache` 合法性并输出 preflight 日志 |
-| `RelaxinEngine/Engine/RLXEngineStageRegistry.m` | L44–L98 | 定义 13 个阶段执行顺序与双分支归属，将第 3 步映射到 `RLXKernelCacheLayoutAnalysisTask` |
+| `RelaxinEngine/Stages/Preflight/RLXKernelCacheLayoutAnalysisTask.m` | L17–L55 | Stage 03 Task 主体：检查 `confirmedTarget` 与 `offsetProfile` / 磁盘 `kernelcache` 合法性并输出 preflight 日志 |
+| `RelaxinEngine/Engine/RLXEngineStageRegistry.m` | L43-L110 | 定义 13 个阶段执行顺序与双分支归属，将第 3 步映射到 `RLXKernelCacheLayoutAnalysisTask` |
 | `RelaxinEngine/Engine/RLXEngineRunContext.h` | L24–L35 | 定义 Stage 02/03/04 共享的互斥布局数据源属性 `kernelcachePath` 与 `kernelOffsetProfile` |
 | `RelaxinEngine/KernelAccess/Analysis/RLXKernelOffsetTable.h` | L15–L48 | `RLXKernelOffsetProfile` 与 `RLXKernelOffsetTable` 接口契约 |
 | `RelaxinEngine/KernelAccess/Analysis/RLXKernelOffsetTable.m` | L14–L33 | 离线偏移表当前空桩实现（`profileForDeviceIdentifier:osBuild:` 返回 `nil`，`coverageCount` 为 `0`） |
 | `RelaxinEngine/KernelAccess/Analysis/RLXXPFSession.m` | L18–L257 | `rlx_xpf_take` XPC 引用接管、`dlopen`/`dlclose` 生命周期、arm64e 门禁、SPTM 集合自动追加、best-effort 补充项与错误构建 |
-| `RelaxinEngine/KernelAccess/Access/RLXKernelAccess.m` | L21–L270 | `rlx_initial_xpf_sets` / `rlx_full_xpf_sets` 与两趟自举编排（Pass 1 → `kernel_access_init` → 运行时固件提取 → Pass 2 → `jbinfo_build`） |
-| `RelaxinEngine/KernelAccess/Access/RLXRuntimeFirmwareExtraction.m` | L104–L389 | `rlx_runtime_macho` 与 `rlx_extract_runtime_firmware_images`：经 `sptm_args` 从运行态内存重建 SPTM/TXM Mach-O 镜像 |
-| `RelaxinEngine/KernelAccess/Access/RLXKernelAccessFailure.m` | L39–L80 | `failureByFoldingIntoKernelAccessBuild` 与 `rlx_kernel_access_failure`：统一折叠 XPF 错误与非脏状态语义 |
+| `RelaxinEngine/KernelAccess/Access/RLXKernelAccess.m` | L20–L259 | `rlx_initial_xpf_sets` / `rlx_full_xpf_sets` 与两趟自举编排（Pass 1 → `kernel_access_init` → 运行时固件提取 → Pass 2 → `jbinfo_build`） |
+| `RelaxinEngine/KernelAccess/Access/RLXRuntimeFirmwareExtraction.m` | L42–L321 | `rlx_runtime_macho` 与 `rlx_extract_runtime_firmware_images`：经 `sptm_args` 从运行态内存重建 SPTM/TXM Mach-O 镜像 |
+| `RelaxinEngine/KernelAccess/RLXKernelAccessFailure.m` | L39–L74 | `failureByFoldingIntoKernelAccessBuild` 与 `rlx_kernel_access_failure`：统一折叠 XPF 错误与非脏状态语义 |
 | `Vendor/Dopamine/BaseBin/XPF/src/xpf.h` | L38–L107 | `XPF` 全局状态结构体 `gXPF`（含内核/SPTM/TXM 节指针与 `isSPTMDevice` 标志） |
 | `Vendor/Dopamine/BaseBin/XPF/src/xpf.c` | L164–L846 | `gSets` 集合注册与版本谓词、`xpf_start_with_image_paths`（含 `arm64e.x1` 与 `__PPLTEXT` 判定）、`xpfsec_decode_pointer`、`xpf_construct_offset_dictionary`、`xpf_stop` |
 | `Vendor/Dopamine/BaseBin/XPF/src/common.c` | L203–L1567 | `xpf_sptm_find_ptov_table`、`xpf_decode_boot_tc_gate` / `xpf_find_boot_tc_loaded`、`xpf_task_itk_space_from_discriminator`、`xpf_proc_struct_size_from_zone_checks`、`xpf_find_task_security_config`、`IOSurface` 查找器与 `xpf_common_init` |

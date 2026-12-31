@@ -5,7 +5,7 @@
 | 属性 | 内容 |
 | --- | --- |
 | **阶段序号** | Stage 05（Jailbreak 分支第 5 / 12 步；Removal 分支第 5 / 6 步） |
-| **Stage 枚举** | `RLXEngineStagePrivilegeEscalation`（`RLXEngineTask.m` 显示名：`@"privilege escalation"`） |
+| **Stage 枚举** | `RLXEngineStagePrivilegeEscalation`（`RLXEngineStageRegistry.m:68-71` 显示名：`@"privilege escalation"`） |
 | **Task 实现类** | `RLXPrivilegeEscalationTask`（`RelaxinEngine/Stages/Kernel/RLXPrivilegeEscalationTask.m`） |
 | **所属分支** | `RLXEngineStageBranchAll`（Jailbreak 与 Removal 双分支共用，位于两分支分流前的最后一步） |
 | **前置依赖** | Stage 04 产出活跃的 `RLXEngineRunContext.kernelAccess`（`kernelAccess.active == YES`），且 `gSystemInfo` 已完整填充 `proc_ro`、`task`、`ucred`、`ucred_rw` 结构偏移；底层物理/内核读写由 VM 宿主机直接提供 |
@@ -215,7 +215,7 @@ Stage 05 的错误传递经过两层边界：
 
 | 文件（仓库相对路径） | 行号范围 | 关键函数 / 符号 | 职责说明 |
 | --- | --- | --- | --- |
-| `RelaxinEngine/Stages/Kernel/RLXPrivilegeEscalationTask.m` | `20-45` | `-execute` | Stage 05 入口：校验 `kernelAccess.active` 并委托 `[kernelAccess escalatePrivileges]` |
+| `RelaxinEngine/Stages/Kernel/RLXPrivilegeEscalationTask.m` | `19-41` | `-execute` | Stage 05 入口：校验 `kernelAccess.active` 并委托 `[kernelAccess escalatePrivileges]` |
 | `RelaxinEngine/Stages/Kernel/RLXKernelAccessFailureError.m` | `14-29` | `rlx_engine_error_from_kernel_access_failure` | 将 `RLXKernelAccessFailureKindPrivilegeEscalation` 映射为 `RLXEngineErrorCodePrivilegeEscalationFailed` |
 | `RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+PrivilegeEscalation.m` | `31-100` | `rlx_privilege_escalation_failure` / `rlx_platform_post_layout_resolve` | 构造失败诊断与校验 6 项 `proc_ro`/`task`/`ucred` 偏移合法性 |
 | `RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+PrivilegeEscalation.m` | `110-238` | `rlx_platformize_self` / `rlx_restore_platform_self` | `arm64e` 写入并校验 `CS_PLATFORM_BINARY | CS_INSTALLER` 与 `task_can_transfer_memory_ownership = 1`，含精确回滚与 `abort()` 保护 |
@@ -223,7 +223,7 @@ Stage 05 的错误传递经过两层边界：
 | `RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+BootstrapIdentity.m` | `142-176` | `rlx_adopt_credential_snapshot` / `rlx_adopt_log_credential` | 只读采样打印 `ucred.ref` 与 `ucred_rw.weak_ref` 便于核验引用计数守恒 |
 | `RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+BootstrapIdentity.m` | `203-432` | `rlx_adopt_root_credential_self` | `arm64e` 跨 `fork` 借用 `kerncred`、三步 `setgid` 防去重派生、双槽位互换与子进程退场 SMR 回收 |
 | `RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+BootstrapIdentity.m` | `436-481` | `-adoptBootstrapIdentity` / `-isBootstrapIdentityActive` | 分发 `arm64e` 身份切换（保留非 `arm64e` 历史路径）与检查全 `0` 身份状态 |
-| `RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+DeveloperMode.m` | `17-63` | `-enableDeveloperMode` | 同目录能力但由 Stage 06 调用（非 Stage 05），同步写内核与 TXM Developer Mode 标志 |
+| `RelaxinEngine/KernelAccess/PostExploitation/RLXKernelAccess+DeveloperMode.m` | `15-61` | `-enableDeveloperMode` | 同目录能力但由 Stage 06 调用（非 Stage 05），同步写内核与 TXM Developer Mode 标志 |
 | `Vendor/Dopamine/BaseBin/libjailbreak/src/kernel.c` | `15-135, 185-295` | `proc_find` / `proc_task` / `proc_ucred` / `proc_csflags_*` / `kauth_cred_reference_adjust` | `libjailbreak` 进程/凭证辅助原语，实证 `kauth_cred_unref` 需 `kaccess_mapped` 且禁止 `1->0` 绕过 `kauth_cred_retire()` |
 | `Vendor/Dopamine/BaseBin/libjailbreak/src/info.c` | `52-502` | `jbinfo_set_fixed_fields` | 跨 iOS 15.0–26.5+ 静态推导 `proc_ro`、`ucred`、`ucred_rw` 与 `task_can_transfer_memory_ownership` 偏移 |
 | `Vendor/Dopamine/BaseBin/libjailbreak/src/{credential_escrow,setid_donor}.h` & `launchdhook/src/jbserver/jbdomain_root.c` | 全文 / `30-56` | `JBS_ROOT_STEAL_UCRED` / `root_ucred_escrow_*` | 对照稳态运行期 PID 1 托管式凭证切换与 Stage 05 一次性引导态自举的架构分工 |
