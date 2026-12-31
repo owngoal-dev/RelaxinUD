@@ -14,6 +14,7 @@ help:
 	@echo "make resources    Download Irisin, icli, the roothide package and trustcache"
 	@echo "make basebin      Build BaseBin and its packages into build/BaseBinResources"
 	@echo "                  CONFIGURATION=Debug for a debug build"
+	@echo "                  VERBOSE=1 for the full log, which is also in build/Logs"
 	@echo "make check        Fail if exploit code or another platform is back, or if"
 	@echo "                  kernel values or error codes are mixed up"
 	@echo "                  PRODUCTS=<path> to check built files as well"
@@ -25,7 +26,7 @@ help:
 	@echo "make clean        Remove build/"
 
 app:
-	@. "$(ROOT_DIR)/.env.sh" && xcodebuild build \
+	@"$(ROOT_DIR)/DevKit/Helpers/run-logged.sh" app xcodebuild build \
 	    -project "$(ROOT_DIR)/RelaxinBase.xcodeproj" -scheme Relaxin \
 	    -configuration "$(CONFIGURATION)" -destination "generic/platform=iOS" \
 	    -derivedDataPath "$(DERIVED_DATA)" CODE_SIGNING_ALLOWED=NO \
@@ -38,7 +39,8 @@ resources:
 	@"$(ROOT_DIR)/DevKit/Helpers/fetch-resources.sh"
 
 basebin:
-	@CONFIGURATION="$(CONFIGURATION)" "$(ROOT_DIR)/DevKit/Helpers/build-basebin-resources.sh"
+	@CONFIGURATION="$(CONFIGURATION)" "$(ROOT_DIR)/DevKit/Helpers/run-logged.sh" basebin \
+	    "$(ROOT_DIR)/DevKit/Helpers/build-basebin-resources.sh"
 
 check:
 	@"$(ROOT_DIR)/DevKit/Helpers/check-source.sh" $(PRODUCTS)

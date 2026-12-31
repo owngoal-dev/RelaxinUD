@@ -41,7 +41,7 @@ while read -r name sha256 url suffix; do
         url="$url/$file"
     fi
     matches "$OUTPUT/$name" "$sha256" && continue
-    echo "Downloading ${url##*/}"
+    echo "note: downloading ${url##*/}"
     temporary="$(mktemp "$OUTPUT/.$name.XXXXXX")"
     trap 'rm -f -- "${temporary:?}"' EXIT
     download --output "$temporary" "$url" || true
