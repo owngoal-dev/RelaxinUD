@@ -99,6 +99,16 @@ def test_passes():
                 if subprocess.run([physrw_test]).returncode != 0:
                     return False
 
+        headers = ROOT / "Vendor/Dopamine/BaseBin/_external/include"
+        for header in ("libarchive/archive.h", "libarchive/archive_entry.h", "dyld_cache_format.h"):
+            (include_dir / Path(header).name).symlink_to(headers / header)
+        page_table_test = Path(directory) / "page-table-test"
+        page_table_code = ROOT / "DevKit/Helpers/check-page-tables.c"
+        for architecture in ([], ["-D__arm64e__=1"]):
+            compile_c(page_table_test, *access_flags, *architecture, "-Wl,-dead_strip", page_table_code)
+            if subprocess.run([page_table_test]).returncode != 0:
+                return False
+
         (include_dir / "libjailbreak").symlink_to(SOURCES)
         forkfix_test = Path(directory) / "forkfix-test"
         launchdhook_src = ROOT / "Vendor/Dopamine/BaseBin/launchdhook/src"
