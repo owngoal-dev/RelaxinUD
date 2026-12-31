@@ -222,19 +222,20 @@ struct PostJailbreakHomeView: View {
         case .userspaceRebootRequired:
             Button(
                 String(
+                    localized: "Reboot Later",
+                    bundle: resourceBundle
+                ),
+                role: .cancel
+            ) {}
+            Button(
+                String(
                     localized: "Reboot Now",
                     bundle: resourceBundle
                 )
             ) {
                 restartUserspace()
             }
-            Button(
-                String(
-                    localized: "Reboot Later",
-                    bundle: resourceBundle
-                ),
-                role: .cancel
-            ) {}
+            .keyboardShortcut(.defaultAction)
         case .relaxinUpdateRequiresReboot:
             Button(
                 String(
@@ -244,6 +245,7 @@ struct PostJailbreakHomeView: View {
             ) {
                 session.perform(.restartDevice)
             }
+            .keyboardShortcut(.defaultAction)
             #if DEBUG
                 Button(
                     String(
