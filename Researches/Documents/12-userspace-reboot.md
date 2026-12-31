@@ -117,7 +117,7 @@ sequenceDiagram
     Note over L1: setenv(BOOMERANG_PID), unmount /System/Developer, optional jbupdate_basebin
     L1->>L2: __posix_spawn_orig_wrapper(/sbin/launchd, ..., environ)
     Note over L2: PID 1 exec 完成但处于 SSTOP (START_SUSPENDED)
-    BM->>L2: unrestrict(1, roothide_patch_proc, true) + ensure_launchd_resumed()
+    BM->>L2: unrestrict(1, roothide_patch_proc, true)，此后每 100 ms launchd_release_if_suspended()
     Note over L2: dyld 加载 launchdhook.dylib -> launchdhook_initialize()
     Note over L2: RELAXIN_INITIALIZED 存在 -> 清理 NanoRegistry plist + draw_boot_logo(early-boot)
     L2->>BM: boomerang_recover_primitives(false): GET_SYSINFO + GET_PHYSRW + DONE
@@ -193,7 +193,7 @@ sequenceDiagram
   2. `__posix_spawn_hook` 检测到目标路径与当前可执行文件一致（`spawn_hook.c:97-136`），依次执行：
      - 置 `gInEarlyBoot = true`，防止后续拉起 `boomerang` 时进入常规 hook 引发死锁；
      - 在 iOS 19+ 上调用 `hookd_provider_teardown()` 停止并回收 `hookd`；
-     - 调用 `boomerang_stash_primitives()`：创建带 `RECEIVE` + `SEND` 权限的临时 `serverPort` 并挂在主队列 `DISPATCH_SOURCE_TYPE_MACH_RECV` 上，通过 `posix_spawnattr_set_registered_ports_np` 存入 `registeredPorts[2]`，拉起 `<JBROOT>/basebin/boomerang`，随后阻塞在 `boomerangDone` 信号量；
+     - 调用 `boomerang_stash_primitives()`：创建带 `RECEIVE` + `SEND` 权限的临时 `serverPort` 并挂在主队列 `DISPATCH_SOURCE_TYPE_MACH_RECV` 上，通过 `posix_spawnattr_set_registered_ports_np` 存入 `registeredPorts[2]`，拉起 `<JBROOT>/basebin/boomerang`，随后在 `wait_for_boomerang()` 中等待 `boomerangDone` 信号量；若 `boomerang` 启动失败、提前退出或 60 秒内没有接管，以 `launchd_panic` 写明原因，而不是无限等待；
      - 收到 `JBS_BOOMERANG_DONE` 后释放临时端口，调用 `setenv("BOOMERANG_PID", ...)` 将 PID 存入 `environ`；
      - 强制卸载 `/System/Developer`（iOS 17+）或 `/Developer`（iOS 15–16），并在存在 `STAGED_JAILBREAK_UPDATE` 时完成 BaseBin 替换；
      - 调用 `__posix_spawn_orig_wrapper(pid, path, desc, argv, environ)` 完成 `exec`。此处**显式传入 `environ` 而非原始 `envp` 参数**，因为 `boomerang_stash_primitives` 内部调用了 `setenv`，可能触发 `environ` 数组重新分配，直接传旧 `envp` 会导致环境变量丢失或读到无效内存。
@@ -202,7 +202,7 @@ sequenceDiagram
   2. 分配自身的 `serverPort` 并挂载 `DISPATCH_SOURCE_TYPE_MACH_RECV` 事件源，从 `registeredPorts[2]` 读取旧 `launchd` 的端口并设为 `jbclient` 自定义目标端口。
   3. 凭借 `task_for_pid-allow` 与 `com.apple.system-task-ports` entitlement 调用 `task_for_pid(mach_task_self(), 1, &launchdTaskPort)`，并通过 `mach_ports_register(launchdTaskPort, {NULL, NULL, serverPort}, 3)` 把自身 `serverPort` **预埋进 PID 1 的 `registeredPorts[2]`**。
   4. 调用 `jbclient_initialize_kernel_access()` 拉取序列化 `gSystemInfo` 并获取物理读写能力，随后调用 `jbclient_boomerang_done()` 放行旧 `launchd` 执行 `exec`。
-  5. **RootHide 专属补丁与恢复**（`boomerang/src/main.c:96-108`）：旧 `launchd` `exec` 成为新 `launchd` 后，因先前被强制附加了 `POSIX_SPAWN_START_SUSPENDED` 而停在入口点。`boomerang` 调用 `unrestrict(1, roothide_patch_proc, true)`：循环检查 `proc_paused(1)` 直到 PID 1 进入 `SSTOP`，等待 `100ms` 确保新 task IPC 与内核 `csflags` 初始化就绪，通过物理读写为 PID 1 加上 `CS_GET_TASK_ALLOW`（使 stock dyld 允许加载 `DYLD_INSERT_LIBRARIES`），再发 `SIGCONT` 唤醒 PID 1；紧接着调用 `ensure_launchd_resumed()` 读取 `MACH_TASK_BASIC_INFO`，若 `suspend_count == 1` 则补发一次 `task_resume(launchdTask)` 并核验 `suspend_count == 0`。最后进入 `dispatch_main()` 等待新 `launchd` 来取回上下文。
+  5. **RootHide 专属补丁与恢复**（`boomerang/src/main.c:96-108`）：旧 `launchd` `exec` 成为新 `launchd` 后，因先前被强制附加了 `POSIX_SPAWN_START_SUSPENDED` 而停在入口点。`boomerang` 调用 `unrestrict(1, roothide_patch_proc, true)`：循环检查 `proc_paused(1)` 直到 PID 1 进入 `SSTOP`，等待 `100ms` 确保新 task IPC 与内核 `csflags` 初始化就绪，通过物理读写为 PID 1 加上 `CS_GET_TASK_ALLOW`（使 stock dyld 允许加载 `DYLD_INSERT_LIBRARIES`），再发 `SIGCONT` 唤醒 PID 1；随后在主队列启动 100 ms 定时器调用 `launchd_release_if_suspended()`（`boomerang/src/launchd_release.c`）：只要 PID 1 连续两次仍为 `SSTOP` 或其 task 的 `suspend_count != 0`，就重新打标志并补发 `SIGCONT` / `task_resume`，直到新 `launchd` 取回上下文、`boomerang` 退出。标志连续约 2 秒打不上时不带标志放行（越狱失效，但设备不会卡死）。最后进入 `dispatch_main()` 等待新 `launchd` 来取回上下文。
 - **恢复阶段（`boomerang` → 新 `launchd`）**：
   1. 新 `launchd` 恢复执行，dyld 依据继承的 `DYLD_INSERT_LIBRARIES` 载入 `launchdhook.dylib`，执行构造函数 `launchdhook_initialize()`。
   2. 函数先经 `dladdr` 从自身 dylib 路径反推 `<JBROOT>` 填入 `gSystemInfo.jailbreakInfo.rootPath`，检测 `getenv("RELAXIN_INITIALIZED") != 0` 确认本次为 userspace reboot（`firstLoad = false`）。
@@ -313,7 +313,7 @@ Boot Logo 横跨 App 渲染、文件落盘与 PID 1 帧缓冲绘制三个环节�
    - 同时，`launchdhook/src/roothider/roothider.m:356-364` 设置了硬性护栏：只要 PID 1 仍处于首载态（`gLaunchdHookFirstLoad == true`，即 Stage 12 未完成 userspace reboot），若 Relaxin App 进程退出后被重新启动，PID 1 会在 `roothide_launchd___posix_spawn_prehook` 中直接调用 `launchd_panic("reboot device due to jailbreak failure!")` 触发 `reboot_np(RB_QUICK | RB_PANIC, ...)`，强制整机重启以避免用户在不确定的半激活态中二次运行。
 4. **Userspace Reboot 已提交后的 `launchd` 侧失败兜底**：
    - 一旦 `jbctl` 执行 `reboot3(RB2_USERREBOOT)`，控制权彻底移交 PID 1 与 `boomerang`。
-   - 若 `boomerang` 自身在 `registeredPorts` 查找、`task_for_pid(1)`、`mach_ports_register`、原语交接或 `unrestrict`/`ensure_launchd_resumed` 中失败退出，或新 `launchd` 的 `boomerang_recover_primitives(false)` 返回非零错误（含热更新不兼容 `ENOTSUP`），`launchdhook_initialize()` 会调用 `abort_with_reason`（宏定义为 `launchd_panic`，即 `reboot_np(RB_QUICK | RB_PANIC, ...)` 后接 `brk #0x1234`），由内核 panic 重启设备回到干净未越狱态。
+   - 若 `boomerang` 自身在 `registeredPorts` 查找、`task_for_pid(1)`、`mach_ports_register`、原语交接中失败退出，旧 `launchd` 的 `wait_for_boomerang()` 会调用 `launchd_panic`；若新 `launchd` 的 `boomerang_recover_primitives(false)` 返回非零错误（含热更新不兼容 `ENOTSUP`），`launchdhook_initialize()` 会调用 `abort_with_reason`（宏定义为 `launchd_panic`，即 `reboot_np(RB_QUICK | RB_PANIC, ...)` 后接 `brk #0x1234`），由内核 panic 重启设备回到干净未越狱态。
    - 若 `trustcache_owner_start(false, ...)` 失败，则仅打错误日志继续初始化；但若 iOS 19+ 上 `hookd_provider_init()` 失败，同样立即触发 `launchd_panic`。
 
 ---
@@ -386,7 +386,7 @@ Boot Logo 横跨 App 渲染、文件落盘与 PID 1 帧缓冲绘制三个环节�
 | `iphone-cli-daemon` 重启后重建监听、更新 `instance` UUID、恢复网络配置集与虚拟触屏 | **源码实证确认** | `main.swift`、`GuestAPI.swift`、`DaemonNetwork.swift`、`DaemonTouchscreen.swift`、`apple-iphone-stop.c` 均清晰定义了重启后恢复路径。 |
 | `IOMobileFramebuffer` / `IOSurface` 具有 DCP (`A408`) 与 DisplayPipe v4 模拟接收端 | **源码实证确认** | `apple-dcp-vsync.c`、`apple-dcp-scanout.c`、`apple-displaypipe-v4.c`、`display_window.mm`。 |
 | `launchdhook` 绘制的 `bootlogo.jp2` 在具体目标 iOS 版本的虚拟 DCP/DisplayPipe 窗口上的实际视觉呈现（含暗/浅色、iPad 旋转与 `kIOReturnBadMedia` 缓存模式命中情况） | **待实测验证** | 取决于具体 iOS 版本 `IOMobileFramebuffer` 提交的 `IOSurface` 格式/stride 与 `apple-dcp` `swap_layout` 匹配细节，需在对应 VM 镜像运行 Stage 12 实景截屏确认。 |
-| `boomerang` + RootHide `unrestrict(1)` + `ensure_launchd_resumed()` 在各目标 iOS/SPTM/PPL VM 镜像上的端到端耗时与 `usbmux`/`vphone-touch` 断连恢复时延 | **待实测验证** | `unrestrict` 含 100ms 固定等待，不同 VM CPU 负载下 `launchd` 重建与 `jbctl internal startup` 耗时需实测记录。 |
+| `boomerang` + RootHide `unrestrict(1)` + `launchd_release_if_suspended()` 在各目标 iOS/SPTM/PPL VM 镜像上的端到端耗时与 `usbmux`/`vphone-touch` 断连恢复时延 | **待实测验证** | `unrestrict` 含 100ms 固定等待，不同 VM CPU 负载下 `launchd` 重建与 `jbctl internal startup` 耗时需实测记录。 |
 | `iphone-cli` `regular` preset 注入机制与 RelaxinBase RootHide `launchdhook`/`systemhook` 并存行为 | **待实测验证** | `GuestAPI+Bootstrap.swift:162-165` 注释指出 `iphone-cli` 的 `regular` preset 自身带加载器，而 RelaxinBase 目标 VM 镜像若启用完整越狱需核实二者是否互斥或分属不同 preset。 |
 
 ---
@@ -411,7 +411,8 @@ Boot Logo 横跨 App 渲染、文件落盘与 PID 1 帧缓冲绘制三个环节�
 | `Vendor/Dopamine/BaseBin/jbctl/src/main.m` | `40-41, 227-244, 357-359` | root 权限归一化、调用 `jbctl_wait_for_parent`、`reboot_userspace` 执行 `reboot3(RB2_USERREBOOT)` |
 | `Vendor/Dopamine/BaseBin/jbctl/src/wait_for_parent.c` | `10-43` | `jbctl_wait_for_parent`：`--waitfor <fd>` 发送 `ready=1`、阻塞等待 `release=1`、遇 EOF 返回 `ECANCELED` |
 | `Vendor/Dopamine/BaseBin/jbctl/src/internal.m` | `296-370` | `launchd_stash_port`（Stage 08 对比）与 `startup`（userspace reboot 后由 LaunchDaemon 触发的启动收尾） |
-| `Vendor/Dopamine/BaseBin/boomerang/src/main.c` | `8-115` | Boomerang 独立进程：`setsid()`、双向 `registeredPorts[2]` 接力、原语暂存/交还、`unrestrict(1, roothide_patch_proc, true)` 与 `ensure_launchd_resumed()` |
+| `Vendor/Dopamine/BaseBin/boomerang/src/main.c` | `8-115` | Boomerang 独立进程：`setsid()`、双向 `registeredPorts[2]` 接力、原语暂存/交还、`unrestrict(1, roothide_patch_proc, true)` 与恢复新 `launchd` 的定时器 |
+| `Vendor/Dopamine/BaseBin/boomerang/src/launchd_release.c` | 全文件 | `launchd_release_if_suspended()`：新 `launchd` 仍挂起时重新打标志并恢复；测试见 `DevKit/Helpers/check-launchd-release.c` |
 | `Vendor/Dopamine/BaseBin/launchdhook/src/boomerang.c` | `11-96` | `boomerang_stash_primitives()` 与 `boomerang_recover_primitives(bool firstRetrieval)` |
 | `Vendor/Dopamine/BaseBin/launchdhook/src/main.m` | `48-246` | `draw_boot_logo`、`exec_with_asl_disabled`、`sysctlbyname_hook("kern.willuserspacereboot")`、`launchdhook_initialize()` 跨重启检测与恢复总控 |
 | `Vendor/Dopamine/BaseBin/launchdhook/src/spawn_hook.c` | `41-176` | `terminate_backboardd`、`__posix_spawn_hook` 拦截 PID 1 自举重启（`gInEarlyBoot`、`hookd_provider_teardown`、`boomerang_stash_primitives`、卸载 `/System/Developer`、热更新、`environ` 传递）及 `free_boot_logo` 时机 |

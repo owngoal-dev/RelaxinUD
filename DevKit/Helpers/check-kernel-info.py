@@ -134,6 +134,16 @@ def test_passes():
             compile_c(forkfix_test, *forkfix_flags, *architecture, *forkfix_code)
             if subprocess.run([forkfix_test]).returncode != 0:
                 return False
+
+        release_test = Path(directory) / "launchd-release-test"
+        release_flags = [
+            "-fsanitize=address,undefined",
+            f"-I{include_dir}",
+            f"-I{ROOT / 'Vendor/Dopamine/BaseBin/boomerang/src'}",
+        ]
+        compile_c(release_test, *release_flags, ROOT / "DevKit/Helpers/check-launchd-release.c")
+        if subprocess.run([release_test]).returncode != 0:
+            return False
     return True
 
 

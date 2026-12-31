@@ -1,3 +1,5 @@
+#include "launchd_release.h"
+
 #include <libjailbreak/jbserver_boomerang.h>
 #include <libjailbreak/libjailbreak.h>
 #include <libjailbreak/log.h>
@@ -5,31 +7,6 @@
 #include <mach/mach.h>
 
 #include <libjailbreak/roothider.h>
-
-static kern_return_t ensure_launchd_resumed(void) {
-    task_t launchdTask = MACH_PORT_NULL;
-    kern_return_t status = task_for_pid(mach_task_self(), 1, &launchdTask);
-
-    mach_task_basic_info_data_t info = {0};
-    mach_msg_type_number_t infoCount = MACH_TASK_BASIC_INFO_COUNT;
-    if (status == KERN_SUCCESS)
-        status = task_info(launchdTask, MACH_TASK_BASIC_INFO, (task_info_t)&info, &infoCount);
-    if (status == KERN_SUCCESS && info.suspend_count == 1) {
-        status = task_resume(launchdTask);
-        infoCount = MACH_TASK_BASIC_INFO_COUNT;
-        if (status == KERN_SUCCESS)
-            status = task_info(launchdTask, MACH_TASK_BASIC_INFO, (task_info_t)&info, &infoCount);
-    }
-    if (status == KERN_SUCCESS && info.suspend_count != 0)
-        status = KERN_FAILURE;
-
-    if (launchdTask != MACH_PORT_NULL) {
-        kern_return_t deallocateStatus = mach_port_deallocate(mach_task_self(), launchdTask);
-        if (status == KERN_SUCCESS)
-            status = deallocateStatus;
-    }
-    return status;
-}
 
 int main(int argc, char *argv[]) {
     crashreporter_start();
@@ -98,17 +75,24 @@ int main(int argc, char *argv[]) {
     }
 
     /******************* RootHide specific **********************/
-    // Patch the new launchd process.
+    // Patch the new launchd process, which starts suspended, and let it run.
     int patchStatus = unrestrict(1, roothide_patch_proc, true);
-    if (patchStatus != 0) {
+    if (patchStatus != 0)
         JBLogError("boomerang launchd patch failed status=%d", patchStatus);
-        return patchStatus;
-    }
-    kern_return_t resumeStatus = ensure_launchd_resumed();
-    if (resumeStatus != KERN_SUCCESS) {
-        JBLogError("boomerang launchd resume failed status=%d", resumeStatus);
-        return resumeStatus;
-    }
+
+    // Nobody else resumes launchd. Look again until it asks for the primitives, whatever became of the first attempt.
+    dispatch_source_t releaseTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER,
+                                                            0,
+                                                            0,
+                                                            dispatch_get_main_queue());
+    dispatch_source_set_timer(releaseTimer,
+                              dispatch_time(DISPATCH_TIME_NOW, LAUNCHD_RELEASE_INTERVAL_MS * NSEC_PER_MSEC),
+                              LAUNCHD_RELEASE_INTERVAL_MS * NSEC_PER_MSEC,
+                              0);
+    dispatch_source_set_event_handler(releaseTimer, ^{
+        launchd_release_if_suspended();
+    });
+    dispatch_resume(releaseTimer);
     /******************* RootHide specific **********************/
 
     // Run the server so launchd can recover everything.
