@@ -137,6 +137,12 @@ if [[ "$RELAXIN_LEGACY_FRIDA_HOOKS" != 0 && "$RELAXIN_LEGACY_FRIDA_HOOKS" != 1 ]
     echo "error: RELAXIN_LEGACY_FRIDA_HOOKS must be 0 or 1" >&2
     exit 65
 fi
+# The Makefile of hookd reads this from the environment.
+export HOOKD_SKIP_CALLER_VERIFICATION="${HOOKD_SKIP_CALLER_VERIFICATION:-0}"
+if [[ "$HOOKD_SKIP_CALLER_VERIFICATION" != 0 && "$HOOKD_SKIP_CALLER_VERIFICATION" != 1 ]]; then
+    echo "error: HOOKD_SKIP_CALLER_VERIFICATION must be 0 or 1" >&2
+    exit 65
+fi
 
 calculate_basebin_input_fingerprint() {
     local relative_file
@@ -150,6 +156,7 @@ calculate_basebin_input_fingerprint() {
         printf 'basebin-debug=%s\n' "$BASEBIN_DEBUG"
         printf 'disable-full-physrw-a15-plus=%s\n' "$RELAXIN_DISABLE_A15_PLUS_FULL_PHYSRW"
         printf 'legacy-frida-hooks=%s\n' "$RELAXIN_LEGACY_FRIDA_HOOKS"
+        printf 'hookd-skip-caller-verification=%s\n' "$HOOKD_SKIP_CALLER_VERIFICATION"
 
         while IFS= read -r -d '' relative_file; do
             [[ -e "$ROOT_DIR/$relative_file" || -L "$ROOT_DIR/$relative_file" ]] || continue
