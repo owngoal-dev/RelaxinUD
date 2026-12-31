@@ -24,10 +24,6 @@ extension HomeView {
         }
     }
 
-    var softwareLicenseURL: URL? {
-        runtime.resourceBundle.url(forResource: "Licenses", withExtension: "txt")
-    }
-
     var kernelcacheExportURL: URL? {
         let stagedKernelcacheURL = runtime.dataDirectory.appendingPathComponent(
             "kernelcache",
@@ -69,18 +65,9 @@ extension HomeView {
     }
 
     func showSoftwareLicenseUnavailable() {
-        let message = String(
-            localized: "The software license file is missing.",
-            bundle: runtime.resourceBundle
-        )
-        AppLog.error(Self.self, message)
-        alert = Presentation.Alert(
-            title: String(
-                localized: "Software License Unavailable",
-                bundle: runtime.resourceBundle
-            ),
-            message: message
-        )
+        let text = RelaxinCredits.softwareLicenseUnavailable(in: runtime.resourceBundle)
+        AppLog.error(Self.self, text.message)
+        alert = Presentation.Alert(title: text.title, message: text.message)
     }
 
     func showKernelcacheUnavailable() {

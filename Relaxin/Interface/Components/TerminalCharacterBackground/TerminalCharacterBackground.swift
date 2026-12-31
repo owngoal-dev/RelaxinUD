@@ -40,35 +40,14 @@ private struct ActiveTerminalCharacterBackground: View {
         size: CGSize,
         phase: TimeInterval
     ) {
-        let rowHeight = Theme.fontSize * 1.45
-        let columnWidth = Theme.fontSize * 5
-        let rowCount = Int(size.height / rowHeight) + 3
-        let columnCount = Int(size.width / columnWidth) + 3
         let characters = context.resolve(
             Text(verbatim: "relaxin")
                 .font(Theme.font)
                 .foregroundColor(Theme.foreground)
         )
 
-        for row in 0 ..< rowCount {
-            for column in 0 ..< columnCount {
-                let x = CGFloat(column) * columnWidth - columnWidth
-                let y = CGFloat(row) * rowHeight - rowHeight
-                let normalizedX = x / max(size.width, 1) * 2 - 1
-                let normalizedY = y / max(size.height, 1) * 2 - 1
-                let radialDistance = hypot(normalizedX, normalizedY)
-                let horizontalWarp = sin(normalizedY * 7 + phase) * 7
-                let verticalWarp = sin(radialDistance * 8 - phase) * 10
-
-                context.draw(
-                    characters,
-                    at: CGPoint(
-                        x: x + horizontalWarp,
-                        y: y + verticalWarp
-                    ),
-                    anchor: .leading
-                )
-            }
+        TerminalCharacterPattern(size: size, phase: phase).forEachWord { point in
+            context.draw(characters, at: point, anchor: .leading)
         }
     }
 }

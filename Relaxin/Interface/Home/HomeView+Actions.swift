@@ -5,7 +5,6 @@
 //  Copyright © 2026 Relaxin contributors. All rights reserved.
 //
 
-import RelaxinEngine
 import SwiftUI
 import UIKit
 
@@ -24,20 +23,14 @@ extension HomeView {
         }
 
         let target = JailbreakTarget.current
-        var manifest: [RLXEngineManifestKey: String]
+        let manifest: EngineSession.Manifest
         do {
             manifest = try configuration.manifest(
                 for: target,
-                removesJailbreak: removesJailbreak
+                removesJailbreak: removesJailbreak,
+                bootLogoUsesDarkAppearance: bootLogoUsesDarkAppearance,
+                autorunConfiguration: autorunConfiguration
             )
-            manifest[.bootLogoDarkAppearanceKey] =
-                bootLogoUsesDarkAppearance ? "true" : "false"
-            if let autorunConfiguration, !removesJailbreak {
-                manifest[.skipInitialPromptsKey] = "true"
-                if let password = autorunConfiguration.password {
-                    manifest[.defaultPasswordKey] = password
-                }
-            }
         } catch {
             let message = if let confirmationError = error as? JailbreakTarget.ConfirmationError {
                 confirmationError.localizedDescription(in: runtime.resourceBundle)
