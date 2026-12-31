@@ -1465,6 +1465,7 @@ struct jbserver_domain gSystemwideDomain = {
 				{ .name = "caller-token", .type = JBS_TYPE_CALLER_TOKEN, .out = false },
 				{ .name = "fd", .type = JBS_TYPE_UINT64, .out = false },
 				{ .name = "siginfo", .type = JBS_TYPE_DATA, .out = false },
+				{ 0 }, // The length of siginfo, which has no name of its own.
 				{ 0 },
 			},
 		},
@@ -1504,6 +1505,7 @@ struct jbserver_domain gSystemwideDomain = {
 			.args = (jbserver_arg[]){
 				{ .name = "key", .type = JBS_TYPE_STRING, .out = false },
 				{ .name = "value", .type = JBS_TYPE_XPC_GENERIC, .out = true },
+				{ 0 },
 			},
 		},
 		// JBS_SYSTEMWIDE_PERSONA_FIX
@@ -1515,6 +1517,7 @@ struct jbserver_domain gSystemwideDomain = {
 				{ .name = "overwrite-uid", .type = JBS_TYPE_UINT64, .out = false },
 				{ .name = "overwrite-gid", .type = JBS_TYPE_UINT64, .out = false },
 				{ .name = "resume-child", .type = JBS_TYPE_BOOL, .out = false },
+				{ 0 },
 			},
 		},
 		{ 0 },
