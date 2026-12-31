@@ -7,6 +7,15 @@
 
 #import "RLXEngineError.h"
 
+#include <errno.h>
+
+int rlx_status_for_error(NSError *error) {
+    if ([error.domain isEqualToString:NSPOSIXErrorDomain] && error.code != 0) {
+        return (int)error.code;
+    }
+    return EIO;
+}
+
 @implementation RLXEngineError
 
 + (NSError *)errorWithCode:(RLXEngineErrorCode)code

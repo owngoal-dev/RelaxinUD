@@ -9,7 +9,7 @@
 
 #import <RelaxinPostJailbreak/RLXPostJailbreakExecution.h>
 
-#import "Bootstrap/RLXBootstrapFinalizer.h"
+#import "Bootstrap/RLXBundledPackages.h"
 #import "Engine/RLXCommand.h"
 #import "RLXActionRunner.h"
 
@@ -24,16 +24,15 @@ NSError *_Nullable RLXReinstallPackageManager(RLXEngineAction action,
     __block NSError *installationError = nil;
     int status = RLXPostJailbreakRunPrivileged(
         ^int {
-            installationError = [RLXBootstrapFinalizer installBundledPackageNamed:packageName
-                                                                   resourceBundle:resourceBundle];
+            installationError = [RLXBundledPackages installPackageNamed:packageName resourceBundle:resourceBundle];
             if (!installationError) {
-                installationError = [RLXBootstrapFinalizer writeIrisinRecommendationsWithResourceBundle:resourceBundle];
+                installationError = [RLXBundledPackages writeIrisinRecommendationsWithResourceBundle:resourceBundle];
                 if (installationError && failurePhase) {
                     *failurePhase = @"write_repos";
                 }
             }
             if (!installationError) {
-                installationError = [RLXBootstrapFinalizer writeIrisinBootstrapListWithResourceBundle:resourceBundle];
+                installationError = [RLXBundledPackages writeIrisinBootstrapListWithResourceBundle:resourceBundle];
                 if (installationError && failurePhase) {
                     *failurePhase = @"write_bootstrap_list";
                 }

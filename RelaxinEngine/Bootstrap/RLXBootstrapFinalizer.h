@@ -11,10 +11,6 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface RLXBootstrapFinalizer : NSObject
 
-+ (nullable NSError *)installBundledPackageNamed:(NSString *)name resourceBundle:(NSBundle *)resourceBundle;
-+ (nullable NSError *)writeIrisinRecommendationsWithResourceBundle:(NSBundle *)resourceBundle;
-+ (nullable NSError *)writeIrisinBootstrapListWithResourceBundle:(NSBundle *)resourceBundle;
-
 - (instancetype)initWithResourceBundle:(NSBundle *)resourceBundle
                  temporaryDirectoryURL:(NSURL *)temporaryDirectoryURL
                    skipsInitialPrompts:(BOOL)skipsInitialPrompts

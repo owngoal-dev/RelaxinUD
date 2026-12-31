@@ -6,12 +6,12 @@
 //
 
 #import "RLXBootstrapFinalizer.h"
-#import "RLXBootstrapPreparationError.h"
-#import "RLXDebianVersion.h"
+#import "RLXBootstrapFinalizationError.h"
+#import "RLXBootstrapRootScanner.h"
+#import "RLXBundledPackages.h"
+#import "RLXPackageDatabase.h"
 
-#import "Diagnostic/RLXEngineDiagnostic.h"
 #import "Engine/RLXCommand.h"
-#import "Engine/RLXEngine.h"
 #import "Engine/RLXEngineError.h"
 #import "Log/RLXEngineLog.h"
 
@@ -25,36 +25,11 @@
 #include <libjailbreak/jbroot.h>
 #include <libjailbreak/util.h>
 
-static const char *const RLXBootstrapFinalizationLogCategory = "BootstrapFinalization";
 static const NSInteger RLXBootstrapInstallVersion = 2;
 static NSString *const RLXPrepBootstrapPath = @"/prep_bootstrap.sh";
 
 static void rlx_log_finalization(NSString *message) {
     rlx_engine_log(RLX_ENGINE_LOG_INFO, RLXBootstrapFinalizationLogCategory, message.UTF8String);
-}
-
-static NSError *rlx_finalization_error(NSString *phase,
-                                       int status,
-                                       NSString *_Nullable detail,
-                                       NSError *_Nullable underlying) {
-    RLXEngineDiagnostic *diagnostic = [RLXEngineDiagnostic diagnostic];
-    [diagnostic appendPhase:phase];
-    [diagnostic appendStatus:status];
-    if (detail.length) {
-        [diagnostic appendRenderedDiagnostic:detail];
-    }
-    NSString *message = [NSString stringWithFormat:@"failed phase=%@ status=%s%@",
-                                                   phase,
-                                                   jbstatus_string(status),
-                                                   detail.length ? [NSString stringWithFormat:@" %@", detail] : @""];
-    rlx_engine_log(RLX_ENGINE_LOG_ERROR, RLXBootstrapFinalizationLogCategory, message.UTF8String);
-
-    return [RLXEngineError errorWithCode:RLXEngineErrorCodeBootstrapFinalizationFailed
-                             description:@"The bootstrap could not be finalized."
-                           failureReason:[NSString stringWithFormat:@"%@ failed: %s.", phase, jbstatus_string(status)]
-                      recoverySuggestion:@"Inspect the bootstrap finalization log before retrying."
-                              diagnostic:diagnostic
-                         underlyingError:underlying];
 }
 
 @interface RLXBootstrapFinalizer ()
@@ -68,69 +43,6 @@ static NSError *rlx_finalization_error(NSString *phase,
     NSURL *_temporaryDirectoryURL;
     BOOL _skipsInitialPrompts;
     NSString *_defaultPassword;
-}
-
-+ (nullable NSError *)writeIrisinManagedPlistNamed:(NSString *)resourceName
-                                    toRelativePath:(NSString *)relativePath
-                                       locatePhase:(NSString *)locatePhase
-                                         readPhase:(NSString *)readPhase
-                                        writePhase:(NSString *)writePhase
-                                        attrsPhase:(NSString *)attrsPhase
-                                    resourceBundle:(NSBundle *)resourceBundle {
-    NSString *destination = JBROOT_PATH(relativePath);
-    if (!destination) {
-        return rlx_finalization_error(locatePhase, ENOENT, nil, nil);
-    }
-    struct stat metadata = {0};
-    if (lstat(destination.fileSystemRepresentation, &metadata) != 0) {
-        return rlx_finalization_error(writePhase, errno ?: EIO, destination, nil);
-    }
-    if (!S_ISREG(metadata.st_mode)) {
-        return rlx_finalization_error(writePhase, EINVAL, destination, nil);
-    }
-
-    NSString *source = [resourceBundle pathForResource:resourceName ofType:@"plist"];
-    if (!source) {
-        return rlx_finalization_error(locatePhase, ENOENT, resourceName, nil);
-    }
-    NSError *underlying = nil;
-    NSData *data = [NSData dataWithContentsOfFile:source options:0 error:&underlying];
-    if (!data) {
-        return rlx_finalization_error(readPhase, rlx_status_for_error(underlying), source, underlying);
-    }
-    if (![data writeToFile:destination options:NSDataWritingAtomic error:&underlying]) {
-        return rlx_finalization_error(writePhase, rlx_status_for_error(underlying), destination, underlying);
-    }
-    if (![NSFileManager.defaultManager setAttributes:@{
-            NSFilePosixPermissions : @0644,
-            NSFileOwnerAccountID : @0,
-            NSFileGroupOwnerAccountID : @0,
-        }
-                                        ofItemAtPath:destination
-                                               error:&underlying]) {
-        return rlx_finalization_error(attrsPhase, rlx_status_for_error(underlying), destination, underlying);
-    }
-    return nil;
-}
-
-+ (nullable NSError *)writeIrisinRecommendationsWithResourceBundle:(NSBundle *)resourceBundle {
-    return [self writeIrisinManagedPlistNamed:@"irisin-default-list-managed"
-                               toRelativePath:@"/Applications/irisin.app/default-list-managed.plist"
-                                  locatePhase:@"locate_repos"
-                                    readPhase:@"read_repos"
-                                   writePhase:@"write_repos"
-                                   attrsPhase:@"set_repo_attrs"
-                               resourceBundle:resourceBundle];
-}
-
-+ (nullable NSError *)writeIrisinBootstrapListWithResourceBundle:(NSBundle *)resourceBundle {
-    return [self writeIrisinManagedPlistNamed:@"irisin-bootstrap-list-managed"
-                               toRelativePath:@"/Applications/irisin.app/bootstrap-list-managed.plist"
-                                  locatePhase:@"locate_bootstrap_list"
-                                    readPhase:@"read_bootstrap_list"
-                                   writePhase:@"write_bootstrap_list"
-                                   attrsPhase:@"set_bootstrap_list_attrs"
-                               resourceBundle:resourceBundle];
 }
 
 - (instancetype)initWithResourceBundle:(NSBundle *)resourceBundle
@@ -159,12 +71,12 @@ static NSError *rlx_finalization_error(NSString *phase,
     self.root = @(root);
 
     NSFileManager *fileManager = NSFileManager.defaultManager;
-    NSString *installedMarker = [self pathInRoot:@"/.installed_relaxin"];
+    NSString *installedMarker = [self pathInRoot:RLXInstalledMarker];
     BOOL firstFinalization = ![fileManager fileExistsAtPath:installedMarker];
     rlx_log_finalization(
         [NSString stringWithFormat:@"begin route=%@ root=%@", firstFinalization ? @"initial" : @"update", self.root]);
 
-    NSError *error = [self recordFirmwareVersion];
+    NSError *error = [RLXPackageDatabase recordFirmwareVersionInRoot:self.root];
     if (error) {
         return error;
     }
@@ -194,57 +106,14 @@ static NSError *rlx_finalization_error(NSString *phase,
     return nil;
 }
 
-/// Lists iOS as the installed package firmware, which others depend on. The package
-/// darwintools has a program for this, but Irisin has to be installed before it.
-- (nullable NSError *)recordFirmwareVersion {
-    NSDictionary *system = [NSDictionary
-        dictionaryWithContentsOfFile:@"/System/Library/CoreServices/SystemVersion.plist"];
-    NSString *version = system[@"ProductVersion"];
-    NSString *path = [self pathInRoot:@"/Library/dpkg/status"];
-    NSError *underlying = nil;
-    NSString *status = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:&underlying];
-    if (!version || !status) {
-        int code = version ? rlx_status_for_error(underlying) : ENOENT;
-        return rlx_finalization_error(@"read_firmware_version", code, path, underlying);
-    }
-
-    NSMutableString *updated = [NSMutableString string];
-    for (NSString *record in [status componentsSeparatedByString:@"\n\n"]) {
-        NSString *text = [record stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet];
-        if ([text hasPrefix:@"Package: firmware\n"]) {
-            if ([[text componentsSeparatedByString:@"\n"]
-                    containsObject:[@"Version: " stringByAppendingString:version]]) {
-                return nil;
-            }
-        } else if (text.length > 0) {
-            [updated appendFormat:@"%@\n\n", text];
-        }
-    }
-    [updated appendString:[@[
-                 @"Package: firmware",
-                 @"Essential: yes",
-                 @"Status: install ok installed",
-                 @"Priority: required",
-                 @"Section: System",
-                 @"Architecture: all",
-                 [@"Version: " stringByAppendingString:version],
-                 @"Description: iOS itself",
-                 @"\n",
-             ] componentsJoinedByString:@"\n"]];
-    if (![updated writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:&underlying]) {
-        return rlx_finalization_error(@"record_firmware_version", rlx_status_for_error(underlying), path, underlying);
-    }
-    return nil;
-}
-
 - (nullable NSError *)installPackageManager {
     rlx_log_finalization(@"phase=install_irisin begin");
-    NSError *error = [RLXBootstrapFinalizer installBundledPackageNamed:@"irisin" resourceBundle:_resourceBundle];
+    NSError *error = [RLXBundledPackages installPackageNamed:@"irisin" resourceBundle:_resourceBundle];
     if (!error) {
-        error = [RLXBootstrapFinalizer writeIrisinRecommendationsWithResourceBundle:_resourceBundle];
+        error = [RLXBundledPackages writeIrisinRecommendationsWithResourceBundle:_resourceBundle];
     }
     if (!error) {
-        error = [RLXBootstrapFinalizer writeIrisinBootstrapListWithResourceBundle:_resourceBundle];
+        error = [RLXBundledPackages writeIrisinBootstrapListWithResourceBundle:_resourceBundle];
     }
     if (error) {
         return error;
@@ -324,15 +193,16 @@ static NSError *rlx_finalization_error(NSString *phase,
 }
 
 - (nullable NSError *)updateBundledPackages {
-    BOOL installLibkrw = [self shouldInstallPackage:@"libkrw0-dopamine" bundledVersion:@"0:2.0.6:compat"];
-    BOOL installBasebinLink = [self shouldInstallPackage:@"dopamine-basebin-link" bundledVersion:@"1.0.0"];
+    BOOL installLibkrw = [RLXPackageDatabase shouldInstallPackage:@"libkrw0-dopamine" bundledVersion:@"0:2.0.6:compat"
+                                                           inRoot:self.root];
+    BOOL installBasebinLink = [RLXPackageDatabase shouldInstallPackage:@"dopamine-basebin-link" bundledVersion:@"1.0.0"
+                                                                inRoot:self.root];
 
     rlx_log_finalization([NSString
         stringWithFormat:@"phase=bundled_packages libkrw=%d basebin_link=%d", installLibkrw, installBasebinLink]);
 
     if (installLibkrw) {
-        NSError *error = [RLXBootstrapFinalizer installBundledPackageNamed:@"libkrw-relaxin"
-                                                            resourceBundle:_resourceBundle];
+        NSError *error = [RLXBundledPackages installPackageNamed:@"libkrw-relaxin" resourceBundle:_resourceBundle];
         if (error) {
             return error;
         }
@@ -352,8 +222,7 @@ static NSError *rlx_finalization_error(NSString *phase,
             }
         }
 
-        NSError *error = [RLXBootstrapFinalizer installBundledPackageNamed:@"basebin-link"
-                                                            resourceBundle:_resourceBundle];
+        NSError *error = [RLXBundledPackages installPackageNamed:@"basebin-link" resourceBundle:_resourceBundle];
         if (error) {
             return error;
         }
@@ -395,48 +264,6 @@ static NSError *rlx_finalization_error(NSString *phase,
         return rlx_finalization_error(@"remove_libroot_staging", rlx_status_for_error(underlying), nil, underlying);
     }
     return nil;
-}
-
-+ (nullable NSError *)installBundledPackageNamed:(NSString *)name resourceBundle:(NSBundle *)resourceBundle {
-    NSString *package = [resourceBundle pathForResource:name ofType:@"deb"];
-    if (!package) {
-        return rlx_finalization_error(@"locate_package", ENOENT, [NSString stringWithFormat:@"package=%@", name], nil);
-    }
-
-    NSString *output = nil;
-    int status = rlx_run_icli(@[ @"pkg", @"install", package ], &output);
-    if (status != 0) {
-        NSString *detail = [NSString stringWithFormat:@"package=%@\nicli_output=%@", name, output ?: @""];
-        return rlx_finalization_error(@"install_package", status, detail, nil);
-    }
-    return nil;
-}
-
-- (BOOL)shouldInstallPackage:(NSString *)identifier bundledVersion:(NSString *)bundledVersion {
-    NSString *statusPath = [self pathInRoot:@"/var/lib/dpkg/status"];
-    NSString *status = [NSString stringWithContentsOfFile:statusPath encoding:NSUTF8StringEncoding error:nil];
-    NSString *packageHeader = [NSString stringWithFormat:@"Package: %@\n", identifier];
-    for (NSString *packageInfo in [status componentsSeparatedByString:@"\n\n"]) {
-        if (![packageInfo hasPrefix:packageHeader]) {
-            continue;
-        }
-        NSString *installedVersion = nil;
-        BOOL isInstalled = NO;
-        for (NSString *line in [packageInfo componentsSeparatedByString:@"\n"]) {
-            if ([line hasPrefix:@"Version: "]) {
-                installedVersion = [line substringFromIndex:9];
-            } else if ([line hasPrefix:@"Status: "]) {
-                isInstalled = [line hasSuffix:@" ok installed"];
-            }
-        }
-        if (!isInstalled || !installedVersion) {
-            return YES;
-        }
-        int comparison = 0;
-        return !rlx_compare_debian_versions(installedVersion.UTF8String, bundledVersion.UTF8String, &comparison)
-            || comparison < 0;
-    }
-    return YES;
 }
 
 - (int)fixBootstrapSymlink:(NSString *)path {
