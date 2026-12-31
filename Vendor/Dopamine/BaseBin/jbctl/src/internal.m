@@ -80,69 +80,25 @@ static NSString *normalized_application_path(NSString *path) {
     if ([path hasPrefix:@"/private/var/"]) {
         path = [path substringFromIndex:@"/private".length];
     }
+    while (path.length > 1 && [path hasSuffix:@"/"]) {
+        path = [path substringToIndex:path.length - 1];
+    }
     return path;
 }
 
-static int unregister_applications(NSString *applicationsDirectory, NSUInteger *unregisteredCount) {
-    NSError *directoryError = nil;
-    NSArray<NSString *> *items = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:applicationsDirectory
-                                                                                     error:&directoryError];
-    if (!items) {
-        if ([directoryError.domain isEqualToString:NSCocoaErrorDomain]
-            && (directoryError.code == NSFileNoSuchFileError || directoryError.code == NSFileReadNoSuchFileError)) {
-            return 0;
-        }
-        printf("Failed to enumerate applications: %s\n", directoryError.localizedDescription.UTF8String);
-        return EIO;
+static BOOL is_direct_child_of_directory(NSString *normalizedPath, NSString *normalizedDirectory) {
+    if (normalizedPath.length == 0 || normalizedDirectory.length == 0) {
+        return NO;
     }
-    if (items.count == 0)
-        return 0;
-
-    NSMutableSet<NSString *> *applicationPaths = [NSMutableSet setWithCapacity:items.count];
-    for (NSString *item in items) {
-        NSString *path = [applicationsDirectory stringByAppendingPathComponent:item];
-        [applicationPaths addObject:normalized_application_path(path)];
+    NSString *prefix = [normalizedDirectory hasSuffix:@"/"]
+        ? normalizedDirectory
+        : [normalizedDirectory stringByAppendingString:@"/"];
+    if (![normalizedPath hasPrefix:prefix]) {
+        return NO;
     }
-
-    Class workspaceClass = NSClassFromString(@"LSApplicationWorkspace");
-    if (!workspaceClass || ![workspaceClass respondsToSelector:@selector(defaultWorkspace)]) {
-        return ENOSYS;
-    }
-
-    @try {
-        LSApplicationWorkspace *workspace = [workspaceClass defaultWorkspace];
-        if (![workspace respondsToSelector:@selector(allApplications)]
-            || ![workspace respondsToSelector:@selector(unregisterApplication:)]) {
-            return ENOSYS;
-        }
-
-        NSArray<LSApplicationProxy *> *applications = workspace.allApplications;
-        if (![applications isKindOfClass:NSArray.class])
-            return EIO;
-
-        int result = 0;
-        for (LSApplicationProxy *application in applications) {
-            NSURL *applicationURL = application.bundleURL;
-            NSString *applicationPath = normalized_application_path(applicationURL.path);
-            if (!applicationPath || ![applicationPaths containsObject:applicationPath]) {
-                continue;
-            }
-            if (![workspace unregisterApplication:applicationURL]) {
-                printf("Failed to unregister application: %s\n", applicationURL.path.fileSystemRepresentation);
-                result = EIO;
-                continue;
-            }
-            *unregisteredCount += 1;
-        }
-        return result;
-    } @catch (NSException *exception) {
-        printf("Failed to unregister applications: %s: %s\n", exception.name.UTF8String, exception.reason.UTF8String);
-        return EIO;
-    }
-}
-
-static void wait_after_application_unregistration(void) {
-    sleep(kApplicationUnregistrationSettleSeconds);
+    NSString *entry = [normalizedPath substringFromIndex:prefix.length];
+    return entry.length > 0 && ![entry containsString:@"/"] && ![entry isEqualToString:@"."]
+        && ![entry isEqualToString:@".."];
 }
 
 static BOOL is_jailbreak_brand(uint64_t value) {
@@ -166,17 +122,105 @@ static BOOL is_jailbreak_root_name(NSString *name) {
     return errno == 0 && end && *end == '\0' && is_jailbreak_brand(value);
 }
 
-static void unregister_jailbreak_root_applications(NSString *directory, NSUInteger *unregisteredCount) {
-    NSArray<NSString *> *items = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:directory error:nil];
-    for (NSString *item in items) {
-        if (!is_jailbreak_root_name(item))
-            continue;
+static BOOL is_jailbreak_root_application_path(NSString *normalizedPath, NSString *normalizedRootsDirectory) {
+    if (normalizedPath.length == 0 || normalizedRootsDirectory.length == 0) {
+        return NO;
+    }
+    NSString *prefix = [normalizedRootsDirectory hasSuffix:@"/"]
+        ? normalizedRootsDirectory
+        : [normalizedRootsDirectory stringByAppendingString:@"/"];
+    if (![normalizedPath hasPrefix:prefix]) {
+        return NO;
+    }
 
-        NSString *root = [directory stringByAppendingPathComponent:item];
-        int status = unregister_applications([root stringByAppendingPathComponent:@"Applications"], unregisteredCount);
-        if (status != 0) {
-            printf("Failed to unregister applications under %s (status: %d)\n", root.fileSystemRepresentation, status);
+    NSString *remainder = [normalizedPath substringFromIndex:prefix.length];
+    NSRange separator = [remainder rangeOfString:@"/"];
+    if (separator.location == NSNotFound || separator.location == 0) {
+        return NO;
+    }
+
+    NSString *rootName = [remainder substringToIndex:separator.location];
+    if (!is_jailbreak_root_name(rootName)) {
+        return NO;
+    }
+
+    NSString *subpath = [remainder substringFromIndex:separator.location + 1];
+    static NSString *const applicationsPrefix = @"Applications/";
+    if (![subpath hasPrefix:applicationsPrefix]) {
+        return NO;
+    }
+
+    NSString *entry = [subpath substringFromIndex:applicationsPrefix.length];
+    return entry.length > 0 && ![entry containsString:@"/"] && ![entry isEqualToString:@"."]
+        && ![entry isEqualToString:@".."];
+}
+
+static int unregister_matching_applications(BOOL (^matcher)(NSString *normalizedPath), NSUInteger *unregisteredCount) {
+    Class workspaceClass = NSClassFromString(@"LSApplicationWorkspace");
+    if (!workspaceClass || ![workspaceClass respondsToSelector:@selector(defaultWorkspace)]) {
+        return ENOSYS;
+    }
+
+    @try {
+        LSApplicationWorkspace *workspace = [workspaceClass defaultWorkspace];
+        if (![workspace respondsToSelector:@selector(allApplications)]
+            || ![workspace respondsToSelector:@selector(unregisterApplication:)]) {
+            return ENOSYS;
         }
+
+        NSArray<LSApplicationProxy *> *applications = workspace.allApplications;
+        if (![applications isKindOfClass:NSArray.class])
+            return EIO;
+
+        int result = 0;
+        for (LSApplicationProxy *application in applications) {
+            NSURL *applicationURL = application.bundleURL;
+            if (!applicationURL.isFileURL || applicationURL.path.length == 0) {
+                continue;
+            }
+            NSString *applicationPath = normalized_application_path(applicationURL.path);
+            if (!matcher(applicationPath)) {
+                continue;
+            }
+            if (![workspace unregisterApplication:applicationURL]) {
+                printf("Failed to unregister application: %s\n", applicationURL.path.fileSystemRepresentation);
+                result = EIO;
+                continue;
+            }
+            *unregisteredCount += 1;
+        }
+        return result;
+    } @catch (NSException *exception) {
+        printf("Failed to unregister applications: %s: %s\n", exception.name.UTF8String, exception.reason.UTF8String);
+        return EIO;
+    }
+}
+
+static int unregister_applications(NSString *applicationsDirectory, NSUInteger *unregisteredCount) {
+    NSString *normalizedTarget = normalized_application_path(applicationsDirectory);
+    if (normalizedTarget.length == 0) {
+        return EINVAL;
+    }
+    return unregister_matching_applications(
+        ^BOOL(NSString *normalizedPath) {
+            return is_direct_child_of_directory(normalizedPath, normalizedTarget);
+        },
+        unregisteredCount);
+}
+
+static void wait_after_application_unregistration(void) {
+    sleep(kApplicationUnregistrationSettleSeconds);
+}
+
+static void unregister_jailbreak_root_applications(NSString *directory, NSUInteger *unregisteredCount) {
+    NSString *normalizedDirectory = normalized_application_path(directory);
+    int status = unregister_matching_applications(
+        ^BOOL(NSString *normalizedPath) {
+            return is_jailbreak_root_application_path(normalizedPath, normalizedDirectory);
+        },
+        unregisteredCount);
+    if (status != 0) {
+        printf("Failed to unregister applications under %s (status: %d)\n", directory.fileSystemRepresentation, status);
     }
 }
 
@@ -321,6 +365,7 @@ int jbctl_handle_internal(const char *command, int argc, char *argv[]) {
 
         exec_cmd(JBROOT_PATH("/basebin/icli"), "sb", "uicache", NULL);
         fix_app_network(@[ @"wiki.qaq.irisin" ]);
+        return 0;
     }
     return -1;
 }

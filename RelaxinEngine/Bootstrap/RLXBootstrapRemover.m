@@ -19,9 +19,27 @@
 #include <libjailbreak/trustcache_runtime.h>
 #include <libjailbreak/util.h>
 
+#include <sys/stat.h>
 #include <unistd.h>
 
 static const unsigned int RLXApplicationUnregistrationSettleSeconds = 5;
+
+static NSString *rlx_jbctl_staging_parent_directory(void) {
+    RLXBootstrapRootScanner *scanner = [[RLXBootstrapRootScanner alloc] init];
+    NSArray<NSString *> *items = [NSFileManager.defaultManager contentsOfDirectoryAtPath:RLXPrimaryRootDirectory
+                                                                                   error:nil];
+    for (NSString *item in [items sortedArrayUsingSelector:@selector(compare:)]) {
+        if (![scanner rootName:item containsBrand:NULL]) {
+            continue;
+        }
+        NSString *candidate = [RLXPrimaryRootDirectory stringByAppendingPathComponent:item];
+        struct stat metadata = {0};
+        if (lstat(candidate.fileSystemRepresentation, &metadata) == 0 && S_ISDIR(metadata.st_mode)) {
+            return candidate;
+        }
+    }
+    return RLXPrimaryRootDirectory;
+}
 
 static void rlx_log_jailbreak_root_removal_failure(NSString *phase, NSString *path, NSError *error) {
     RLXEngineDiagnostic *diagnostic = [RLXEngineDiagnostic diagnosticWithStage:@"remove_bootstrap"];
@@ -91,8 +109,8 @@ static void rlx_reset_system_app_visibility(void) {
         NSArray<NSString *> *directories = rlx_jailbreak_application_directories_with_records();
         if (directories.count > 0) {
             NSString *stagedDirectory = nil;
-            NSString *root = directories.firstObject.stringByDeletingLastPathComponent;
-            int status = rlx_stage_jbctl(root, &stagedDirectory);
+            NSString *stagingParent = rlx_jbctl_staging_parent_directory();
+            int status = rlx_stage_jbctl(stagingParent, &stagedDirectory);
             if (status == 0)
                 status = rlx_trust_staged_jbctl(stagedDirectory, &restore);
             if (status == 0)

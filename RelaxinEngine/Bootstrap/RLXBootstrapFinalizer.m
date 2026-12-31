@@ -83,12 +83,37 @@ static void rlx_log_finalization(NSString *message) {
         return error;
     }
 
+    if (!firstFinalization) {
+        [self refreshJailbreakApplications];
+    }
+
     [[NSString stringWithFormat:@"%ld", (long)RLXBootstrapInstallVersion] writeToFile:installedMarker atomically:YES
                                                                              encoding:NSUTF8StringEncoding
                                                                                 error:nil];
 
     rlx_log_finalization(@"bootstrap finalization completed");
     return nil;
+}
+
+/// Refreshes LaunchServices registrations after the root brand was re-randomized so
+/// jailbreak apps point at the active root immediately after userspace reboot.
+- (void)refreshJailbreakApplications {
+    if ([NSFileManager.defaultManager fileExistsAtPath:[self pathInRoot:@"/.disable_auto_uicache"]]) {
+        rlx_log_finalization(@"phase=refresh_apps skipped");
+        return;
+    }
+
+    rlx_log_finalization(@"phase=refresh_apps begin");
+    NSString *output = nil;
+    int status = rlx_run_icli(@[ @"sb", @"uicache" ], &output);
+    if (status != 0) {
+        NSString *message = [NSString stringWithFormat:@"phase=refresh_apps status=%d output=%@; continuing",
+                                                       status,
+                                                       output ?: @""];
+        rlx_engine_log(RLX_ENGINE_LOG_WARNING, RLXBootstrapFinalizationLogCategory, message.UTF8String);
+        return;
+    }
+    rlx_log_finalization(@"phase=refresh_apps completed");
 }
 
 - (nullable NSError *)installPackageManager {
