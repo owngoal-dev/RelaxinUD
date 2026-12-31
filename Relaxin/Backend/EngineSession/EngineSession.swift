@@ -125,6 +125,10 @@ final class EngineSession: ObservableObject {
         postJailbreakSession.refreshAvailability()
     }
 
+    func restartDevice() async throws {
+        try await engine.restartDevice()
+    }
+
     func start(
         manifest: Manifest,
         onSuccess: @escaping () -> Void = {}

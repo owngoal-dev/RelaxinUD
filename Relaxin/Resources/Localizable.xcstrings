@@ -986,6 +986,88 @@
         }
       }
     },
+    "Exit" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خروج"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitter"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esci"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "終了"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "종료"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sair"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выйти"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thoát"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "退出"
+          }
+        }
+      }
+    },
     "Export Failed" : {
       "localizations" : {
         "ar" : {
@@ -1642,84 +1724,84 @@
         }
       }
     },
-    "Jailbreak removal is complete. Tap OK to close Relaxin." : {
+    "Jailbreak removal is complete. Restarting the device is recommended before continuing." : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "اكتملت إزالة الجيلبريك. اضغط «حسنًا» لإغلاق Relaxin."
+            "value" : "اكتملت إزالة الجيلبريك. يُنصح بإعادة تشغيل الجهاز قبل المتابعة."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Jailbreak-Entfernung ist abgeschlossen. Tippe auf „OK“, um Relaxin zu schließen."
+            "value" : "Die Jailbreak-Entfernung ist abgeschlossen. Es wird empfohlen, das Gerät neu zu starten, bevor du fortfährst."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jailbreak removal is complete. Tap OK to close Relaxin."
+            "value" : "Jailbreak removal is complete. Restarting the device is recommended before continuing."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La eliminación del jailbreak ha finalizado. Toca «Aceptar» para cerrar Relaxin."
+            "value" : "La eliminación del jailbreak ha finalizado. Se recomienda reiniciar el dispositivo antes de continuar."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La suppression du jailbreak est terminée. Touchez « OK » pour fermer Relaxin."
+            "value" : "La suppression du jailbreak est terminée. Il est recommandé de redémarrer l’appareil avant de continuer."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La rimozione del jailbreak è completa. Tocca OK per chiudere Relaxin."
+            "value" : "La rimozione del jailbreak è completa. Si consiglia di riavviare il dispositivo prima di continuare."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jailbreak環境の削除が完了しました。「OK」をタップしてRelaxinを閉じてください。"
+            "value" : "Jailbreak環境の削除が完了しました。続行する前にデバイスを再起動することをおすすめします。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "탈옥 제거가 완료되었습니다. “확인”을 탭하여 Relaxin을 종료하십시오."
+            "value" : "탈옥 제거가 완료되었습니다. 계속하기 전에 기기를 재시동하는 것이 좋습니다."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A remoção do jailbreak foi concluída. Toque em “OK” para fechar o Relaxin."
+            "value" : "A remoção do jailbreak foi concluída. É recomendável reiniciar o dispositivo antes de continuar."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Удаление джейлбрейка завершено. Нажмите «ОК», чтобы закрыть Relaxin."
+            "value" : "Удаление джейлбрейка завершено. Перед продолжением рекомендуется перезагрузить устройство."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quá trình gỡ bỏ Jailbreak đã hoàn tất. Chạm OK để đóng Relaxin."
+            "value" : "Quá trình gỡ bỏ Jailbreak đã hoàn tất. Bạn nên khởi động lại thiết bị trước khi tiếp tục."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "越狱移除流程已完成。轻点“好”以关闭 Relaxin。"
+            "value" : "越狱移除已完成。建议重启设备后再继续。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "越獄移除已完成。輕點「好」以關閉 Relaxin。"
+            "value" : "越獄移除已完成。建議重新啟動裝置後再繼續。"
           }
         }
       }
@@ -2868,6 +2950,88 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "短按音量鍵上下選擇，長按任一音量鍵確認…"
+          }
+        }
+      }
+    },
+    "Reboot" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إعادة التشغيل"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu starten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reboot"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reiniciar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redémarrer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riavvia"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再起動"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "재시동"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reiniciar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезагрузить"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khởi động lại"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重启"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新啟動"
           }
         }
       }

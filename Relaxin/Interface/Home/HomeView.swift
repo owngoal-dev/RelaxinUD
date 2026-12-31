@@ -162,16 +162,34 @@ struct HomeView: View {
                             }
                         }
                     ),
-                    presenting: alert
+                    presenting: alert,
+                    actions: alertActions
                 ) { alert in
-                    Button(String(localized: "OK", bundle: runtime.resourceBundle)) {
-                        if alert.kind == .suspendsApplication {
-                            suspendApplication()
-                        }
-                    }
-                } message: { alert in
                     Text(alert.message)
                 }
+        }
+    }
+
+    @ViewBuilder
+    private func alertActions(for alert: Presentation.Alert) -> some View {
+        switch alert.kind {
+        case .notice:
+            Button(String(localized: "OK", bundle: runtime.resourceBundle)) {}
+        case .suspendsApplication:
+            Button(String(localized: "OK", bundle: runtime.resourceBundle)) {
+                suspendApplication()
+            }
+        case .jailbreakRemovalComplete:
+            Button(
+                String(localized: "Exit", bundle: runtime.resourceBundle),
+                role: .cancel
+            ) {
+                suspendApplication()
+            }
+            Button(String(localized: "Reboot", bundle: runtime.resourceBundle)) {
+                restartDeviceAfterRemoval()
+            }
+            .keyboardShortcut(.defaultAction)
         }
     }
 

@@ -68,6 +68,24 @@ extension HomeView {
         )
     }
 
+    func restartDeviceAfterRemoval() {
+        Task {
+            do {
+                try await engineSession.restartDevice()
+            } catch {
+                AppLog.error(Self.self, "device restart failed: \(error.localizedDescription)")
+                alert = Presentation.Alert(
+                    title: String(
+                        localized: "Restart Device failed.",
+                        bundle: runtime.resourceBundle
+                    ),
+                    message: error.localizedDescription,
+                    kind: .suspendsApplication
+                )
+            }
+        }
+    }
+
     func suspendApplication() {
         UIApplication.shared.perform(NSSelectorFromString("suspend"))
     }

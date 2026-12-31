@@ -67,6 +67,9 @@ typedef void (^RLXEngineCompletionHandler)(NSError *_Nullable error);
           updateHandler:(nullable RLXEngineTaskUpdateHandler)updateHandler
              completion:(nullable RLXEngineCompletionHandler)completion NS_SWIFT_NAME(run(manifest:update:completion:));
 
+- (void)restartDeviceWithCompletion:(nullable RLXEngineCompletionHandler)completion
+    NS_SWIFT_NAME(restartDevice(completion:));
+
 @end
 
 NS_ASSUME_NONNULL_END

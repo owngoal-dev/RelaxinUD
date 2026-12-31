@@ -18,7 +18,6 @@ struct RootView: View {
         }
         .font(Theme.font)
         .dynamicTypeSize(.medium)
-        .tint(Theme.accent)
         .frame(minWidth: minSize?.width, minHeight: minSize?.height)
     }
 

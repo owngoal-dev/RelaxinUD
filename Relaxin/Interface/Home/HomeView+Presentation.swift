@@ -13,6 +13,7 @@ extension HomeView {
             enum Kind {
                 case notice
                 case suspendsApplication
+                case jailbreakRemovalComplete
             }
 
             let title: String
@@ -26,10 +27,10 @@ extension HomeView {
                         bundle: resourceBundle
                     ),
                     message: String(
-                        localized: "Jailbreak removal is complete. Tap OK to close Relaxin.",
+                        localized: "Jailbreak removal is complete. Restarting the device is recommended before continuing.",
                         bundle: resourceBundle
                     ),
-                    kind: .suspendsApplication
+                    kind: .jailbreakRemovalComplete
                 )
             }
         }
