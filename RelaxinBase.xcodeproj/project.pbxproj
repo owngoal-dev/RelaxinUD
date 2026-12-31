@@ -74,8 +74,8 @@
 			publicHeaders = (
 				BootLogo/RLXBootLogoWriter.h,
 				Controller/RLXPostJailbreakController.h,
-				Controller/RLXPostJailbreakLog.h,
 				Execution/RLXPostJailbreakExecution.h,
+				Log/RLXPostJailbreakLog.h,
 				RelaxinPostJailbreak.h,
 			);
 			target = 5BA5E0000000000000000016;

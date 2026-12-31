@@ -9,7 +9,8 @@
 
 #import "Actions/RLXPostJailbreakActionRunner.h"
 #import "Actions/RLXPostJailbreakActions.h"
-#import "RLXPostJailbreakLog.h"
+#import "Execution/RLXPostJailbreakExecution.h"
+#import "Log/RLXPostJailbreakLog.h"
 
 #include <dlfcn.h>
 #include <errno.h>
@@ -28,8 +29,6 @@ RLXPostJailbreakActionArgumentKey const RLXPostJailbreakActionArgumentBootLogoDa
 
 typedef char *(*RLXSystemHookGetJailbreakRoot)(void);
 
-static NSString *const RLXIDownloadDaemonPath = @"/basebin/LaunchDaemons/com.aapl.relaxin.idownloadd.plist";
-
 static NSString *_Nullable rlx_normalized_basebin_version(NSString *_Nullable version) {
     version = [version stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     return version.length > 0 ? version : nil;
@@ -41,19 +40,6 @@ static NSString *_Nullable rlx_installed_basebin_version(void) {
         return nil;
     NSString *version = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
     return rlx_normalized_basebin_version(version);
-}
-
-NSString *_Nullable RLXPostJailbreakInstalledIDownloadLabel(NSString *_Nullable *_Nullable daemonPathOut) {
-    NSString *path = JBROOT_PATH(RLXIDownloadDaemonPath);
-    NSDictionary *daemon = path ? [NSDictionary dictionaryWithContentsOfFile:path] : nil;
-    NSString *label = [daemon[@"Label"] isKindOfClass:NSString.class] ? daemon[@"Label"] : nil;
-    if (label.length == 0) {
-        return nil;
-    }
-    if (daemonPathOut) {
-        *daemonPathOut = path;
-    }
-    return label;
 }
 
 static void rlx_log_idownload_state(NSString *operation, NSString *_Nullable label, int status) {
@@ -214,19 +200,15 @@ static NSError *_Nullable rlx_execute_post_jailbreak_action(
     if (!safeModePath) {
         return;
     }
-    (void)RLXPostJailbreakRunAsEffectiveRoot(
+    (void)RLXPostJailbreakRunPrivileged(
         ^int {
-            return RLXPostJailbreakRunUnsandboxed(
-                ^int {
-                    if (enabled) {
-                        [NSFileManager.defaultManager removeItemAtPath:safeModePath error:nil];
-                    } else {
-                        [[NSData data] writeToFile:safeModePath atomically:YES];
-                    }
-                    setBasebinDependency(enabled);
-                    return 0;
-                },
-                NULL);
+            if (enabled) {
+                [NSFileManager.defaultManager removeItemAtPath:safeModePath error:nil];
+            } else {
+                [[NSData data] writeToFile:safeModePath atomically:YES];
+            }
+            setBasebinDependency(enabled);
+            return 0;
         },
         NULL);
 }
@@ -246,21 +228,17 @@ static NSError *_Nullable rlx_execute_post_jailbreak_action(
 
     __block BOOL enabled = NO;
     __block NSString *label = nil;
-    int status = RLXPostJailbreakRunAsEffectiveRoot(
+    int status = RLXPostJailbreakRunPrivileged(
         ^int {
-            return RLXPostJailbreakRunUnsandboxed(
-                ^int {
-                    label = RLXPostJailbreakInstalledIDownloadLabel(NULL);
-                    if (!label) {
-                        return ENOENT;
-                    }
-                    NSDictionary *disabledServices = [NSDictionary
-                        dictionaryWithContentsOfFile:@"/var/db/com.apple.xpc.launchd/disabled.plist"];
-                    NSNumber *disabled = disabledServices[label];
-                    enabled = disabled != nil && !disabled.boolValue;
-                    return 0;
-                },
-                NULL);
+            label = RLXPostJailbreakInstalledIDownloadLabel(NULL);
+            if (!label) {
+                return ENOENT;
+            }
+            NSDictionary *disabledServices = [NSDictionary
+                dictionaryWithContentsOfFile:@"/var/db/com.apple.xpc.launchd/disabled.plist"];
+            NSNumber *disabled = disabledServices[label];
+            enabled = disabled != nil && !disabled.boolValue;
+            return 0;
         },
         NULL);
     rlx_log_idownload_state(@"read", label, status);
@@ -273,29 +251,24 @@ static NSError *_Nullable rlx_execute_post_jailbreak_action(
     }
 
     __block NSString *label = nil;
-    int status = RLXPostJailbreakRunAsEffectiveRoot(
+    int status = RLXPostJailbreakRunPrivileged(
         ^int {
-            return RLXPostJailbreakRunUnsandboxed(
-                ^int {
-                    NSString *daemonPath = nil;
-                    label = RLXPostJailbreakInstalledIDownloadLabel(&daemonPath);
-                    const char *icliPath = JBROOT_PATH("/basebin/icli");
-                    if (!label || !daemonPath || !icliPath) {
-                        return ENOENT;
-                    }
+            NSString *daemonPath = nil;
+            label = RLXPostJailbreakInstalledIDownloadLabel(&daemonPath);
+            const char *icliPath = JBROOT_PATH("/basebin/icli");
+            if (!label || !daemonPath || !icliPath) {
+                return ENOENT;
+            }
 
-                    if (enabled) {
-                        int enableStatus = exec_cmd(icliPath, "svc", "enable", label.UTF8String, NULL);
-                        return enableStatus == 0
-                            ? exec_cmd(icliPath, "svc", "load", daemonPath.fileSystemRepresentation, NULL)
-                            : enableStatus;
-                    }
+            if (enabled) {
+                int enableStatus = exec_cmd(icliPath, "svc", "enable", label.UTF8String, NULL);
+                return enableStatus == 0 ? exec_cmd(icliPath, "svc", "load", daemonPath.fileSystemRepresentation, NULL)
+                                         : enableStatus;
+            }
 
-                    int unloadStatus = exec_cmd(icliPath, "svc", "unload", daemonPath.fileSystemRepresentation, NULL);
-                    int disableStatus = exec_cmd(icliPath, "svc", "disable", label.UTF8String, NULL);
-                    return unloadStatus != 0 ? unloadStatus : disableStatus;
-                },
-                NULL);
+            int unloadStatus = exec_cmd(icliPath, "svc", "unload", daemonPath.fileSystemRepresentation, NULL);
+            int disableStatus = exec_cmd(icliPath, "svc", "disable", label.UTF8String, NULL);
+            return unloadStatus != 0 ? unloadStatus : disableStatus;
         },
         NULL);
     rlx_log_idownload_state(enabled ? @"enable_load" : @"unload_disable", label, status);

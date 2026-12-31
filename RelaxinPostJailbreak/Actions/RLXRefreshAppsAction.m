@@ -7,7 +7,7 @@
 
 #import "RLXPostJailbreakActions.h"
 
-#import "RLXPostJailbreakActionRunner.h"
+#import "Execution/RLXPostJailbreakExecutionInternal.h"
 
 #include <errno.h>
 
@@ -15,23 +15,19 @@
 #include <libjailbreak/util.h>
 
 int RLXPostJailbreakRefreshApps(NSString *_Nullable __strong *_Nullable failurePhase) {
-    return RLXPostJailbreakRunAsEffectiveRoot(
+    return RLXPostJailbreakRunPrivileged(
         ^int {
-            return RLXPostJailbreakRunUnsandboxed(
-                ^int {
-                    const char *icliPath = JBROOT_PATH("/basebin/icli");
-                    if (!icliPath) {
-                        RLXPostJailbreakSetFailurePhase(failurePhase, @"icli_path");
-                        return ENOENT;
-                    }
+            const char *icliPath = JBROOT_PATH("/basebin/icli");
+            if (!icliPath) {
+                RLXPostJailbreakSetFailurePhase(failurePhase, @"icli_path");
+                return ENOENT;
+            }
 
-                    int status = exec_cmd(icliPath, "sb", "uicache", NULL);
-                    if (status != 0) {
-                        RLXPostJailbreakSetFailurePhase(failurePhase, @"uicache");
-                    }
-                    return status;
-                },
-                failurePhase);
+            int status = exec_cmd(icliPath, "sb", "uicache", NULL);
+            if (status != 0) {
+                RLXPostJailbreakSetFailurePhase(failurePhase, @"uicache");
+            }
+            return status;
         },
         failurePhase);
 }

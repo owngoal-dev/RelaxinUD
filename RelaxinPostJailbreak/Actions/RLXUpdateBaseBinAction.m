@@ -7,10 +7,9 @@
 
 #import "RLXPostJailbreakActions.h"
 
-#import "RLXPostJailbreakActionRunner.h"
+#import "Execution/RLXPostJailbreakExecutionInternal.h"
 
 #include <errno.h>
-#include <signal.h>
 
 #include <libjailbreak/jbroot.h>
 #include <libjailbreak/util.h>
@@ -22,37 +21,30 @@ int RLXPostJailbreakUpdateBaseBin(NSBundle *resourceBundle, NSString *_Nullable 
         return ENOENT;
     }
 
-    return RLXPostJailbreakRunAsEffectiveRoot(
+    return RLXPostJailbreakRunPrivileged(
         ^int {
-            return RLXPostJailbreakRunUnsandboxed(
-                ^int {
-                    const char *jbctlPath = JBROOT_PATH("/basebin/jbctl");
-                    if (!jbctlPath) {
-                        RLXPostJailbreakSetFailurePhase(failurePhase, @"basebin_update_helper_path");
-                        return ENOENT;
-                    }
+            const char *jbctlPath = JBROOT_PATH("/basebin/jbctl");
+            if (!jbctlPath) {
+                RLXPostJailbreakSetFailurePhase(failurePhase, @"basebin_update_helper_path");
+                return ENOENT;
+            }
 
-                    pid_t pid = -1;
-                    int spawnStatus = exec_cmd_suspended(&pid,
-                                                         jbctlPath,
-                                                         "update",
-                                                         "basebin",
-                                                         archivePath.fileSystemRepresentation,
-                                                         NULL);
-                    if (spawnStatus != 0) {
-                        RLXPostJailbreakSetFailurePhase(failurePhase, @"basebin_update_spawn");
-                        return spawnStatus;
-                    }
-                    if (kill(pid, SIGCONT) != 0) {
-                        int resumeStatus = errno ?: EIO;
-                        RLXPostJailbreakSetFailurePhase(failurePhase, @"basebin_update_resume");
-                        (void)kill(pid, SIGKILL);
-                        (void)cmd_wait_for_exit(pid);
-                        return resumeStatus;
-                    }
-                    return 0;
-                },
-                failurePhase);
+            pid_t pid = -1;
+            int spawnStatus = exec_cmd_suspended(&pid,
+                                                 jbctlPath,
+                                                 "update",
+                                                 "basebin",
+                                                 archivePath.fileSystemRepresentation,
+                                                 NULL);
+            if (spawnStatus != 0) {
+                RLXPostJailbreakSetFailurePhase(failurePhase, @"basebin_update_spawn");
+                return spawnStatus;
+            }
+            int resumeStatus = RLXPostJailbreakResumeSpawned(pid);
+            if (resumeStatus != 0) {
+                RLXPostJailbreakSetFailurePhase(failurePhase, @"basebin_update_resume");
+            }
+            return resumeStatus;
         },
         failurePhase);
 }

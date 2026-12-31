@@ -8,7 +8,6 @@
 #import <Foundation/Foundation.h>
 
 #import <RelaxinPostJailbreak/RLXPostJailbreakController.h>
-#import <RelaxinPostJailbreak/RLXPostJailbreakExecution.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -31,8 +30,6 @@ NSError *RLXPostJailbreakActionExecutionError(RLXPostJailbreakAction action,
 void RLXPostJailbreakCompleteAction(NSError *_Nullable error, RLXPostJailbreakCompletionHandler _Nullable completion);
 void RLXPostJailbreakLogActionResult(RLXPostJailbreakAction action, NSError *_Nullable error);
 void RLXPostJailbreakPublishActionOutput(NSString *message, RLXPostJailbreakOutputHandler _Nullable outputHandler);
-
-void RLXPostJailbreakSetFailurePhase(NSString *_Nullable __strong *_Nullable failurePhase, NSString *phase);
 
 #pragma GCC visibility pop
 

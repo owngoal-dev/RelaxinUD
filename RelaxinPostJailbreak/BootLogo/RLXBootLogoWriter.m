@@ -9,7 +9,7 @@
 
 #import <UIKit/UIKit.h>
 
-#import "Controller/RLXPostJailbreakLog.h"
+#import "Log/RLXPostJailbreakLog.h"
 #import "RLXBootLogoRenderer.h"
 
 #include <errno.h>
