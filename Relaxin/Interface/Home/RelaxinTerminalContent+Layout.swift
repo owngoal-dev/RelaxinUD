@@ -5,97 +5,59 @@
 //  Copyright © 2026 Relaxin contributors. All rights reserved.
 //
 
-import Foundation
+import UIKit
 
 extension RelaxinTerminalContent {
     private static let deviceKeyWidth = 8
-    static let dividerWidth = 25
+    private static let dividerWidth = 25
+    private static let markerWidth = 2
 
-    static func render(
-        _ line: TerminalOutputLine,
-        width: Int
-    ) -> [String] {
-        var prefix = switch line.status {
-        case .info, .running:
-            "● "
-        case .succeeded:
-            "✓ "
-        case .failed:
-            "× "
-        }
-        if let position = line.position, let count = line.count {
-            prefix += String(format: "%02d/%02d ", position, count)
-        }
-
-        let header = prefixedLines(
-            line.label,
-            firstPrefix: prefix,
-            continuationPrefix: String(repeating: " ", count: prefix.count),
-            width: width
+    static func commandLines(
+        prompt: String,
+        command: String,
+        output: [TerminalOutputLine]
+    ) -> [NSAttributedString] {
+        let commandLine = NSMutableAttributedString(
+            attributedString: TerminalStyle.accent("\(prompt)\t")
         )
-        let styledHeader = header.map {
-            switch line.status {
-            case .info:
-                TerminalStyle.dim($0)
-            case .running, .succeeded:
-                TerminalStyle.accent($0)
-            case .failed:
-                TerminalStyle.danger($0)
-            }
+        commandLine.append(TerminalStyle.plain(command))
+        var lines = [
+            TerminalStyle.plain(""),
+            TerminalStyle.indented(commandLine, toColumn: markerWidth),
+        ]
+        if !output.isEmpty {
+            lines.append(TerminalStyle.plain(""))
+            lines.append(contentsOf: output.flatMap(render))
         }
-        guard line.status == .running || line.status == .failed else {
-            return styledHeader
-        }
-
-        let details = line.details.map(compactDetail)
-        let styledDetails = details.enumerated().flatMap { index, detail in
-            let isLast = index == details.indices.last
-            let lines = prefixedLines(
-                detail,
-                firstPrefix: isLast ? "  └─ " : "  ├─ ",
-                continuationPrefix: isLast ? "     " : "  │  ",
-                width: width
-            )
-            return lines.map(TerminalStyle.dim)
-        }
-        return styledHeader + styledDetails
+        return lines
     }
 
-    private static func prefixedLines(
-        _ text: String,
-        firstPrefix: String,
-        continuationPrefix: String,
-        width: Int
-    ) -> [String] {
-        var remaining = text[...]
-        var prefix = firstPrefix
-        var lines: [String] = []
+    private static func render(_ line: TerminalOutputLine) -> [NSAttributedString] {
+        var heading = line.label
+        if let position = line.position, let count = line.count {
+            heading = String(format: "%02d/%02d ", position, count) + heading
+        }
+        let styledHeading = switch line.status {
+        case .info:
+            TerminalStyle.dim("●\t" + heading)
+        case .running:
+            TerminalStyle.accent("●\t" + heading)
+        case .succeeded:
+            TerminalStyle.accent("✓\t" + heading)
+        case .failed:
+            TerminalStyle.danger("×\t" + heading)
+        }
+        let lines = [TerminalStyle.indented(styledHeading, toColumn: markerWidth)]
+        guard line.status == .running || line.status == .failed else {
+            return lines
+        }
 
-        repeat {
-            let availableWidth = max(1, width - prefix.count)
-            let proposedEnd = remaining.index(
-                remaining.startIndex,
-                offsetBy: min(availableWidth, remaining.count)
+        return lines + line.details.enumerated().map { index, detail in
+            TerminalStyle.detail(
+                compactDetail(detail),
+                guide: index == line.details.indices.last ? .last : .branch
             )
-            var lineEnd = proposedEnd
-            if proposedEnd != remaining.endIndex {
-                let proposedLine = remaining[..<proposedEnd]
-                if let space = proposedLine.lastIndex(of: " "),
-                   space != remaining.startIndex
-                {
-                    lineEnd = space
-                }
-            }
-
-            lines.append(prefix + remaining[..<lineEnd])
-            remaining = remaining[lineEnd...]
-            while remaining.first == " " {
-                remaining = remaining.dropFirst()
-            }
-            prefix = continuationPrefix
-        } while !remaining.isEmpty
-
-        return lines
+        }
     }
 
     private static func compactDetail(_ detail: String) -> String {
@@ -105,9 +67,7 @@ extension RelaxinTerminalContent {
     static func baseLines(
         isJailbroken: Bool,
         resourceBundle: Bundle
-    ) -> [String] {
-        var lines = bannerLines(isJailbroken: isJailbroken, resourceBundle: resourceBundle)
-
+    ) -> [NSAttributedString] {
         let report: [(String, String)] = [
             ("os", DeviceInfo.os),
             ("host", DeviceInfo.host),
@@ -115,30 +75,37 @@ extension RelaxinTerminalContent {
             ("build", AppInfo.displayVersion(in: resourceBundle)),
             ("uptime", DeviceInfo.uptime),
         ]
-        for (key, value) in report {
-            let paddedKey = key.padding(toLength: deviceKeyWidth, withPad: " ", startingAt: 0)
-            lines.append(TerminalStyle.accent(paddedKey) + value)
+        let reportLines = report.map { key, value in
+            let line = NSMutableAttributedString(attributedString: TerminalStyle.accent("\(key)\t"))
+            line.append(TerminalStyle.plain(value))
+            return TerminalStyle.indented(line, toColumn: deviceKeyWidth)
         }
-
-        lines.append(TerminalStyle.dim(String(repeating: "─", count: dividerWidth)))
-        return lines
+        return bannerLines(isJailbroken: isJailbroken, resourceBundle: resourceBundle)
+            + reportLines
+            + [TerminalStyle.rule(columns: dividerWidth)]
     }
 
-    static func bannerLines(
+    private static func bannerLines(
         isJailbroken: Bool,
         resourceBundle: Bundle
-    ) -> [String] {
+    ) -> [NSAttributedString] {
         let bannerTop = "█▀█ █▀▀ █   ▄▀█ ▀▄▀ █ █▄ █"
         let bannerBottom = "█▀▄ ██▄ █▄▄ █▀█ █ █ █ █ ▀█"
-        let status = isJailbroken
-            ? TerminalStyle.danger("▄")
-            : TerminalStyle.accent("▄")
+        let bottomLine = NSMutableAttributedString(
+            attributedString: TerminalStyle.blocks(bannerBottom + " ")
+        )
+        bottomLine.append(
+            TerminalStyle.blocks(
+                "▄",
+                color: isJailbroken ? Theme.terminalDanger : Theme.terminalAccent
+            )
+        )
         return [
-            TerminalStyle.bold(bannerTop),
-            TerminalStyle.bold(bannerBottom) + " " + status,
-            "",
+            TerminalStyle.blocks(bannerTop),
+            bottomLine,
+            TerminalStyle.plain(""),
             TerminalStyle.dim("iOS \(AppInfo.minimumOSVersion(in: resourceBundle)) and later"),
-            TerminalStyle.dim(String(repeating: "─", count: dividerWidth)),
+            TerminalStyle.rule(columns: dividerWidth),
         ]
     }
 }

@@ -87,7 +87,7 @@ flowchart TD
 5. **放行载体提交 `reboot3(RB2_USERREBOOT)`**（`RLXUserspaceRebootTask.m:251-264`）
    - `rlx_release_userspace_reboot_handoff()` 向 `handoffDescriptor` 写入单字节 `release = 1` 并关闭描述符。
    - `jbctl` 解除阻塞、关闭 FD 3、调用 `jbclient_get_jbroot()`（非致命，仅填充 `gSystemInfo`），随后命中 `command == "reboot_userspace"` 分支执行 `reboot3(RB2_USERREBOOT)`（`0x2000000000000000llu`）。
-   - 宿主 `RLXUserspaceRebootTask` 返回 `nil`，主队列按正常路径收到完成回调（`HomeView+Actions.swift:64-67` 对非卸载分支直接返回，等待系统 userspace reboot 终止并重建用户态）。
+   - 宿主 `RLXUserspaceRebootTask` 返回 `nil`，主队列按正常路径收到完成回调（`HomeViewController+Actions.swift:62-65` 对非卸载分支直接返回，等待系统 userspace reboot 终止并重建用户态）。
 
 ### 2.2 跨越 Userspace Reboot 的 PID 1 与 Boomerang 协作时序
 
@@ -407,7 +407,7 @@ Boot Logo 横跨 App 渲染、文件落盘与 PID 1 帧缓冲绘制三个环节�
 | `RelaxinPostJailbreak/BootLogo/RLXBootLogoWriter.m` | `47-129` | `+writeBootLogoForDarkAppearance:resourceBundle:`：读取主屏原生分辨率/缩放、调用渲染器并写入 `<JBROOT>/basebin/bootlogo.jp2` |
 | `RelaxinPostJailbreak/BootLogo/RLXBootLogoRenderer.m` | `25-129` | `+jpeg2000DataWithMark:...`、`+renderBootLogoWithMark:...`、`+encodeJPEG2000:` |
 | `RelaxinPostJailbreak/Actions/RLXRestartUserspaceAction.m` | `19-52` | `RLXPostJailbreakRestartUserspace`：已越狱态手动重启入口（Boot Logo 非致命、`exec_cmd_suspended` + `SIGCONT`） |
-| `Relaxin/Interface/Home/HomeView+Actions.swift` | `28-33, 62-68` | App 侧经 `JailbreakConfiguration.manifest(…)` 写入 `bootLogoDarkAppearance` manifest 键并启动引擎会话 |
+| `Relaxin/Interface/Home/HomeViewController+Actions.swift` | `22-27, 60-66` | App 侧经 `JailbreakConfiguration.manifest(…)` 写入 `bootLogoDarkAppearance` manifest 键并启动引擎会话 |
 | `Vendor/Dopamine/BaseBin/jbctl/src/main.m` | `40-41, 227-244, 357-359` | root 权限归一化、调用 `jbctl_wait_for_parent`、`reboot_userspace` 执行 `reboot3(RB2_USERREBOOT)` |
 | `Vendor/Dopamine/BaseBin/jbctl/src/wait_for_parent.c` | `10-43` | `jbctl_wait_for_parent`：`--waitfor <fd>` 发送 `ready=1`、阻塞等待 `release=1`、遇 EOF 返回 `ECANCELED` |
 | `Vendor/Dopamine/BaseBin/jbctl/src/internal.m` | `261-333` | `launchd_stash_port`（Stage 08 对比）与 `startup`（userspace reboot 后由 LaunchDaemon 触发的启动收尾） |

@@ -187,7 +187,7 @@ sequenceDiagram
 
 **源码实证的架构现状**：通过全仓符号检索确认，`RLXKernelcacheStaging` 虽然经 Xcode 同步文件组（`PBXFileSystemSynchronizedRootGroup`）编入 `RelaxinEngine.framework`，但在当前代码库中**没有任何活跃调用方**。Stage 02 在命中系统路径或 App Bundle 时直接将原路径写入 `context.kernelcachePath`，仅网络下载路径会落盘到 `<dataDirectory>/kernelcache`。尽管如此，Stage 02 的目录扫描器（`RLXKernelCacheAcquisitionTask.m:136–137`）与 SPTM/TXM 运行时固件扫描器（`RLXRuntimeFirmwareExtraction.m:97–98`）均保留了对 `.next`、`.partial-` 与 `.identity.plist` 的过滤规则，保持与暂存文件命名规范的向后兼容。
 
-这一实现现状在 UI 层带来一个可观察行为：`Relaxin/Interface/Home/HomeView+Maintenance.swift`（第 27–34 行）的菜单导出功能 `kernelcacheExportURL` 固定检查 `runtime.dataDirectory/kernelcache` 是否可读。因此，若运行期间 Stage 02 命中了 `/private/preboot/.../kernelcache` 或 `Relaxin.app/kernelcache` 而未触发下载，且此前未向 `Documents/` 写入过 `kernelcache`，导出按钮将处于不可用状态（`canExportKernelcache == false`）。
+这一实现现状在 UI 层带来一个可观察行为：`Relaxin/Interface/Home/HomeViewController+Maintenance.swift`（第 27–35 行）的菜单导出功能 `kernelcacheExportURL` 固定检查 `runtime.dataDirectory/kernelcache` 是否可读。因此，若运行期间 Stage 02 命中了 `/private/preboot/.../kernelcache` 或 `Relaxin.app/kernelcache` 而未触发下载，且此前未向 `Documents/` 写入过 `kernelcache`，导出按钮将处于不可用状态（`canExportKernelcache == false`）。
 
 ### 3.2 `Vendor/libgrabkernel2` 的固件发现、身份匹配与摘要强校验
 
@@ -401,7 +401,7 @@ RelaxinBase 的目标运行环境是由宿主机提供物理内存读写与内�
 | `Vendor/Dopamine/BaseBin/XPF/src/decompress.c` | 94–146 | `kdecompress()`：IMG4/IM4P("krnl") DER 解析与 LZSS/LZFSE 解压（不含 KBAG 解密） |
 | `Relaxin/Resources/Relaxin.entitlements` | 1–32 | App 沙盒豁免与全文件访问权限声明（支撑源 1 访问 `/private/preboot/...`） |
 | `Relaxin/Resources/Info.plist` | 1–33 | `NSAllowsArbitraryLoads=true`（允许 HTTP Range CDN 访问）与 `UIFileSharingEnabled=true` |
-| `Relaxin/Interface/Home/HomeView+Maintenance.swift` | 27–34 | `kernelcacheExportURL`：仅当 `Documents/kernelcache` 存在且可读时开放导出 |
+| `Relaxin/Interface/Home/HomeViewController+Maintenance.swift` | 27–35 | `kernelcacheExportURL`：仅当 `Documents/kernelcache` 存在且可读时开放导出 |
 | `Relaxin/Backend/Utilities/RelaxinReset.swift` | 10–51 | 重置仅清理 Caches/tmp/Defaults，保留 `Documents/` |
 
 ### 6.2 `iphone-cli` VM 实证参考源码

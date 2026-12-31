@@ -5,105 +5,13 @@
 //  Copyright © 2026 Relaxin contributors. All rights reserved.
 //
 
-import SwiftUI
+import Foundation
 
-struct HomeContent<Action: Hashable>: View {
-    let terminalText: String
-    let terminalAccessibleLinks: [TerminalPresenter.AccessibleLink]
-    let rendersTerminalBackgroundActively: Bool
+/// What the home screen shows at one moment. A view controller makes it from its state.
+struct HomeContent<Action: Hashable> {
+    let terminalText: NSAttributedString
+    var rendersTerminalBackgroundActively = false
     let showsMenu: Bool
-    let menuItems: [OptionListItem<Action>]
-    let preferredMenuAction: Action?
-    let secondaryMenuActions: Set<Action>
-    let shareItems: [Action: URL]
-    let loadingMenuActions: Set<Action>
+    let menu: OptionListContent<Action>
     let isVolumeButtonInputEnabled: Bool
-    let onTerminalColumnCountChange: (Int) -> Void
-    let onSelectMenuItem: (Action) -> Void
-    var onTerminalLongPress: (() -> Void)?
-
-    var body: some View {
-        GeometryReader { geometry in
-            let expandableHeight = max(
-                0,
-                (geometry.size.height - HomeContentLayout.minimumMenuLayoutHeight) / 2
-            )
-
-            VStack(alignment: .leading, spacing: 0) {
-                if showsMenu {
-                    SwiftUI.Color.clear
-                        .frame(height: HomeContentLayout.minimumTopSpacing + expandableHeight)
-                } else {
-                    Spacer(minLength: HomeContentLayout.minimumTopSpacing)
-                }
-
-                TerminalPresenter(
-                    content: terminalText,
-                    accessibleLinks: terminalAccessibleLinks,
-                    onColumnCountChange: onTerminalColumnCountChange,
-                    onLongPress: onTerminalLongPress
-                )
-                .frame(
-                    maxWidth: .infinity,
-                    minHeight: HomeContentLayout.terminalHeight,
-                    maxHeight: showsMenu ? HomeContentLayout.terminalHeight : .infinity,
-                    alignment: .topLeading
-                )
-                .contentShape(Rectangle())
-
-                if showsMenu {
-                    ScrollViewReader { proxy in
-                        ScrollView {
-                            menu { action in
-                                proxy.scrollTo(action, anchor: .center)
-                            }
-                        }
-                        .frame(
-                            height: HomeContentLayout.minimumMenuViewportHeight + expandableHeight,
-                            alignment: .top
-                        )
-                        .basedOnSizeScrollBounceBehavior()
-                        .scrollIndicators(.hidden)
-                        .padding(.leading, -OptionListLayout.markerGutter)
-                        .id(menuItems.map(\.id))
-                    }
-
-                    SwiftUI.Color.clear
-                        .frame(height: HomeContentLayout.minimumBottomSpacing)
-                } else {
-                    Spacer(minLength: HomeContentLayout.minimumBottomSpacing)
-                }
-            }
-            .frame(maxWidth: 520, alignment: .leading)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        }
-        .padding(Theme.pagePadding)
-        .background {
-            ZStack {
-                Theme.background
-
-                TerminalCharacterBackground(
-                    rendersActively: rendersTerminalBackgroundActively
-                )
-                .opacity(0.05)
-            }
-            .ignoresSafeArea()
-        }
-    }
-
-    private func menu(
-        onSelectionChange: @escaping (Action) -> Void
-    ) -> some View {
-        OptionList(
-            entries: menuItems,
-            preferredSelection: preferredMenuAction,
-            secondaryActions: secondaryMenuActions,
-            shareItems: shareItems,
-            loadingActions: loadingMenuActions,
-            isVolumeButtonInputEnabled: isVolumeButtonInputEnabled,
-            onSelectionChange: onSelectionChange,
-            onSelect: onSelectMenuItem
-        )
-        .padding(.top, 36)
-    }
 }

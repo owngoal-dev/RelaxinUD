@@ -19,9 +19,9 @@
 `RLXEngineStageBootstrapRemoval` 是 RelaxinBase 引擎专为**非越狱态（未激活 RootHide 运行时）**设计的卸载收尾阶段。在 Relaxin 的双模式架构中，“移除越狱（Remove Jailbreak）”存在两条面向不同系统状态的执行路径：
 
 1. **未激活态 Removal 分支（本阶段，Engine Stage 01–05 + Stage 13）**
-   设备重启后尚未重新激活越狱运行时，或此前激活中止导致磁盘遗留 `.jbroot-*` 目录时，App 界面展示主页面（`HomeView`）。用户通过 `Maintenance Tools -> Remove Jailbreak -> Execute: Remove Jailbreak` 触发 `startEngine(removesJailbreak: true)`。此时进程运行在普通 App 沙盒内，无活跃的 `jailbreakd` 与 `systemhook.dylib`，也没有操作 `/var/containers/Bundle/Application/` 或注销系统级 App 记录的权限。因此必须先复用 Stage 01–05 完成目标确认、内核布局解析、内核访问获取（底层读写能力由 VM 直接提供）与本进程提权去沙盒，再进入 Stage 13 完成彻底清理，并在退出引擎前还原一切临时内核态变更，无需整机重启。
+   设备重启后尚未重新激活越狱运行时，或此前激活中止导致磁盘遗留 `.jbroot-*` 目录时，App 界面展示主页面（`HomeViewController`）。用户通过 `Maintenance Tools -> Remove Jailbreak -> Execute: Remove Jailbreak` 触发 `startEngine(removesJailbreak: true)`。此时进程运行在普通 App 沙盒内，无活跃的 `jailbreakd` 与 `systemhook.dylib`，也没有操作 `/var/containers/Bundle/Application/` 或注销系统级 App 记录的权限。因此必须先复用 Stage 01–05 完成目标确认、内核布局解析、内核访问获取（底层读写能力由 VM 直接提供）与本进程提权去沙盒，再进入 Stage 13 完成彻底清理，并在退出引擎前还原一切临时内核态变更，无需整机重启。
 2. **已激活态 Post-Jailbreak 通道（`RLXRemoveJailbreakAction.m`）**
-   当设备已处于活跃 RootHide 越狱态时，App 经 `RLXPostJailbreakController -isAvailable` 检测确认 `jbclient_roothide_jailbroken()` 且本进程带有 `CS_PLATFORM_BINARY`，界面切换为 `PostJailbreakHomeView`。用户通过 `Advanced Options -> Reset & Remove -> Remove Jailbreak` 调用 `RLXPostJailbreakRemove`：它不运行 `RLXEngine` 阶段流水线，而是通过 `RLXPostJailbreakRunPrivileged`（经 `jbclient_root_set_mac_label` 临时去沙盒）直接拉起已安装的 `JBROOT_PATH("/basebin/jbctl") internal remove_jailbreak`，由 `jbctl` 完成注销、重置可见性、删除所有主/副 `.jbroot-*` 目录并立即调用 `reboot3(RB2_FULLREBOOT, 0)` 执行整机重启。
+   当设备已处于活跃 RootHide 越狱态时，App 经 `RLXPostJailbreakController -isAvailable` 检测确认 `jbclient_roothide_jailbroken()` 且本进程带有 `CS_PLATFORM_BINARY`，界面切换为 `PostJailbreakHomeViewController`。用户通过 `Advanced Options -> Reset & Remove -> Remove Jailbreak` 调用 `RLXPostJailbreakRemove`：它不运行 `RLXEngine` 阶段流水线，而是通过 `RLXPostJailbreakRunPrivileged`（经 `jbclient_root_set_mac_label` 临时去沙盒）直接拉起已安装的 `JBROOT_PATH("/basebin/jbctl") internal remove_jailbreak`，由 `jbctl` 完成注销、重置可见性、删除所有主/副 `.jbroot-*` 目录并立即调用 `reboot3(RB2_FULLREBOOT, 0)` 执行整机重启。
 
 ### 1.1 分支切换逻辑（`RLXEngineStageRegistry`）
 
@@ -47,7 +47,7 @@
 
 ```mermaid
 flowchart TD
-    A["HomeView 确认 Remove Jailbreak\n构造 Manifest: removeJailbreakEnabled=true"] --> B["RLXEngineStageRegistry tasksForContext:\n筛选 RLXEngineStageBranchRemoval (共 6 步)"]
+    A["HomeViewController 确认 Remove Jailbreak\n构造 Manifest: removeJailbreakEnabled=true"] --> B["RLXEngineStageRegistry tasksForContext:\n筛选 RLXEngineStageBranchRemoval (共 6 步)"]
     B --> C["RLXEngineTaskQueue 串行执行 Stage 01-05\n目标确认 / 缓存布局 / 内核访问 / 进程提权去沙盒"]
     C --> D["Stage 13 (6/6): RLXBootstrapRemovalTask -execute"]
     D --> E["RLXBootstrapRemover\nremoveBootstrapReportingRestoreFailure:"]
@@ -79,13 +79,13 @@ flowchart TD
 
     N --> P["RLXEngineTaskQueue 收尾:\nfinalizeKernelAccess + discardKernelAccess"]
     O --> P
-    P --> Q["HomeView 回调:\n成功弹出完成提示并挂起 App / 失败展示 Failure Report"]
+    P --> Q["HomeViewController 回调:\n成功弹出完成提示并挂起 App / 失败展示 Failure Report"]
 ```
 
 ### 2.2 按代码执行顺序逐步拆解
 
-#### 步骤 1：App 入口与引擎调度（`HomeView+Actions.swift` → `RLXEngine.m` → `RLXEngineTaskQueue.m`）
-1. 用户在未激活态 `HomeView` 选择 `Maintenance Tools -> Remove Jailbreak -> Execute: Remove Jailbreak`，触发 `startEngine(removesJailbreak: true)`。
+#### 步骤 1：App 入口与引擎调度（`HomeViewController+Actions.swift` → `RLXEngine.m` → `RLXEngineTaskQueue.m`）
+1. 用户在未激活态 `HomeViewController` 选择 `Maintenance Tools -> Remove Jailbreak -> Execute: Remove Jailbreak`，触发 `startEngine(removesJailbreak: true)`。
 2. `JailbreakConfiguration.manifest(for:removesJailbreak:)` 将 `RLXEngineManifestRemoveJailbreakEnabledKey` 设为 `"true"`；同时不启用 autorun 自动密码参数（`!removesJailbreak` 守卫）。
 3. `EngineSession.start(...)` 获取 `IdleTimerLease` 防锁屏并申请 `UIBackgroundTaskIdentifier`（`com.aapl.relaxin.engine`），随后调用 `RLXEngine -runWithManifest:updateHandler:completion:`。
 4. `RLXEngineStageRegistry` 产出 6 个任务并在 `RLXEngineTaskQueue` 串行队列（`com.aapl.relaxin.engine.tasks`）依次执行。Stage 01–05 成功后，当前进程已具备 VM 提供的活跃内核访问能力以及 root + 去沙盒权限，进入位置 `[6/6]` 的 `RLXBootstrapRemovalTask`。
@@ -131,9 +131,9 @@ flowchart TD
 2. 调用 `trustcache_bootstrap_restore_dispose(restore)` 释放用户态快照内存。
 3. 若 `status != 0`：置 `*restoreFailureOut = YES`，返回封装了 `jbstatus_errno(status)` 的 `NSPOSIXErrorDomain` 错误。`RLXBootstrapRemovalTask` 据此构建 `RLXEngineErrorCodeBootstrapRemovalFailed` 并附加 `kernel_state_may_be_dirty=true`。
 
-#### 步骤 7：引擎级收尾与 UI 完成态（`RLXEngineTaskQueue.m` → `HomeView+Actions.swift`）
+#### 步骤 7：引擎级收尾与 UI 完成态（`RLXEngineTaskQueue.m` → `HomeViewController+Actions.swift`）
 1. `RLXEngineTaskQueue` 在任务循环结束后必定调用 `errorByFinalizingKernelAccessForContext:error:`，触发 `[context.kernelAccess finalizeAccess]`（调用 `kernel_access_deinit()` 关闭 VM 内核访问句柄并释放资源）及 `[context discardKernelAccess]`。
-2. 若无错误：`EngineSession` 刷新 `postJailbreakSession` 可用性（应为不可用），置 `phase = .finished`，回调 `onSuccess()`；`HomeView` 弹出 `Alert.jailbreakRemovalComplete`（`"Jailbreak removal is complete. Tap OK to close Relaxin."`），用户点击 OK 后调用 `suspendApplication()` 挂起应用，**无需整机重启**。
+2. 若无错误：`EngineSession` 刷新 `postJailbreakSession` 可用性（应为不可用），置 `phase = .finished`，回调 `onSuccess()`；`HomeViewController` 弹出 `Alert.jailbreakRemovalComplete`（`"Jailbreak removal is complete. Tap OK to close Relaxin."`），用户点击 OK 后调用 `suspendApplication()` 挂起应用，**无需整机重启**。
 
 ### 2.3 iOS 18.4+ 可逆卸载协作时序图
 
@@ -297,7 +297,7 @@ Stage 06 在引导时会将 `com.apple.springboard` 偏好中的 `SBShowNonDefau
 | 对比维度 | 未激活态 Removal 分支（Stage 01–05 + Stage 13） | 已激活态 Post-Jailbreak 通道（`RLXRemoveJailbreakAction.m`） |
 | :--- | :--- | :--- |
 | **适用系统状态** | 设备重启后未越狱态，或先前越狱中断留下残留目录 | RootHide 运行时已激活（`jbclient_roothide_jailbroken() == true` 且本进程含 `CS_PLATFORM_BINARY`） |
-| **UI 入口** | `HomeView`: `Maintenance Tools -> Remove Jailbreak` | `PostJailbreakHomeView`: `Advanced Options -> Reset & Remove -> Remove Jailbreak` |
+| **UI 入口** | `HomeViewController`: `Maintenance Tools -> Remove Jailbreak` | `PostJailbreakHomeViewController`: `Advanced Options -> Reset & Remove -> Remove Jailbreak` |
 | **调度引擎** | `RLXEngine`（Manifest `removeJailbreakEnabled="true"`）经 `RLXEngineStageRegistry` 构造 6 步任务队列 | `RLXPostJailbreakController -performAction:RLXPostJailbreakActionRemoveJailbreak`（也可经 `RLXEngine+Actions` 委托转入），串行队列 `com.aapl.relaxin.post-jailbreak.actions` |
 | **前置依赖与提权方式** | 必须先运行 Stage 01–05 获取内核访问并将当前 App 进程提权去沙盒 | 依赖已运行的 `jailbreakd`；通过 `RLXPostJailbreakLoadRoot` 加载 `jbroot`，再通过 `seteuid(0)/setegid(0)` 与 `jbclient_root_set_mac_label(1, UINT64_MAX, &orig)` 临时提权去沙盒 |
 | **核心执行者** | 引擎进程内的 `RLXBootstrapRemover`（iOS 18.4+ 仅在需要注销 App 时临时提取并运行 `jbctl`） | 直接 `exec_cmd_nowait` 启动已安装的 `JBROOT_PATH("/basebin/jbctl") internal remove_jailbreak` |
@@ -430,7 +430,7 @@ Stage 13 刻意将“磁盘/用户态清理故障”与“内核态信任缓存�
 | `Vendor/Dopamine/BaseBin/jbctl/entitlements.plist` | L1–L67 | `jbctl` 携带的 LaunchServices、`installcoordinationd` 与容器存储私有授权清单 |
 | `RelaxinPostJailbreak/Actions/RLXRemoveJailbreakAction.m` | L1–L40 | `RLXPostJailbreakRemove`：已激活越狱态移除入口，以 `RLXPostJailbreakRunPrivileged` 调起已安装 `jbctl` |
 | `RelaxinPostJailbreak/Execution/RLXPostJailbreakExecution.m` & `Controller/RLXPostJailbreakController.m` | L62–L135 / L138–L165 | 已激活态可用性判定（`isAvailable`）、有效 root 切换及经 `jbclient_root_set_mac_label` 临时去沙盒机制 |
-| `Relaxin/Backend/JailbreakConfiguration/JailbreakConfiguration.swift` & `Interface/Home/HomeView+Actions.swift` | L72–L83 / L13–L80 | 未激活态 Removal Manifest 构造、引擎启动及成功后弹窗挂起应用流程 |
+| `Relaxin/Backend/JailbreakConfiguration/JailbreakConfiguration.swift` & `Interface/Home/HomeViewController+Actions.swift` | L72–L83 / L11–L67 | 未激活态 Removal Manifest 构造、引擎启动及成功后弹窗挂起应用流程 |
 | `Relaxin/Backend/EngineSession/EngineSession.swift` & `+FailureReport.swift` | L121–L179 / L1–L69 | 后台执行断言租约、错误聚合与 `STOP CODE RLX_ENGINE_14` 失败报告格式化 |
 | `iphone-cli/Guest/Sources/IPhoneGuestProtocol/GuestBootstrap.swift` | L10–L80 | VM 包环境布局定义（含 `.jbroot-000114514191980C` 固定品牌路径与 `/var/jb`）及 `linkPrograms` |
 | `iphone-cli/Guest/Sources/IPhoneCLIDaemon/GuestAPI+Bootstrap.swift` | L16–L62, L229–L242 | VM 守护进程 `bootstrap.uninstall` 与 `removeBootstrap` 实现（停监控、卸服务、注销应用、删目录、可选重启） |

@@ -50,18 +50,17 @@ Relaxin 将目标确认拆分为两道串联防线：
 
 ### 2.1 跨层调用时序
 
-App 层所有触发引擎运行的入口均收敛至 `HomeView.startEngine(removesJailbreak:autorunConfiguration:)`（`Relaxin/Interface/Home/HomeView+Actions.swift`）：
+App 层所有触发引擎运行的入口均收敛至 `HomeViewController.startEngine(removesJailbreak:)`（`Relaxin/Interface/Home/HomeViewController+Actions.swift`）：
 
-1. 主界面手动点击越狱（`HomeView+Menu.swift:52`）
-2. 维护/确认界面手动点击移除越狱（`HomeView+Menu.swift:82`）
-3. 主屏幕快捷方式 `com.aapl.relaxin.jailbreak`（`HomeView.swift:256`）
-4. 自动运行：环境变量 `RELAXIN_AUTORUN_JAILBREAK`（`"1"` 越狱 / `"2"` 预移除，`HomeView.swift:216,222`）或 `autorun.json` / `autorun` 倒计时（`HomeView.swift:272`）
+1. 主界面手动点击越狱（`HomeViewController+Menu.swift:52`）
+2. 维护/确认界面手动点击移除越狱（`HomeViewController+Menu.swift:82`）
+3. 主屏幕快捷方式 `com.aapl.relaxin.jailbreak`（`HomeViewController.swift:166`）
 
 完整的跨层交互时序如下：
 
 ```mermaid
 sequenceDiagram
-    participant App as "RelaxinApp / HomeView"
+    participant App as "AppDelegate / HomeViewController"
     participant Cfg as "JailbreakConfiguration / JailbreakTarget"
     participant Sess as "EngineSession"
     participant Eng as "RLXEngine / RLXEngineStageRegistry"
@@ -70,7 +69,7 @@ sequenceDiagram
     participant XNU as "XNU Kernel (uname / sysctl)"
     participant T2 as "Stage 02 (RLXKernelCacheAcquisitionTask)"
 
-    Note over App: "进程启动时 RelaxinApp.init() 访问 JailbreakTarget.current 并固化静态快照"
+    Note over App: "进程启动时 AppDelegate 访问 JailbreakTarget.current 并固化静态快照"
     App->>Cfg: "configuration.manifest(for: JailbreakTarget.current, removesJailbreak:)"
     Cfg->>Cfg: "target.confirmedManifest() 检查 deviceIdentifier / cpuFamily / osBuild"
     alt "预检失败（缺失字段）"
@@ -139,15 +138,15 @@ flowchart TD
 
 #### Step A：App 侧静态快照采集与 manifest 构造
 
-1. 应用初始化时，`RelaxinApp.init()`（`Relaxin/Application/RelaxinApp.swift:32`）即调用 `JailbreakTarget.current.logDescription`，触发 Swift `static let` 的一次性懒加载，从 `DeviceInfo` 读取并缓存以下 4 项值（`Relaxin/Backend/Environment/DeviceInfo.swift`）：
+1. 应用初始化时，`AppDelegate.application(_:willFinishLaunchingWithOptions:)`（`Relaxin/Application/AppDelegate.swift:30`）即调用 `JailbreakTarget.current.logDescription`，触发 Swift `static let` 的一次性懒加载，从 `DeviceInfo` 读取并缓存以下 4 项值（`Relaxin/Backend/Environment/DeviceInfo.swift`）：
    - `DeviceInfo.modelIdentifier`：调用 `uname(&systemInfo)`，按首个 `\0` 截断并解码 `systemInfo.machine`。
    - `DeviceInfo.cpuFamily`：调用 `sysctlbyname("hw.cpufamily", &value, &size, nil, 0)`，要求返回值 `0` 且 `size == 4`。
    - `DeviceInfo.osVersion`：调用 `sysctlString(named: "kern.osproductversion")`，返回 `nil` 时回退到 `ProcessInfo.processInfo.operatingSystemVersion`。
    - `DeviceInfo.osBuild`：调用 `sysctlString(named: "kern.osversion")`。
-2. 当用户或自动流程调用 `HomeView.startEngine(removesJailbreak:autorunConfiguration:)` 时（`HomeView+Actions.swift:26-40`），通过 `configuration.manifest(for: target, removesJailbreak:)` 调用 `target.confirmedManifest()`（`JailbreakConfiguration.swift:87-104`）：
+2. 当用户调用 `HomeViewController.startEngine(removesJailbreak:)` 时（`HomeViewController+Actions.swift:22-27`），通过 `configuration.manifest(for: target, removesJailbreak:)` 调用 `target.confirmedManifest()`（`JailbreakConfiguration.swift:87-104`）：
    - 校验 `!deviceIdentifier.isEmpty`、`cpuFamily != nil`、`osBuild != nil && !osBuild.isEmpty`；任一失败即抛出 `JailbreakTarget.ConfirmationError`。
    - 格式化 `cpuFamily` 为 `String(format: "0x%08X", cpuFamily)`，写入 4 个目标身份键：`.targetDeviceIdentifierKey`、`.targetCPUFamilyKey`、`.targetOSVersionKey`、`.targetOSBuildKey`。
-   - 继续合并配置键：`tweakInjectionEnabled`、`appJITEnabled`、`idownloadEnabled`、`jetsamMultiplier`、`removeJailbreakEnabled`，随后由 `HomeView+Actions.swift` 补充 `bootLogoDarkAppearance` 及（自动运行非移除模式下）`skipInitialPrompts` 与 `defaultPassword`。
+   - 继续合并配置键：`tweakInjectionEnabled`、`appJITEnabled`、`idownloadEnabled`、`jetsamMultiplier`、`removeJailbreakEnabled`，以及由 `HomeViewController+Actions.swift` 传入的 `bootLogoDarkAppearance`。
 3. 预检通过后，App 层打印 `"target confirmed \(target.logDescription)"`，切换至 `.engine` 界面，并通过 `EngineSession.start(manifest:)` 申请屏幕常亮租约 `IdleTimerLease`、后台执行任务 `EngineBackgroundTaskLease`（`com.aapl.relaxin.engine`），绑定 `AppLog.setEngineOutputHandler`，最终调用 `engine.run(manifest:update:completion:)`。
 
 #### Step B：引擎初始化、分支装配与串行队列派发
@@ -282,7 +281,7 @@ return value;
 
 #### Gate 1：App 侧预检失败（未进入 `RLXEngine`）
 
-触发位置：`Relaxin/Backend/JailbreakConfiguration/JailbreakConfiguration.swift:97-113`、`Relaxin/Interface/Home/HomeView+Actions.swift:34-48`。
+触发位置：`Relaxin/Backend/JailbreakConfiguration/JailbreakConfiguration.swift:97-113`、`Relaxin/Interface/Home/HomeViewController+Actions.swift:28-45`。
 
 | 失败条件 | 抛出错误 | 用户界面表现 |
 | --- | --- | --- |
@@ -445,7 +444,7 @@ problems=targetCPUFamily expected=0xda33d83d observed=0xDA33D83D; targetOSBuild 
 | `Relaxin/Backend/Environment/DeviceInfo.swift` | `11-110` | `DeviceInfo` | App 侧静态缓存 `modelIdentifier`、`cpuFamily`、`osVersion`、`osBuild` |
 | `Relaxin/Backend/JailbreakConfiguration/JailbreakTarget.swift` | `11-61` | `JailbreakTarget`、`ConfirmationError` | 不可变设备身份快照、日志格式化与 Gate 1 错误枚举 |
 | `Relaxin/Backend/JailbreakConfiguration/JailbreakConfiguration.swift` | `72-114` | `manifest(for:removesJailbreak:)`、`confirmedManifest()` | 执行 Gate 1 预检并组装传入 `RLXEngine` 的完整 `manifest` 字典 |
-| `Relaxin/Interface/Home/HomeView+Actions.swift` | `12-68` | `startEngine(removesJailbreak:autorunConfiguration:)` | 收敛 4 种启动入口，拦截 Gate 1 异常弹窗并在通过后调用 `EngineSession.start` |
+| `Relaxin/Interface/Home/HomeViewController+Actions.swift` | `11-67` | `startEngine(removesJailbreak:)` | 收敛 3 种启动入口，拦截 Gate 1 异常弹窗并在通过后调用 `EngineSession.start` |
 | `Relaxin/Backend/EngineSession/EngineSession.swift` | `121-204` | `start(manifest:after:onSuccess:)`、`recordTaskUpdate(_:)`、`recordEngineOutput(_:)` | 管理后台租约、日志桥接、任务进度行更新与失败处理 |
 | `Relaxin/Backend/EngineSession/EngineSession+FailureReport.swift` | `11-64` | `makeFailureReport(for:)` | 渲染包含 `STOP CODE RLX_ENGINE_2` 与 `DIAGNOSTICS` 的结构化失败报告 |
 | `RelaxinEngine/Stages/Preflight/RLXKernelCacheAcquisitionTask.m` | `39-91, 154-167` | `-execute`、`-downloadedKernelcacheForTarget:offsetTable:error:` | Stage 02 对 `confirmedTarget` 与 `rlx_sysctl_string("hw.target")` 的下游消费 |
