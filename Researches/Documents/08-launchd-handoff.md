@@ -246,6 +246,7 @@ flowchart TD
 专为高频调用、早期初始化阶段（`libxpc` 尚未就绪）或极端沙盒进程设计：
 - **WebContent 沙盒兼容**：客户端 `jbclient_mach_send_msg`（`libjailbreak/src/jbclient_mach.c:30-75`）将 `msgh_id` 固定设为 `0x40000000 | 206`（这是 WebContent 沙盒策略唯一放行给 `launchd` 的 Mach 消息 ID），并通过 `mig_get_reply_port()` 与 `jbclient_mach_get_launchd_port()`（优先 `task_get_bootstrap_port`，失败时回退 `registeredPorts[0]`）完成同步收发。
 - **单次复合调用防页权限竞态**：发送 `JBSERVER_MACH_HOOKD_SEND_MSG` 时，客户端显式改用 `mach_msg_overwrite(..., MACH_SEND_MSG | MACH_RCV_MSG, ...)` 在单次内核陷入中完成收发，避免 `hookd` 临时修改可执行页权限期间返回用户态执行指令。
+- **改代码前先让线程离开、再暂停目标进程**：`hookd` 每次写入前调用 `client_pause_begin`（`hookd/src/client_pause.c`），解决两个问题。其一，写入期间整页（16 KB）短暂不可执行，目标的其他线程在该页执行即触发访问异常；因此用 `task_suspend2` / `task_resume2` 暂停目标，`hookd` 中途退出时内核随令牌释放自动恢复。其二，`opainject` 从加载 `launchdhook` 起到全部钩子装完为止一直用 `thread_suspend` 冻住 `launchd` 的其他线程；若某线程正处于 `__posix_spawn` 等被挂钩的系统调用中，其返回地址是函数的第 3 条指令，恢复后会落入新跳转代码的中间而崩溃，目标是 `launchd` 时即为整机 panic。因此发现有线程停在将被替换的指令中间时，先按其挂起计数逐层放行、等它离开后再冻回，最多重试 1000 次。
 - **服务端动作表**：`jbserver_received_mach_message`（`jbserver_mach.c:44-209`）支持 7 项动作：
   - `JBSERVER_MACH_CHECKIN (0)`：进程报到，返回 `jbRootPath`、`bootUUID`、`sandboxExtensions`（最多 2000 字节）、`fullyDebugged`、`usesSPTM`；
   - `JBSERVER_MACH_FORK_FIX (1)`、`FORK_FIX_PREPARE (3)`、`FORK_FIX_RESTORE (4)`：`fork` 子进程页表与签名状态修复；

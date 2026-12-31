@@ -144,6 +144,20 @@ def test_passes():
         compile_c(release_test, *release_flags, ROOT / "DevKit/Helpers/check-launchd-release.c")
         if subprocess.run([release_test]).returncode != 0:
             return False
+
+        hookd_test = Path(directory) / "hookd-pause-test"
+        hookd_flags = [
+            "-fsanitize=address,undefined",
+            f"-I{include_dir}",
+            f"-I{ROOT / 'Vendor/Dopamine/BaseBin/hookd/src'}",
+            f"-I{headers}",
+            "-Wno-sign-compare",
+            "-Wno-unused-parameter",
+            "-Wl,-dead_strip",
+        ]
+        compile_c(hookd_test, *hookd_flags, ROOT / "DevKit/Helpers/check-hookd-pause.c", "-lbsm")
+        if subprocess.run([hookd_test]).returncode != 0:
+            return False
     return True
 
 
