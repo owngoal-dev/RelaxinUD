@@ -269,6 +269,7 @@ sequenceDiagram
    - **Singleton → A/B Pair（`tcnc_pair_singleton`）**：先用 `tcnc_convert_source` 改写同 `sourceKind`、同几何结构、同高 32 位的新签名 carrier 的 UUID 为随机值、type 改为 `2` 并立刻通过 `reload_signed_source` 补载新源；随后把该源节点的 `fileptr` 低 32 位原子折叠到 `singleton->module`，使其原模块完全脱离在线查询路径；通过 `kwritebuf_protected` 安全写入合并后的新表与 `RLTC` marker，更新 `singleton` 的 `peerNodeLow32`，最后单次原子写把源节点 `fileptr` 切回新模块，形成互指 A/B 双缓冲对。
    - **Pair 乒乓追加（`tcnc_append_pair`）**：以 `usedCount` 区分 `latest` 与 `target`（且强制验证 `target ⊆ latest`）；先把 `target` 折叠至 `latest->module`，离线更新 `target` 原模块后原子发布切回。整个过程中并发的内核/TXM 查询始终至少看到一份完整的最新快照，无空窗、无撕裂。
    - **扩容（`tcnc_expand`）**：当已有组写满时，以任意未隔离的自有节点作为锚点，寻找同高 32 位的最大签名 carrier 折叠清零为新的空 Singleton，随后再进入配对与追加流程。
+   - **异窗新建（`tcnc_seed_singleton`）**：签名 carrier 由内核选址，可能落在所有自有模块之外的 4 GiB 窗口（A13 27.0.1 实测约每 3 次出现 1 次）。此时不改任何 `fileptr`：先经 `tcnc_convert_source` 补载一份新的签名源，使旧 carrier 成为重复副本，再把新条目写进旧 carrier 并写入 `RLTC` marker，在它自己的窗口里建立新的 Singleton；之后的追加可在该窗口内正常配对。
 
 ### 3.7 对比：Stage 07（不可逆 Bootstrap）vs Removal 分支（可逆临时 Bootstrap）
 
@@ -363,7 +364,7 @@ Stage 07 已随全流程在 A12Z（`iPad8,9`）与 A13（`iPhone12,1`）的 `iph
 | --- | --- | --- | --- |
 | 1 | **VM 物理写通道能否直接覆写 PPL/TXM 托管的 trustcache 物理页并保持缓存一致** | `kernel_access.c:20-58`（`protectedKwrite32` → `kwritebuf_protected`）、`trustcache_nokcall_word32.c:76-98` | 若底层物理写通道受 guest 缓存一致性或写保护页映射影响，可能出现 `EAGAIN`、写入未生效导致 `bootstrap.critical_hash` 返回 `ENOENT`，或触发数据访问异常 |
 | 2 | **目标 VM 固件中 Cryptex1 OS/App TrustCache（type 13/14）的存在性与容量** | `trustcache_nokcall_controller.c:1032-1046`、`FirmwarePreparation.swift:4` | 若 VM 未加载 Cryptex1（或 `os.dmg.trustcache` / `app.dmg.trustcache` 总条目数小于 BaseBin 文件数），Stage 07 在 `bootstrap.source_missing` 返回 `ENOSPC` |
-| 3 | **SPTM/TXM 动态载体跨 4 GiB 窗口约束（`tcnc_same_high32`）** | `trustcache_nokcall_controller.c:415, 725, 1296` | Stage 07 原地覆写不受限，但 Stage 08+ 升格 A/B Pair 或扩容时若新旧模块不在同一 4 GiB 窗口内，将报 `EXDEV`（`append.pair_source_nonlocal`） |
+| 3 | **SPTM/TXM 动态载体跨 4 GiB 窗口约束（`tcnc_same_high32`）** | `trustcache_nokcall_controller.c:415, 725, 1296` | Stage 07 原地覆写不受限，Stage 08+ 升格 A/B Pair 或扩容时若新旧模块不在同一 4 GiB 窗口内，改由 `tcnc_seed_singleton` 在签名源所在窗口新建一组；仅当签名源无法补载时才失败（`append.seed`）。回归测试：`DevKit/Helpers/check-trustcache-append.c` |
 | 4 | **高版本（iOS 18.4+ / 26 / 27）节点布局与 XPF 锚点兼容性** | `info.c:434-456`、`XPF/src/txm.c:34-77`、`XPF/src/common.c:408-550` | 若新版本 XNU/TXM 改变 `trustcache` 节点偏移、`/chosen/memory-map` 引用形态或 `boot_os_tc_loaded` 指令序列，将导致 `tcnk_kernel_create` 或 Stage 08 载体恢复失败 |
 | 5 | **VM 内 `/private/preboot/cryptex1/current/` 目录结构唯一性** | `signed_trustcache_restore.c:18-20, 129-160` | 要求该目录下恰好存在 1 个 `apticket.*.im4m` 及 `os.dmg.trustcache` / `app.dmg.trustcache`；缺失或多于 1 个会分别导致 `ENOENT` / `EEXIST`，影响 Stage 08 恢复被 Stage 07 消耗的原系统载体 |
 
