@@ -107,8 +107,8 @@ static void rlx_log_finalization(NSString *message) {
     NSString *output = nil;
     int status = rlx_run_icli(@[ @"sb", @"uicache" ], &output);
     if (status != 0) {
-        NSString *message = [NSString stringWithFormat:@"phase=refresh_apps status=%d output=%@; continuing",
-                                                       status,
+        NSString *message = [NSString stringWithFormat:@"phase=refresh_apps status=%s output=%@; continuing",
+                                                       jbstatus_string(status),
                                                        output ?: @""];
         rlx_engine_log(RLX_ENGINE_LOG_WARNING, RLXBootstrapFinalizationLogCategory, message.UTF8String);
         return;
