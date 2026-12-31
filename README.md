@@ -19,7 +19,7 @@ An iPhone gives no such access. There the app stops at the stage that needs it, 
 
 ## A new jailbreak
 
-A new jailbreak root has the `roothide` runtime, BaseBin and Irisin, and nothing else: no shell, no `dpkg`, no `sudo`. Relaxin writes both the managed repository list (`default-list-managed.plist`) and a minimal shell bootstrap list (`bootstrap-list-managed.plist`, without OpenSSH, `apt` or extra apps) into Irisin (5.3.0 or later), so opening Irisin offers **Install Base System** to install the minimal shell environment (`base`, `darwintools`, `dpkg`, shells, core command-line tools, `uikittools` and `launchctl`) in one tap. The list sets `allowsNotNow` to `false`, so that page has no **Not Now** button. Irisin 5.3.1 and earlier ignore the key and still show the button.
+A new jailbreak root has the `roothide` runtime, BaseBin and Irisin, and nothing else: no shell, no `dpkg`, no `sudo`. Relaxin writes both the managed repository list (`default-list-managed.plist`) and a minimal shell bootstrap list (`bootstrap-list-managed.plist`, without OpenSSH, `apt` or extra apps) into Irisin (5.3.2 or later). Opening Irisin offers **Install Base System** (with `allowsNotNow` set to `false`, so there is no **Not Now** button) to install the minimal shell environment (`base`, `darwintools`, `dpkg`, shells, core command-line tools, `uikittools` and `launchctl`), create the account databases, and prompt to replace the default passwords.
 
 ## What was removed from Relaxin
 
@@ -28,10 +28,6 @@ A new jailbreak root has the `roothide` runtime, BaseBin and Irisin, and nothing
 - tvOS, visionOS and Relaxin Lite
 - Sileo, Umbra and the Procursus bootstrap archive
 - Installing Relaxin with TrollStore. BaseBin still knows apps from TrollStore Lite, which needs no exploit
-
-## What is still missing
-
-- A run in a virtual machine. So far kernel access was only tested against mock physical memory, and the analysis against kernelcaches. Privilege escalation and bootstrap identity were built, but never run.
 
 ## How kernel access plugs in
 
