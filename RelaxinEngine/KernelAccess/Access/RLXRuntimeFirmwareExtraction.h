@@ -22,9 +22,8 @@ NS_ASSUME_NONNULL_BEGIN
 /**
  * Resolves the SPTM and TXM images for a table-miss run.
  *
- * Writable data-directory lookup mirrors kernelcache acquisition: prefer the runtime output
- * name, then the first readable non-transient entry with the matching image
- * prefix. Each missing image is reconstructed from the loaded firmware and
+ * Looks in the writable data directory first, as `rlx_find_firmware_image` does for
+ * the kernelcache too. Each missing image is reconstructed from the loaded firmware and
  * synchronously written before XPF consumes the stable path.
  */
 FOUNDATION_EXPORT RLXRuntimeFirmwareImages *_Nullable rlx_extract_runtime_firmware_images(

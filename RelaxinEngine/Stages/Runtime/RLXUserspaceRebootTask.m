@@ -178,10 +178,6 @@ static int rlx_release_userspace_reboot_handoff(rlx_userspace_reboot_handoff *ha
 
 @implementation RLXUserspaceRebootTask
 
-- (instancetype)initWithContext:(RLXEngineRunContext *)context {
-    return [super initWithStage:RLXEngineStageUserspaceReboot context:context];
-}
-
 - (nullable NSError *)execute {
     BOOL darkAppearance = self.context.manifest[RLXEngineManifestBootLogoDarkAppearanceKey].boolValue;
     NSError *bootLogoError = [RLXBootLogoWriter

@@ -38,10 +38,6 @@ static NSError *rlx_systemhook_activation_error(NSString *phase, int status) {
 
 @implementation RLXSystemHookActivationTask
 
-- (instancetype)initWithContext:(RLXEngineRunContext *)context {
-    return [super initWithStage:RLXEngineStageSystemHookActivation context:context];
-}
-
 - (nullable NSError *)execute {
     const char *systemHookPath = JBROOT_PATH("/basebin/systemhook.dylib");
     rlx_engine_log(RLX_ENGINE_LOG_INFO, RLXSystemHookActivationLogCategory, "activating SystemHook with stock dyld");

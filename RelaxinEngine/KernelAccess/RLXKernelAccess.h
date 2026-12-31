@@ -7,6 +7,9 @@
 
 #import <Foundation/Foundation.h>
 
+@class RLXKernelAccessFailure;
+@class RLXKernelOffsetProfile;
+
 NS_ASSUME_NONNULL_BEGIN
 
 /// Access to the running kernel, for one run of the engine.
@@ -23,19 +26,30 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, readonly, getter=isBootstrapIdentityActive) BOOL bootstrapIdentityActive;
 
 /**
- * Builds a run against a kernelcache on disk using host-owned resources.
+ * Prepares a run that knows the kernel from offsets the app ships, or else from a kernelcache on disk.
  *
- * The path is nullable because a run may instead be given precomputed offsets
- * through the internal initializer; an instance with neither has no source for
- * the kernel layout and fails its `-build` rather than starting one.
+ * The profile wins when both are given. With neither there is no source for the kernel layout, and
+ * `-build` fails rather than starting.
  */
 - (instancetype)initWithKernelcachePath:(nullable NSString *)kernelcachePath
+                          offsetProfile:(nullable RLXKernelOffsetProfile *)offsetProfile
                          resourceBundle:(NSBundle *)resourceBundle
                        dataDirectoryURL:(NSURL *)dataDirectoryURL NS_DESIGNATED_INITIALIZER;
 - (instancetype)init NS_UNAVAILABLE;
 
 /// Opens the access. Returns zero or an errno: ENOTSUP where the device provides none.
 - (int)build;
+
+/// Why the last `-build` failed, in KernelAccess terms. The kernel stage is
+/// what turns it into an engine error.
+@property(nonatomic, strong, readonly, nullable) RLXKernelAccessFailure *buildFailure;
+
+/// Closes the access. EALREADY if none is open.
+- (int)finalizeAccess;
+
+/// Both return zero or an errno, and ENOTSUP while no access is open.
+- (int)readKernelAtAddress:(uint64_t)address output:(void *)output size:(size_t)size;
+- (int)writeKernelAtAddress:(uint64_t)address input:(const void *)input size:(size_t)size;
 
 @end
 

@@ -9,7 +9,7 @@
 
 #import "Engine/RLXEngine.h"
 #import "Engine/RLXEngineError.h"
-#import "KernelAccess/Access/RLXKernelAccessFailure.h"
+#import "KernelAccess/RLXKernelAccessFailure.h"
 
 static RLXEngineErrorCode rlx_engine_code_for_failure_kind(RLXKernelAccessFailureKind kind) {
     switch (kind) {

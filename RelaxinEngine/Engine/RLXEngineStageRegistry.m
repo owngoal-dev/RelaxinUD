@@ -33,79 +33,77 @@ typedef NS_OPTIONS(NSUInteger, RLXEngineStageBranch) {
 
 typedef struct {
     RLXEngineStage stage;
+    __unsafe_unretained NSString *name;
+    __unsafe_unretained Class taskClass;
     RLXEngineStageBranch branches;
 } RLXEngineStageEntry;
-
-/*
- * Execution order, and the only place it is written down.
- *
- * This is deliberately not the declaration order of RLXEngineStage.
- */
-static const RLXEngineStageEntry kStageTable[] = {
-    {RLXEngineStageTargetConfirmation, RLXEngineStageBranchAll},
-    {RLXEngineStageKernelCacheAcquisition, RLXEngineStageBranchAll},
-    {RLXEngineStageKernelCacheLayoutAnalysis, RLXEngineStageBranchAll},
-    {RLXEngineStageKernelAccessAcquisition, RLXEngineStageBranchAll},
-    {RLXEngineStagePrivilegeEscalation, RLXEngineStageBranchAll},
-
-    {RLXEngineStageBootstrapRemoval, RLXEngineStageBranchRemoval},
-
-    {RLXEngineStageBootstrapPreparation, RLXEngineStageBranchJailbreak},
-    {RLXEngineStageBaseBinTrust, RLXEngineStageBranchJailbreak},
-    {RLXEngineStageLaunchdHandoff, RLXEngineStageBranchJailbreak},
-    {RLXEngineStageJailbreakdCheckin, RLXEngineStageBranchJailbreak},
-    {RLXEngineStageSystemHookActivation, RLXEngineStageBranchJailbreak},
-    {RLXEngineStageBootstrapFinalization, RLXEngineStageBranchJailbreak},
-    {RLXEngineStageUserspaceReboot, RLXEngineStageBranchJailbreak},
-};
-
-static const size_t kStageCount = sizeof(kStageTable) / sizeof(kStageTable[0]);
-
-/*
- * Objective-C class values cannot appear in a static initializer, so this
- * resolves the task class beside the ordered stage table.
- */
-static Class rlx_task_class_for_stage(RLXEngineStage stage) {
-    switch (stage) {
-        case RLXEngineStageTargetConfirmation:
-            return RLXTargetConfirmationTask.class;
-        case RLXEngineStageKernelCacheAcquisition:
-            return RLXKernelCacheAcquisitionTask.class;
-        case RLXEngineStageKernelCacheLayoutAnalysis:
-            return RLXKernelCacheLayoutAnalysisTask.class;
-        case RLXEngineStageKernelAccessAcquisition:
-            return RLXKernelAccessAcquisitionTask.class;
-        case RLXEngineStagePrivilegeEscalation:
-            return RLXPrivilegeEscalationTask.class;
-        case RLXEngineStageBootstrapPreparation:
-            return RLXBootstrapPreparationTask.class;
-        case RLXEngineStageBaseBinTrust:
-            return RLXBaseBinTrustTask.class;
-        case RLXEngineStageLaunchdHandoff:
-            return RLXLaunchdHandoffTask.class;
-        case RLXEngineStageJailbreakdCheckin:
-            return RLXJailbreakdCheckinTask.class;
-        case RLXEngineStageSystemHookActivation:
-            return RLXSystemHookActivationTask.class;
-        case RLXEngineStageBootstrapFinalization:
-            return RLXBootstrapFinalizationTask.class;
-        case RLXEngineStageUserspaceReboot:
-            return RLXUserspaceRebootTask.class;
-        case RLXEngineStageBootstrapRemoval:
-            return RLXBootstrapRemovalTask.class;
-    }
-    return Nil;
-}
 
 @implementation RLXEngineStageRegistry
 
 + (NSArray<RLXEngineTask *> *)tasksForContext:(RLXEngineRunContext *)context {
+    /*
+     * Execution order, and the only place it is written down. This is
+     * deliberately not the declaration order of RLXEngineStage.
+     *
+     * A new stage takes a value in RLXEngineStage, a task that overrides
+     * `-execute`, and one line here.
+     */
+    const RLXEngineStageEntry stages[] = {
+        {RLXEngineStageTargetConfirmation,
+         @"target confirmation",
+         RLXTargetConfirmationTask.class,
+         RLXEngineStageBranchAll},
+        {RLXEngineStageKernelCacheAcquisition,
+         @"kernelcache acquisition",
+         RLXKernelCacheAcquisitionTask.class,
+         RLXEngineStageBranchAll},
+        {RLXEngineStageKernelCacheLayoutAnalysis,
+         @"kernelcache layout analysis",
+         RLXKernelCacheLayoutAnalysisTask.class,
+         RLXEngineStageBranchAll},
+        {RLXEngineStageKernelAccessAcquisition,
+         @"kernel access acquisition",
+         RLXKernelAccessAcquisitionTask.class,
+         RLXEngineStageBranchAll},
+        {RLXEngineStagePrivilegeEscalation,
+         @"privilege escalation",
+         RLXPrivilegeEscalationTask.class,
+         RLXEngineStageBranchAll},
+        {RLXEngineStageBootstrapRemoval,
+         @"bootstrap removal",
+         RLXBootstrapRemovalTask.class,
+         RLXEngineStageBranchRemoval},
+        {RLXEngineStageBootstrapPreparation,
+         @"bootstrap preparation",
+         RLXBootstrapPreparationTask.class,
+         RLXEngineStageBranchJailbreak},
+        {RLXEngineStageBaseBinTrust, @"BaseBin trust", RLXBaseBinTrustTask.class, RLXEngineStageBranchJailbreak},
+        {RLXEngineStageLaunchdHandoff, @"launchd handoff", RLXLaunchdHandoffTask.class, RLXEngineStageBranchJailbreak},
+        {RLXEngineStageJailbreakdCheckin,
+         @"jailbreakd check-in",
+         RLXJailbreakdCheckinTask.class,
+         RLXEngineStageBranchJailbreak},
+        {RLXEngineStageSystemHookActivation,
+         @"SystemHook activation",
+         RLXSystemHookActivationTask.class,
+         RLXEngineStageBranchJailbreak},
+        {RLXEngineStageBootstrapFinalization,
+         @"bootstrap finalization",
+         RLXBootstrapFinalizationTask.class,
+         RLXEngineStageBranchJailbreak},
+        {RLXEngineStageUserspaceReboot,
+         @"userspace reboot",
+         RLXUserspaceRebootTask.class,
+         RLXEngineStageBranchJailbreak},
+    };
+
     BOOL removeJailbreak = context.manifest[RLXEngineManifestRemoveJailbreakEnabledKey].boolValue;
     RLXEngineStageBranch branch = removeJailbreak ? RLXEngineStageBranchRemoval : RLXEngineStageBranchJailbreak;
     NSMutableArray<RLXEngineTask *> *tasks = [NSMutableArray array];
-    for (size_t index = 0; index < kStageCount; index++) {
-        if (kStageTable[index].branches & branch) {
-            [tasks addObject:[[rlx_task_class_for_stage(kStageTable[index].stage) alloc] initWithContext:context]];
+    for (size_t index = 0; index < sizeof(stages) / sizeof(stages[0]); index++) {
+        const RLXEngineStageEntry *entry = &stages[index];
+        if (entry->branches & branch) {
+            [tasks addObject:[[entry->taskClass alloc] initWithStage:entry->stage name:entry->name context:context]];
         }
     }
     return tasks;

@@ -14,10 +14,6 @@
 
 @implementation RLXBootstrapRemovalTask
 
-- (instancetype)initWithContext:(RLXEngineRunContext *)context {
-    return [super initWithStage:RLXEngineStageBootstrapRemoval context:context];
-}
-
 - (nullable NSError *)execute {
     BOOL restoreFailed = NO;
     NSError *error = [RLXBootstrapRemover removeBootstrapReportingRestoreFailure:&restoreFailed];

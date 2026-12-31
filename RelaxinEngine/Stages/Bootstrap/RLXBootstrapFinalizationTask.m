@@ -22,10 +22,6 @@ static const char *const RLXIDownloadPolicyLogCategory = "IDownloadPolicy";
 
 @implementation RLXBootstrapFinalizationTask
 
-- (instancetype)initWithContext:(RLXEngineRunContext *)context {
-    return [super initWithStage:RLXEngineStageBootstrapFinalization context:context];
-}
-
 - (nullable NSError *)execute {
     NSDictionary<RLXEngineManifestKey, NSString *> *manifest = self.context.manifest;
     BOOL skipsInitialPrompts = manifest[RLXEngineManifestSkipInitialPromptsKey].boolValue;

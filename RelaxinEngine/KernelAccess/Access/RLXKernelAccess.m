@@ -6,13 +6,12 @@
 //
 
 #import "KernelAccess/RLXKernelAccess.h"
-#import "RLXKernelAccessFailure.h"
-#import "RLXKernelAccessInternal.h"
 #import "RLXRuntimeFirmwareExtraction.h"
 
 #import "Diagnostic/RLXEngineDiagnostic.h"
 #import "KernelAccess/Analysis/RLXKernelOffsetTable.h"
 #import "KernelAccess/Analysis/RLXXPFSession.h"
+#import "KernelAccess/RLXKernelAccessFailure.h"
 
 #include <errno.h>
 #include <libjailbreak/info.h>
@@ -46,25 +45,15 @@ static NSArray<NSString *> *rlx_full_xpf_sets(void) {
 }
 
 - (instancetype)initWithKernelcachePath:(nullable NSString *)kernelcachePath
+                          offsetProfile:(nullable RLXKernelOffsetProfile *)offsetProfile
                          resourceBundle:(NSBundle *)resourceBundle
                        dataDirectoryURL:(NSURL *)dataDirectoryURL {
     self = [super init];
     if (self) {
         _kernelcachePath = [kernelcachePath copy];
+        _offsetProfile = offsetProfile;
         _resourceBundle = resourceBundle;
         _dataDirectoryURL = [dataDirectoryURL copy];
-    }
-    return self;
-}
-
-- (instancetype)initWithKernelcachePath:(nullable NSString *)kernelcachePath
-                          offsetProfile:(nullable RLXKernelOffsetProfile *)offsetProfile
-                         resourceBundle:(NSBundle *)resourceBundle
-                       dataDirectoryURL:(NSURL *)dataDirectoryURL {
-    self = [self initWithKernelcachePath:kernelcachePath resourceBundle:resourceBundle
-                        dataDirectoryURL:dataDirectoryURL];
-    if (self) {
-        _offsetProfile = offsetProfile;
     }
     return self;
 }

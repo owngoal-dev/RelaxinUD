@@ -7,7 +7,7 @@
 
 #import "RLXEngineRunContext.h"
 
-#import "KernelAccess/Access/RLXKernelAccessInternal.h"
+#import "KernelAccess/RLXKernelAccess.h"
 
 @implementation RLXEngineRunContext
 

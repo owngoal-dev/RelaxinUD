@@ -70,10 +70,6 @@ static NSString *rlx_basebin_trust_captured_diagnostics(void) {
 
 @implementation RLXBaseBinTrustTask
 
-- (instancetype)initWithContext:(RLXEngineRunContext *)context {
-    return [super initWithStage:RLXEngineStageBaseBinTrust context:context];
-}
-
 - (nullable NSError *)execute {
     NSString *beginMessage = [NSString
         stringWithFormat:@"begin kernel_access_active=%@ " "bootstrap_identity_active=%@ kernel_el=%llu",

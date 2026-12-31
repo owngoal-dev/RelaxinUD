@@ -11,19 +11,14 @@
 #import "Engine/RLXEngine.h"
 #import "Engine/RLXEngineError.h"
 #import "Engine/RLXEngineRunContext.h"
-#import "KernelAccess/Access/RLXKernelAccessFailure.h"
-#import "KernelAccess/Access/RLXKernelAccessInternal.h"
 #import "KernelAccess/RLXKernelAccess.h"
+#import "KernelAccess/RLXKernelAccessFailure.h"
 #import "Log/RLXEngineLog.h"
 #import "RLXKernelAccessFailureError.h"
 
 #include <libjailbreak/info.h>
 
 @implementation RLXKernelAccessAcquisitionTask
-
-- (instancetype)initWithContext:(RLXEngineRunContext *)context {
-    return [super initWithStage:RLXEngineStageKernelAccessAcquisition context:context];
-}
 
 - (nullable NSError *)execute {
     NSString *kernelcachePath = self.context.kernelcachePath;

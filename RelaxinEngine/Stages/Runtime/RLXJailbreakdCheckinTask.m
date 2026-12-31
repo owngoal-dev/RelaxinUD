@@ -42,10 +42,6 @@ static NSError *rlx_jailbreakd_checkin_error(int status) {
 
 @implementation RLXJailbreakdCheckinTask
 
-- (instancetype)initWithContext:(RLXEngineRunContext *)context {
-    return [super initWithStage:RLXEngineStageJailbreakdCheckin context:context];
-}
-
 - (nullable NSError *)execute {
     rlx_engine_log(RLX_ENGINE_LOG_INFO, RLXJailbreakdCheckinLogCategory, "waiting for jailbreakd check-in");
 
