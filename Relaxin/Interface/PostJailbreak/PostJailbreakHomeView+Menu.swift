@@ -105,13 +105,6 @@ extension PostJailbreakHomeView {
                         )
                     ),
                     (
-                        .resetMobilePassword,
-                        String(
-                            localized: "Reset Mobile Password",
-                            bundle: resourceBundle
-                        )
-                    ),
-                    (
                         .reinstallPackageManagers,
                         String(localized: "Package Managers", bundle: resourceBundle)
                     ),
@@ -208,7 +201,6 @@ extension PostJailbreakHomeView {
         case restartSpringBoard
         case restartUserspace
         case refreshJailbreakApps
-        case resetMobilePassword
         case reinstallIrisin
         case removeJailbreak
         case confirm(ConfirmationAction)

@@ -321,10 +321,6 @@ int jbctl_handle_internal(const char *command, int argc, char *argv[]) {
 
         exec_cmd(JBROOT_PATH("/basebin/icli"), "sb", "uicache", NULL);
         fix_app_network(@[ @"wiki.qaq.irisin" ]);
-    } else if (!strcmp(command, "prep_bootstrap")) {
-        // The script needs UID 0, which jbctl has and the app does not. The app asks for the password itself.
-        setenv("NO_PASSWORD_PROMPT", "1", 1);
-        return exec_cmd(JBROOT_PATH("/usr/bin/dash"), "/prep_bootstrap.sh", NULL);
     }
     return -1;
 }

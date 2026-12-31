@@ -93,9 +93,6 @@ static NSError *_Nullable rlx_execute_post_jailbreak_action(
         case RLXPostJailbreakActionRefreshJailbreakApps:
             status = RLXPostJailbreakRefreshApps(&failurePhase);
             break;
-        case RLXPostJailbreakActionResetMobilePassword:
-            status = RLXPostJailbreakResetMobilePassword(resourceBundle, &failurePhase);
-            break;
         case RLXPostJailbreakActionRemoveJailbreak:
             status = RLXPostJailbreakRemove(&failurePhase);
             break;

@@ -13,8 +13,6 @@
 
 #include <libjailbreak/status.h>
 
-NSString *const RLXPostJailbreakPasswordToolsPhase = @"password_tools";
-
 NSString *_Nullable RLXPostJailbreakActionName(RLXPostJailbreakAction action) {
     switch (action) {
         case RLXPostJailbreakActionRestartSpringBoard:
@@ -23,8 +21,6 @@ NSString *_Nullable RLXPostJailbreakActionName(RLXPostJailbreakAction action) {
             return @"Restart Userspace";
         case RLXPostJailbreakActionRefreshJailbreakApps:
             return @"Refresh Jailbreak Apps";
-        case RLXPostJailbreakActionResetMobilePassword:
-            return @"Reset Mobile Password";
         case RLXPostJailbreakActionRemoveJailbreak:
             return @"Remove Jailbreak";
         case RLXPostJailbreakActionRestartDevice:
@@ -48,8 +44,6 @@ static NSString *_Nullable RLXPostJailbreakActionIdentifier(RLXPostJailbreakActi
             return @"restart_userspace";
         case RLXPostJailbreakActionRefreshJailbreakApps:
             return @"refresh_jailbreak_apps";
-        case RLXPostJailbreakActionResetMobilePassword:
-            return @"reset_mobile_password";
         case RLXPostJailbreakActionRemoveJailbreak:
             return @"remove_jailbreak";
         case RLXPostJailbreakActionRestartDevice:
@@ -64,10 +58,7 @@ static NSString *rlx_post_jailbreak_localized_message(NSString *key, NSBundle *r
     return [resourceBundle localizedStringForKey:key value:key table:nil];
 }
 
-static NSString *rlx_post_jailbreak_failure_message_key(RLXPostJailbreakAction action, NSString *phase) {
-    if ([phase isEqualToString:RLXPostJailbreakPasswordToolsPhase]) {
-        return @"To set a password, first install base, dash, sed, system-cmds and uikittools in Irisin.";
-    }
+static NSString *rlx_post_jailbreak_failure_message_key(RLXPostJailbreakAction action) {
     switch (action) {
         case RLXPostJailbreakActionRestartSpringBoard:
             return @"Restart SpringBoard failed.";
@@ -75,8 +66,6 @@ static NSString *rlx_post_jailbreak_failure_message_key(RLXPostJailbreakAction a
             return @"Restart Userspace failed.";
         case RLXPostJailbreakActionRefreshJailbreakApps:
             return @"Refresh Jailbreak Apps failed.";
-        case RLXPostJailbreakActionResetMobilePassword:
-            return @"Reset Mobile Password failed.";
         case RLXPostJailbreakActionRemoveJailbreak:
             return @"Remove Jailbreak failed.";
         case RLXPostJailbreakActionRestartDevice:
@@ -122,7 +111,7 @@ NSError *RLXPostJailbreakActionExecutionError(RLXPostJailbreakAction action,
                                               int status) {
     return [NSError errorWithDomain:RLXPostJailbreakErrorDomain code:jbstatus_errno(status) userInfo:@{
         NSLocalizedDescriptionKey :
-            rlx_post_jailbreak_localized_message(rlx_post_jailbreak_failure_message_key(action, phase), resourceBundle),
+            rlx_post_jailbreak_localized_message(rlx_post_jailbreak_failure_message_key(action), resourceBundle),
         NSLocalizedFailureReasonErrorKey :
             [NSString stringWithFormat:@"The operation failed during %@: %s.", phase, jbstatus_string(status)],
         NSLocalizedRecoverySuggestionErrorKey :

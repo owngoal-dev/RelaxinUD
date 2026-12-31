@@ -7,8 +7,6 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
-	<key>NSFaceIDUsageDescription</key>
-	<string>Authentication is required to change your mobile password.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>UIApplicationShortcutItems</key>

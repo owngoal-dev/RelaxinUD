@@ -32,8 +32,6 @@ RLXEngineManifestKey const RLXEngineManifestAppJITEnabledKey = @"appJITEnabled";
 RLXEngineManifestKey const RLXEngineManifestIDownloadEnabledKey = @"idownloadEnabled";
 RLXEngineManifestKey const RLXEngineManifestJetsamMultiplierKey = @"jetsamMultiplier";
 RLXEngineManifestKey const RLXEngineManifestRemoveJailbreakEnabledKey = @"removeJailbreakEnabled";
-RLXEngineManifestKey const RLXEngineManifestSkipInitialPromptsKey = @"skipInitialPrompts";
-RLXEngineManifestKey const RLXEngineManifestDefaultPasswordKey = @"defaultPassword";
 RLXEngineManifestKey const RLXEngineManifestBootLogoDarkAppearanceKey = @"bootLogoDarkAppearance";
 
 @implementation RLXEngine {

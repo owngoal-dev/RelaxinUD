@@ -10,7 +10,6 @@ import Foundation
 enum RelaxinTerminalContent {
     static func home(
         isJailbroken: Bool,
-        autorunSecondsRemaining: Int? = nil,
         resourceBundle: Bundle
     ) -> String {
         var lines = baseLines(
@@ -18,17 +17,10 @@ enum RelaxinTerminalContent {
             resourceBundle: resourceBundle
         )
         lines.append("")
-        let instructions = if let seconds = autorunSecondsRemaining {
-            String(
-                localized: "Jailbreak starts in \(seconds) s. Touch the screen or press a volume button to cancel...",
-                bundle: resourceBundle
-            )
-        } else {
-            String(
-                localized: "Press volume buttons to select; hold to confirm...",
-                bundle: resourceBundle
-            )
-        }
+        let instructions = String(
+            localized: "Press volume buttons to select; hold to confirm...",
+            bundle: resourceBundle
+        )
         lines.append(
             TerminalStyle.dim(instructions) + " "
         )

@@ -5,7 +5,6 @@
 //  Copyright © 2026 Relaxin contributors. All rights reserved.
 //
 
-import LocalAuthentication
 import SwiftUI
 
 struct PostJailbreakHomeView: View {
@@ -180,8 +179,6 @@ struct PostJailbreakHomeView: View {
             restartUserspace()
         case .refreshJailbreakApps:
             session.perform(.refreshJailbreakApps)
-        case .resetMobilePassword:
-            authenticateForPasswordReset()
         case .reinstallIrisin:
             session.reinstallIrisin()
         case .removeJailbreak:
@@ -257,31 +254,6 @@ struct PostJailbreakHomeView: View {
                     session.perform(.updateBaseBin)
                 }
             #endif
-        }
-    }
-
-    private func authenticateForPasswordReset() {
-        let context = LAContext()
-        var authenticationError: NSError?
-        guard context.canEvaluatePolicy(
-            .deviceOwnerAuthentication,
-            error: &authenticationError
-        ) else {
-            session.perform(.resetMobilePassword)
-            return
-        }
-
-        context.evaluatePolicy(
-            .deviceOwnerAuthentication,
-            localizedReason: String(
-                localized: "Authentication is required to change your mobile password.",
-                bundle: resourceBundle
-            )
-        ) { success, _ in
-            guard success else { return }
-            Task { @MainActor in
-                session.perform(.resetMobilePassword)
-            }
         }
     }
 

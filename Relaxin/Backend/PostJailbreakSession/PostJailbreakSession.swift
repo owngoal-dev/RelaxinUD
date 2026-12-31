@@ -136,7 +136,6 @@ extension PostJailbreakSession {
         case restartSpringBoard
         case restartUserspace(darkAppearance: Bool)
         case refreshJailbreakApps
-        case resetMobilePassword
         case removeJailbreak
         case restartDevice
         case updateBaseBin
@@ -158,8 +157,6 @@ private extension PostJailbreakSession.Action {
             .restartUserspace
         case .refreshJailbreakApps:
             .refreshJailbreakApps
-        case .resetMobilePassword:
-            .resetMobilePassword
         case .removeJailbreak:
             .removeJailbreak
         case .restartDevice:

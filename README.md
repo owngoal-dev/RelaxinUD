@@ -21,8 +21,6 @@ An iPhone gives no such access. There the app stops at the stage that needs it, 
 
 A new jailbreak root has the `roothide` runtime, BaseBin and Irisin, and nothing else: no shell, no `dpkg`, no `sudo`. Relaxin writes both the managed repository list (`default-list-managed.plist`) and a minimal shell bootstrap list (`bootstrap-list-managed.plist`, without OpenSSH, `apt` or extra apps) into Irisin (5.3.0 or later), so opening Irisin offers **Install Base System** to install the minimal shell environment (`base`, `darwintools`, `dpkg`, shells, core command-line tools, `uikittools` and `launchctl`) in one tap.
 
-Once those packages are installed, use Reset Mobile Password in Relaxin (or `autorun.json` on the next run) to set the `mobile` password.
-
 ## What was removed from Relaxin
 
 - Every kernel exploit, the PAC bypass, and the tables and tools that served them
@@ -64,19 +62,6 @@ Relaxin builds for arm64e devices only, not for arm64 and not for the simulator.
 An ad hoc signature works only where the kernel accepts it. iOS on an iPhone does not.
 
 BaseBin recognizes the app by its name and bundle identifier. Both are compiled in, from `RELAXIN_APP_NAME` and `PRODUCT_BUNDLE_IDENTIFIER` in `Configuration/Base.xcconfig`.
-
-## Starting without a tap
-
-Put `autorun.json` into the data container of the app, or into `Relaxin.app` before it is installed. The app then starts after the countdown. A touch, a volume button or leaving the app cancels it.
-
-```json
-{
-  "countdownSeconds": 10,
-  "password": "<password for the user mobile>"
-}
-```
-
-The password is stored as plain text. It is set on the first run after the packages for it are installed.
 
 ## Credits
 

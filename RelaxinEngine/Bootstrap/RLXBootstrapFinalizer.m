@@ -15,8 +15,6 @@
 #import "Engine/RLXEngineError.h"
 #import "Log/RLXEngineLog.h"
 
-#import <RelaxinPostJailbreak/RLXPostJailbreakExecution.h>
-
 #include <errno.h>
 #include <limits.h>
 #include <sys/stat.h>
@@ -26,7 +24,6 @@
 #include <libjailbreak/util.h>
 
 static const NSInteger RLXBootstrapInstallVersion = 2;
-static NSString *const RLXPrepBootstrapPath = @"/prep_bootstrap.sh";
 
 static void rlx_log_finalization(NSString *message) {
     rlx_engine_log(RLX_ENGINE_LOG_INFO, RLXBootstrapFinalizationLogCategory, message.UTF8String);
@@ -41,24 +38,14 @@ static void rlx_log_finalization(NSString *message) {
 @implementation RLXBootstrapFinalizer {
     NSBundle *_resourceBundle;
     NSURL *_temporaryDirectoryURL;
-    BOOL _skipsInitialPrompts;
-    NSString *_defaultPassword;
 }
 
 - (instancetype)initWithResourceBundle:(NSBundle *)resourceBundle
-                 temporaryDirectoryURL:(NSURL *)temporaryDirectoryURL
-                   skipsInitialPrompts:(BOOL)skipsInitialPrompts
-                       defaultPassword:(NSString *)defaultPassword {
+                 temporaryDirectoryURL:(NSURL *)temporaryDirectoryURL {
     self = [super init];
     if (self) {
         _resourceBundle = resourceBundle;
         _temporaryDirectoryURL = [temporaryDirectoryURL copy];
-        _skipsInitialPrompts = skipsInitialPrompts;
-        NSCharacterSet *controlCharacters = NSCharacterSet.controlCharacterSet;
-        BOOL validPassword = defaultPassword.length > 0 &&
-            [defaultPassword lengthOfBytesUsingEncoding:NSUTF8StringEncoding] <= 1024 &&
-            [defaultPassword rangeOfCharacterFromSet:controlCharacters].location == NSNotFound;
-        _defaultPassword = validPassword ? [defaultPassword copy] : nil;
     }
     return self;
 }
@@ -85,8 +72,6 @@ static void rlx_log_finalization(NSString *message) {
     if (error) {
         return error;
     }
-
-    [self prepareAccounts];
 
     error = [self updateBundledPackages];
     if (error) {
@@ -122,48 +107,6 @@ static void rlx_log_finalization(NSString *message) {
     [NSFileManager.defaultManager removeItemAtPath:@"/var/mobile/Library/SplashBoard/Snapshots/wiki.qaq.irisin"
                                              error:nil];
     return nil;
-}
-
-/// Sets the login shells and the password. The script needs packages that are installed in
-/// Irisin, so it stays in the root until they are there, and removes itself when it is done.
-- (void)prepareAccounts {
-    if (![NSFileManager.defaultManager fileExistsAtPath:[self pathInRoot:RLXPrepBootstrapPath]]) {
-        return;
-    }
-    if (!RLXPostJailbreakPasswordToolsInstalled()) {
-        rlx_log_finalization(@"phase=prep_bootstrap waits for its packages");
-        return;
-    }
-
-    rlx_log_finalization(@"phase=prep_bootstrap begin");
-    NSString *passwordBody = [_resourceBundle
-        localizedStringForKey:
-            @"In order to use command line tools like “sudo” after jailbreaking, you will need to set a terminal passcode. (This cannot be empty)"
-                        value:nil
-                        table:nil];
-    NSString *passwordField = [_resourceBundle localizedStringForKey:@"Password" value:nil table:nil];
-    NSString *repeatPasswordField = [_resourceBundle localizedStringForKey:@"Repeat Password" value:nil table:nil];
-    NSString *setButton = [_resourceBundle localizedStringForKey:@"Set" value:nil table:nil];
-    NSString *setTitle = [_resourceBundle localizedStringForKey:@"Set Password" value:nil table:nil];
-    int status = exec_cmd_trusted(
-        JBROOT_PATH("/usr/bin/dash"),
-        "-c",
-        "export RELAXIN_PASSWORD_BODY=\"$1\" RELAXIN_PASSWORD_FIELD=\"$2\" " "RELAXIN_REPEAT_PASSWORD_FIELD=\"$3\" RELAXIN_SET_PASSWORD_BUTTON=\"$4\" " "RELAXIN_SET_PASSWORD_TITLE=\"$5\" NO_PASSWORD_PROMPT=\"$6\" " "RELAXIN_DEFAULT_PASSWORD=\"$7\"; " "exec /usr/bin/dash \"$8\"",
-        "relaxin-prep",
-        passwordBody.UTF8String,
-        passwordField.UTF8String,
-        repeatPasswordField.UTF8String,
-        setButton.UTF8String,
-        setTitle.UTF8String,
-        _skipsInitialPrompts ? "1" : "",
-        _defaultPassword.UTF8String ?: "",
-        RLXPrepBootstrapPath.UTF8String,
-        NULL);
-    if (status != 0) {
-        // The jailbreak works without a password, so this is no reason to stop.
-        NSString *message = [NSString stringWithFormat:@"phase=prep_bootstrap status=%s", jbstatus_string(status)];
-        rlx_engine_log(RLX_ENGINE_LOG_WARNING, RLXBootstrapFinalizationLogCategory, message.UTF8String);
-    }
 }
 
 /// Points links at the root's new path. The first packages bring the tools for it.

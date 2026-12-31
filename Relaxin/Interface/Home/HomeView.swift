@@ -14,7 +14,6 @@ struct HomeView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) var openURL
     @StateObject var engineSession: EngineSession
-    @ObservedObject private var coldLaunchAutorun = ColdLaunchAutorun.shared
     @State var screen = Screen.home
     @State var configuration: JailbreakConfiguration
     @State var alert: Presentation.Alert?
@@ -47,7 +46,6 @@ struct HomeView: View {
         case .home:
             RelaxinTerminalContent.home(
                 isJailbroken: false,
-                autorunSecondsRemaining: coldLaunchAutorun.secondsRemaining,
                 resourceBundle: runtime.resourceBundle
             )
         case let .command(command):
@@ -195,21 +193,6 @@ struct HomeView: View {
 
     var body: some View {
         productContent
-            .background {
-                if coldLaunchAutorun.monitorsInteraction {
-                    ColdLaunchTouchObserver(onTouch: coldLaunchAutorun.cancel)
-                        .frame(width: 0, height: 0)
-                        .accessibilityHidden(true)
-                }
-            }
-            .onReceive(
-                NotificationCenter.default.publisher(for: HardwareButtonEventMonitor.interactionNotification)
-            ) { _ in
-                coldLaunchAutorun.cancel()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
-                coldLaunchAutorun.cancel()
-            }
             // onChange waits for a rendered frame. Receive the request directly,
             // after @Published has committed its new value, even during app activation.
             .onReceive(HomeScreenShortcut.shared.$jailbreakRequested.receive(on: DispatchQueue.main)) { requested in
@@ -218,27 +201,9 @@ struct HomeView: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                 handleHomeScreenShortcut()
-                startColdLaunchAutorunIfNeeded()
             }
             .task {
                 engineSession.postJailbreakSession.refreshAvailability()
-                guard let action = AutorunAction.requested,
-                      !engineSession.postJailbreakSession.isAvailable
-                else {
-                    startColdLaunchAutorunIfNeeded()
-                    return
-                }
-                switch action {
-                case .jailbreak:
-                    AppLog.info(Self.self, "autorun jailbreak requested")
-                    startEngine(
-                        removesJailbreak: false,
-                        autorunConfiguration: .defaults
-                    )
-                case .removeBeforeJailbreak:
-                    AppLog.info(Self.self, "autorun pre-jailbreak removal requested")
-                    startEngine(removesJailbreak: true)
-                }
             }
             .modifier(
                 LightImpactFeedbackModifier(trigger: screen) { newScreen in
@@ -272,26 +237,6 @@ struct HomeView: View {
         AppLog.info(Self.self, "home screen jailbreak shortcut requested")
         alert = nil
         startEngine(removesJailbreak: false)
-    }
-
-    private func startColdLaunchAutorunIfNeeded() {
-        guard UIApplication.shared.applicationState == .active else { return }
-        coldLaunchAutorun.startIfNeeded(
-            canStart: screen == .home && alert == nil
-                && !engineSession.postJailbreakSession.isAvailable
-                && !HomeScreenShortcut.shared.jailbreakRequested
-        ) {
-            engineSession.postJailbreakSession.refreshAvailability()
-            guard UIApplication.shared.applicationState == .active,
-                  screen == .home, alert == nil,
-                  !engineSession.postJailbreakSession.isAvailable,
-                  let configuration = coldLaunchAutorun.configuration
-            else { return }
-            startEngine(
-                removesJailbreak: false,
-                autorunConfiguration: configuration
-            )
-        }
     }
 }
 

@@ -9,11 +9,7 @@ import SwiftUI
 import UIKit
 
 extension HomeView {
-    func startEngine(
-        removesJailbreak: Bool,
-        autorunConfiguration: AutorunConfiguration? = nil
-    ) {
-        ColdLaunchAutorun.shared.cancel()
+    func startEngine(removesJailbreak: Bool) {
         guard screen != .engine, case .idle = engineSession.phase else {
             AppLog.info(
                 Self.self,
@@ -28,8 +24,7 @@ extension HomeView {
             manifest = try configuration.manifest(
                 for: target,
                 removesJailbreak: removesJailbreak,
-                bootLogoUsesDarkAppearance: bootLogoUsesDarkAppearance,
-                autorunConfiguration: autorunConfiguration
+                bootLogoUsesDarkAppearance: bootLogoUsesDarkAppearance
             )
         } catch {
             let message = if let confirmationError = error as? JailbreakTarget.ConfirmationError {

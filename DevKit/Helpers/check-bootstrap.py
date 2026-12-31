@@ -24,7 +24,6 @@ REQUIRED = {
     "Library/LaunchDaemons": (0o755, 0),
     "Library/dpkg/info": (0o755, 0),
     "Library/dpkg/status": (0o644, 0),
-    "prep_bootstrap.sh": (0o755, 0),
     "tmp": (0o1777, 0),
     "usr/lib/libroothide.dylib": (0o755, 0),
     "usr/lib/libvrootapi.dylib": (0o755, 0),

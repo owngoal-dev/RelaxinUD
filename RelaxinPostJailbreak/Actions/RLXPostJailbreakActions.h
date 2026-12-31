@@ -16,7 +16,6 @@ int RLXPostJailbreakRestartUserspace(NSBundle *resourceBundle,
                                      BOOL darkAppearance,
                                      NSString *_Nullable __strong *_Nullable failurePhase);
 int RLXPostJailbreakRefreshApps(NSString *_Nullable __strong *_Nullable failurePhase);
-int RLXPostJailbreakResetMobilePassword(NSBundle *resourceBundle, NSString *_Nullable __strong *_Nullable failurePhase);
 int RLXPostJailbreakRemove(NSString *_Nullable __strong *_Nullable failurePhase);
 int RLXPostJailbreakRestartDevice(NSString *_Nullable __strong *_Nullable failurePhase);
 int RLXPostJailbreakUpdateBaseBin(NSBundle *resourceBundle, NSString *_Nullable __strong *_Nullable failurePhase);

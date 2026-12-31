@@ -24,12 +24,9 @@ static const char *const RLXIDownloadPolicyLogCategory = "IDownloadPolicy";
 
 - (nullable NSError *)execute {
     NSDictionary<RLXEngineManifestKey, NSString *> *manifest = self.context.manifest;
-    BOOL skipsInitialPrompts = manifest[RLXEngineManifestSkipInitialPromptsKey].boolValue;
     RLXBootstrapFinalizer *finalizer = [[RLXBootstrapFinalizer alloc]
         initWithResourceBundle:self.context.runtimeEnvironment.resourceBundle
-         temporaryDirectoryURL:self.context.runtimeEnvironment.temporaryDirectoryURL
-           skipsInitialPrompts:skipsInitialPrompts
-               defaultPassword:manifest[RLXEngineManifestDefaultPasswordKey]];
+         temporaryDirectoryURL:self.context.runtimeEnvironment.temporaryDirectoryURL];
     NSError *error = [finalizer finalizeBootstrap];
 
     if (!error) {

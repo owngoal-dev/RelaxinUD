@@ -16,7 +16,6 @@ typedef NS_ENUM(NSInteger, RLXPostJailbreakAction) {
     RLXPostJailbreakActionRestartSpringBoard,
     RLXPostJailbreakActionRestartUserspace,
     RLXPostJailbreakActionRefreshJailbreakApps,
-    RLXPostJailbreakActionResetMobilePassword,
     RLXPostJailbreakActionRemoveJailbreak,
     RLXPostJailbreakActionRestartDevice,
     RLXPostJailbreakActionUpdateBaseBin,

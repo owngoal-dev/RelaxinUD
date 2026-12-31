@@ -13,9 +13,6 @@ NS_ASSUME_NONNULL_BEGIN
 
 #pragma GCC visibility push(hidden)
 
-/// The failure phase when the packages for setting a password are not installed.
-extern NSString *const RLXPostJailbreakPasswordToolsPhase;
-
 NSString *_Nullable RLXPostJailbreakActionName(RLXPostJailbreakAction action);
 NSString *_Nullable RLXPostJailbreakActionLocalizedName(RLXPostJailbreakAction action, NSBundle *resourceBundle);
 

@@ -19,9 +19,6 @@ FOUNDATION_EXPORT int RLXPostJailbreakLoadRoot(NSString *_Nullable __strong *_Nu
 FOUNDATION_EXPORT int RLXPostJailbreakRunPrivileged(RLXPostJailbreakOperation operation,
                                                     NSString *_Nullable __strong *_Nullable failurePhase);
 
-/// Whether the root has what setting a password takes: base, dash, sed, system-cmds and uikittools.
-FOUNDATION_EXPORT BOOL RLXPostJailbreakPasswordToolsInstalled(void);
-
 /// The launchd label of the installed iDownload daemon, or nil. `daemonPathOut` gets the path of its property list.
 FOUNDATION_EXPORT NSString *_Nullable RLXPostJailbreakInstalledIDownloadLabel(
     NSString *_Nullable *_Nullable daemonPathOut);

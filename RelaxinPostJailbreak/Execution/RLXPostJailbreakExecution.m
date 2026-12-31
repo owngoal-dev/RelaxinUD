@@ -144,23 +144,6 @@ int RLXPostJailbreakResumeSpawned(pid_t pid) {
     return status;
 }
 
-BOOL RLXPostJailbreakPasswordToolsInstalled(void) {
-    const char *const paths[] = {
-        "/etc/master.passwd",
-        "/usr/bin/dash",
-        "/usr/bin/sed",
-        "/usr/bin/uialert",
-        "/usr/sbin/pw",
-    };
-    for (size_t index = 0; index < sizeof(paths) / sizeof(paths[0]); index++) {
-        const char *path = JBROOT_PATH(paths[index]);
-        if (!path || access(path, F_OK) != 0) {
-            return NO;
-        }
-    }
-    return YES;
-}
-
 NSString *_Nullable RLXPostJailbreakInstalledIDownloadLabel(NSString *_Nullable *_Nullable daemonPathOut) {
     NSString *path = JBROOT_PATH(RLXIDownloadDaemonPath);
     NSDictionary *daemon = path ? [NSDictionary dictionaryWithContentsOfFile:path] : nil;

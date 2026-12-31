@@ -72,8 +72,7 @@ struct JailbreakConfiguration {
     func manifest(
         for target: JailbreakTarget,
         removesJailbreak: Bool,
-        bootLogoUsesDarkAppearance: Bool,
-        autorunConfiguration: AutorunConfiguration?
+        bootLogoUsesDarkAppearance: Bool
     ) throws -> EngineSession.Manifest {
         var manifest = try target.confirmedManifest()
         manifest[.tweakInjectionEnabledKey] = tweakInjectionEnabled ? "true" : "false"
@@ -82,12 +81,6 @@ struct JailbreakConfiguration {
         manifest[.jetsamMultiplierKey] = jetsamMultiplier.rawValue
         manifest[.removeJailbreakEnabledKey] = removesJailbreak ? "true" : "false"
         manifest[.bootLogoDarkAppearanceKey] = bootLogoUsesDarkAppearance ? "true" : "false"
-        if let autorunConfiguration, !removesJailbreak {
-            manifest[.skipInitialPromptsKey] = "true"
-            if let password = autorunConfiguration.password {
-                manifest[.defaultPasswordKey] = password
-            }
-        }
         return manifest
     }
 }
