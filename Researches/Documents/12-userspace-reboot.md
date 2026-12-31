@@ -239,7 +239,7 @@ sequenceDiagram
 3. **`jailbreakd` 与 `hookd`（iOS 19+）重建及服务接管**
    - **`hookd`（iOS 19+）**：旧 `launchd` 在重启前调用 `hookd_provider_teardown()` 终止 `hookd` 并销毁 `server_port`/`reply_port`；新 `launchd` 在 `launchdhook_initialize()` 中重新调用 `hookd_provider_init()`、将 `litehook_hook_memory` 指向 `litehook_hook_memory_hookd` 并安装 `mach_vm_protect` 修正 hook 与 `init_hookd_external_support()`。
    - **`jailbreakd`**：`roothide_launchd_postinit(false)` 调用 `initJailbreakd(false)`（`libjailbreak/src/roothider/jailbreakd.c:130-143`），重新分配 `gJailbreakdPort` 并注册到内核 `HOST_LAUNCHCTL_PORT` 以便客户端快速查找，随后拉起 `<JBROOT>/basebin/jailbreakd`（因 `firstLoad == false` 传入环境变量 `RESPAWN_REQUIRED=1`，`jailbreakd` 初始化完成后清除该变量并完成 check-in），同时通过 `set_jailbreakd_process()` 回收环境变量 `JAILBREAKD_PID` 记录的旧 `jailbreakd` 僵尸进程。
-   - **BaseBin LaunchDaemons 与 `startup` 任务**：新 `launchd` 加载守护进程字典时，`daemon_hook.m:35-55` 将 `<JBROOT>/basebin/LaunchDaemons/*.plist` 动态并入 `LaunchDaemons` 字典与 `Paths` 数组，从而自动拉起 `com.aapl.relaxin.startup.plist`（执行 `jbctl internal startup`：`internal.m:302-332`）。该任务检查是否存在 `WATCHDOG_PANIC_MESSAGE` 需弹窗提醒，随后执行 `icli svc bootstrap <JBROOT>/Library/LaunchDaemons`、自动 `uicache`（除非存在 `/.disable_auto_uicache`）并修复包管理器网络权限。
+   - **BaseBin LaunchDaemons 与 `startup` 任务**：新 `launchd` 加载守护进程字典时，`daemon_hook.m:35-55` 将 `<JBROOT>/basebin/LaunchDaemons/*.plist` 动态并入 `LaunchDaemons` 字典与 `Paths` 数组，从而自动拉起 `com.aapl.relaxin.startup.plist`（执行 `jbctl internal startup`：`internal.m:336-370`）。该任务检查是否存在 `WATCHDOG_PANIC_MESSAGE` 需弹窗提醒，随后执行 `icli svc bootstrap <JBROOT>/Library/LaunchDaemons`、自动 `uicache`（除非存在 `/.disable_auto_uicache`）并修复包管理器网络权限。
 
 4. **IOKit / IOSurface 与系统级兼容修补（含 `gIORegistryLastID` 代码实态核查）**
    - **源码实态核查**：经检索 RelaxinBase 全仓 `Vendor/Dopamine/BaseBin/launchdhook/src/` 与 `libjailbreak/src/`，当前代码库中 **不存在** 历史实现中的 `gIORegistryLastID` 符号或相关 IORegistry ID 缓存 hook。
@@ -320,9 +320,9 @@ Boot Logo 横跨 App 渲染、文件落盘与 PID 1 帧缓冲绘制三个环节�
 
 ## 5. VM 专用环境分析与 `iphone-cli` VM 实证对照
 
-> 注：在 VM 专用环境中，宿主进程底层 KRW 与 phyrw 由 VM 直接提供，Stage 12 本身不涉及底层获取细节；宿主侧的 `finalizeKernelAccessReturningStatus:` 在 VM 环境中对应调用 `kernel_access_deinit()` 关闭 VM 访问源句柄，而跨 userspace reboot 的 `launchd` ↔ `boomerang` 原语交接则完全复用 BaseBin 的 `physrw` / `physrw_pte` 机制。
+> 注：在 `iphone-cli` 虚拟机中，App 进程的物理内存读写来自 `phyrw`（见 [Stage 04](04-kernel-access-acquisition.md) 第 5.1 节）；App 侧的 `finalizeKernelAccessReturningStatus:` 在 VM 环境中对应调用 `kernel_access_deinit()` 关闭 VM 访问源句柄，而跨 userspace reboot 的 `launchd` ↔ `boomerang` 原语交接则完全复用 BaseBin 的 `physrw` / `physrw_pte` 机制。
 
-以下对照只读参考仓库 `iphone-cli` 的真实实现，逐项分析 Stage 12 Userspace Reboot 在虚拟化 iPhone 环境中的实际行为与交互边界：
+以下对照 `iphone-cli` 的真实实现，逐项分析 Stage 12 Userspace Reboot 在虚拟化 iPhone 环境中的实际行为与交互边界：
 
 ### 5.1 Hypervisor / VMM 生命周期边界：Userspace Reboot 不触发整机 Reset
 
@@ -410,7 +410,7 @@ Boot Logo 横跨 App 渲染、文件落盘与 PID 1 帧缓冲绘制三个环节�
 | `Relaxin/Interface/Home/HomeViewController+Actions.swift` | `22-27, 60-66` | App 侧经 `JailbreakConfiguration.manifest(…)` 写入 `bootLogoDarkAppearance` manifest 键并启动引擎会话 |
 | `Vendor/Dopamine/BaseBin/jbctl/src/main.m` | `40-41, 227-244, 357-359` | root 权限归一化、调用 `jbctl_wait_for_parent`、`reboot_userspace` 执行 `reboot3(RB2_USERREBOOT)` |
 | `Vendor/Dopamine/BaseBin/jbctl/src/wait_for_parent.c` | `10-43` | `jbctl_wait_for_parent`：`--waitfor <fd>` 发送 `ready=1`、阻塞等待 `release=1`、遇 EOF 返回 `ECANCELED` |
-| `Vendor/Dopamine/BaseBin/jbctl/src/internal.m` | `261-333` | `launchd_stash_port`（Stage 08 对比）与 `startup`（userspace reboot 后由 LaunchDaemon 触发的启动收尾） |
+| `Vendor/Dopamine/BaseBin/jbctl/src/internal.m` | `296-370` | `launchd_stash_port`（Stage 08 对比）与 `startup`（userspace reboot 后由 LaunchDaemon 触发的启动收尾） |
 | `Vendor/Dopamine/BaseBin/boomerang/src/main.c` | `8-115` | Boomerang 独立进程：`setsid()`、双向 `registeredPorts[2]` 接力、原语暂存/交还、`unrestrict(1, roothide_patch_proc, true)` 与 `ensure_launchd_resumed()` |
 | `Vendor/Dopamine/BaseBin/launchdhook/src/boomerang.c` | `11-96` | `boomerang_stash_primitives()` 与 `boomerang_recover_primitives(bool firstRetrieval)` |
 | `Vendor/Dopamine/BaseBin/launchdhook/src/main.m` | `48-246` | `draw_boot_logo`、`exec_with_asl_disabled`、`sysctlbyname_hook("kern.willuserspacereboot")`、`launchdhook_initialize()` 跨重启检测与恢复总控 |

@@ -15,7 +15,7 @@
 | **日志分类** | `SystemHookActivation`（Engine 层）、`SYSTEMHOOK_LOG_ERROR` / `SYSTEMHOOK_LOG_DEBUG`（`systemhook.dylib` syslog 后端）、`JBLogError` / `JBLogDebug`（`launchdhook` / `jailbreakd` / `libjailbreak`） |
 | **核心源码** | `RelaxinEngine/Stages/Runtime/RLXSystemHookActivationTask.h/.m`、`Vendor/Dopamine/BaseBin/systemhook/src/*`、`Vendor/Dopamine/BaseBin/launchdhook/src/*`、`Vendor/Dopamine/BaseBin/jailbreakd/src/*`、`Vendor/Dopamine/BaseBin/hookd/src/main.c`、`Vendor/Dopamine/BaseBin/forkfix/src/main.c`、`Vendor/Dopamine/BaseBin/roothidehooks/*`、`Vendor/Dopamine/BaseBin/watchdoghook/src/main.m` |
 
-> 上下文说明：RelaxinBase 面向虚拟化运行环境，底层内核与物理内存读写原语（KRW / phyrw）由 VM 直接提供，本阶段及下层 `launchdhook` / `jailbreakd` / `systemhook` 直接基于已就绪的原语与无 kcall 运行时设施工作，下文不再展开底层读写通道的获取细节。
+> 上下文说明：RelaxinBase 面向虚拟化运行环境，底层内核与物理内存读写原语（KRW / phyrw）由 `iphone-cli` 虚拟机的 `phyrw` 提供（见 [Stage 04](04-kernel-access-acquisition.md) 第 5.1 节），本阶段及下层 `launchdhook` / `jailbreakd` / `systemhook` 直接基于已就绪的原语与无 kcall 运行时设施工作。
 
 ---
 
@@ -305,7 +305,7 @@ flowchart LR
 
 ## 5. VM 专用环境分析与 `iphone-cli` VM 实证对照
 
-RelaxinBase 的目标运行平台是虚拟化 iOS 环境。Stage 10 激活的 SystemHook 生态能否在 VM 中真正跑通（特别是 ElleKit 改写可执行代码页、`appJITEnabled` 动态代码执行、arm64/arm64e 进程混跑以及沙盒内加载 `TweakLoader.dylib`），在很大程度上取决于虚拟 CPU、异常转发与安全子系统的行为。下文结合只读参考仓库 `iphone-cli` 中的真实 VM 引擎与客户机验证代码进行逐项实证对照。
+RelaxinBase 的目标运行平台是虚拟化 iOS 环境。Stage 10 激活的 SystemHook 生态能否在 VM 中真正跑通（特别是 ElleKit 改写可执行代码页、`appJITEnabled` 动态代码执行、arm64/arm64e 进程混跑以及沙盒内加载 `TweakLoader.dylib`），在很大程度上取决于虚拟 CPU、异常转发与安全子系统的行为。下文结合 `iphone-cli` 中的真实 VM 引擎与客户机验证代码进行逐项实证对照。
 
 ### 5.1 实证一：用户态 `SPRR_PERM_EL0` / `APRR_SHADOW` 指令仿真与动态代码页/JIT 可行性
 

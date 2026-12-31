@@ -222,7 +222,7 @@ flowchart LR
 
 1. **无 kcall（纯内存读写 + 原生系统调用）约束**：
    - 整个 `jailbreakd` 初始化与运行时补丁链不依赖任意内核函数调用：`proc_set_memorystatus_skip`、`proc_patch_csflags`、`proc_cantrace` 与 `txm_exec_trust_validate_association` 均通过结构化内核对象偏移读写结合标准 BSD/Mach API（`proc_pidinfo`、`kqueue`、`ptrace`、`task_for_pid`、`fcntl(F_ADDFILESIGS)`）完成。
-   - 在权限继承层面，`jailbreakd` 通过 `JBS_ROOT_GET_SYSINFO` 与 `JBS_ROOT_GET_PHYSRW` 复用 PID 1 发布的传输策略（PPL 分组页表窗口 vs SPTM 不可复用代际 L3 淘汰机制，见 `libjailbreak/src/main.c:36-64` 与 `physrw_pte.c:72-84`；VM 场景下底层访问能力由 VM 提供，此处不展开底层实现）。由于映射操作可能计入物理内存 footprint，`jailbreakd` 在初始化完内核访问后立即置位 `RLX_P_MEMSTAT_SKIP`，与 PID 1 侧 `launchdhook/src/jetsam_hook.c` 屏蔽 `MEMORYSTATUS_CMD_SET_JETSAM_TASK_LIMIT` 形成双保险。
+   - 在权限继承层面，`jailbreakd` 通过 `JBS_ROOT_GET_SYSINFO` 与 `JBS_ROOT_GET_PHYSRW` 复用 PID 1 发布的传输策略（PPL 分组页表窗口 vs SPTM 不可复用代际 L3 淘汰机制，见 `libjailbreak/src/main.c:36-64` 与 `physrw_pte.c:72-84`；VM 提供的物理内存读写见 [Stage 04](04-kernel-access-acquisition.md) 第 5.1 节）。由于映射操作可能计入物理内存 footprint，`jailbreakd` 在初始化完内核访问后立即置位 `RLX_P_MEMSTAT_SKIP`，与 PID 1 侧 `launchdhook/src/jetsam_hook.c` 屏蔽 `MEMORYSTATUS_CMD_SET_JETSAM_TASK_LIMIT` 形成双保险。
 
 2. **SPTM / TXM 执行信任租约（Exec Trust Lease）的版本边界**：
    - 在采用 SPTM/TXM 的平台上，带 `jb.pmap_cs.custom_trust = PMAP_CS_APP_STORE` 的可执行文件在 `posix_spawn` 期间需要临时信任租约，并在进程启动后由 `process_custom_trust.c` 协调 `TXM_LOCAL_SIGNING_TRUST_LEVEL`。
@@ -299,7 +299,7 @@ Stage 09 失败后的系统状态具有**不可逆的半激活脏态特征**，�
 
 ## 5. VM 专用环境分析与 iphone-cli VM 实证对照
 
-在开发者自有的 Apple silicon iOS 虚拟机中，KRW 与物理读写能力由 VM 直接提供，RelaxinBase 的 Stage 09 运行在带有 `iphone-cli-daemon` 宿主机控制面的 Guest 系统之上。结合只读参考仓库 `iphone-cli` 的真实实现，下面从**守护进程共存架构**、**服务裁剪 profile 影响**与**带外观测/派生态**三个维度展开实证对照。
+在开发者自有的 Apple silicon iOS 虚拟机中，KRW 与物理读写能力由 VM 直接提供，RelaxinBase 的 Stage 09 运行在带有 `iphone-cli-daemon` 宿主机控制面的 Guest 系统之上。结合 `iphone-cli` 的真实实现，下面从**守护进程共存架构**、**服务裁剪 profile 影响**与**带外观测/派生态**三个维度展开实证对照。
 
 ### 5.1 `iphone-cli-daemon` 与 `jailbreakd` 在 VM `launchd` 下的共存关系
 

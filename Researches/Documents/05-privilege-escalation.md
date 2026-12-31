@@ -99,7 +99,7 @@ sequenceDiagram
 ### 3.1 为什么不能直接覆写 `proc_ro.ucred = kernproc.ucred`
 
 现代 `arm64e` iOS（iOS 16–27）上的 XNU 对进程凭证引入了三道强保护：
-1. **RO-zone 隔离**：`proc_ro` 与 `ucred` 结构位于内核只读分配区，普通内核虚地址写无法修改，但在 VM 提供的物理读写路径下（跳过底层 phyrw 细节）可以直接对映射的物理页执行修改。
+1. **RO-zone 隔离**：`proc_ro` 与 `ucred` 结构位于内核只读分配区，普通内核虚地址写无法修改，但在 VM 提供的物理读写路径下（`phyrw`，见 [Stage 04](04-kernel-access-acquisition.md) 第 5.1 节）可以直接对映射的物理页执行修改。
 2. **双引用计数与 SMR 生命周期**：`ucred` 拆分为只读部分（含 `ucred.ref` 长引用计数）与读写伴生结构 `ucred_rw`（含 `ucred_rw.weak_ref` 弱引用计数，代码中由 `rlx_adopt_credential_snapshot` 采样打印）。直接把某个 `ucred` 指针塞进另一个 `proc_ro.ucred` 槽位不会增加其合法持有引用；进程退出时 XNU 会递减引用并触发 SMR 回收，轻则引用计数下溢 panic，重则释放正在使用的内核凭证。
 3. **Sandbox 对字面 `kerncred` 的排斥**：Sandbox 策略引擎在评估系统调用时，若发现被评估凭证指针严格等于内核凭证（`kernproc->ucred`），但当前上下文并非合法内核调用路径（或用户检查不符），会直接拒绝或触发 `"shenanigans!"` panic。
 
@@ -179,7 +179,7 @@ Stage 05 的错误传递经过两层边界：
 
 ## 5. VM 专用环境分析与 `iphone-cli` VM 实证对照
 
-> 注：按约定跳过 VM 底层物理内存读写（`phyrw`/`krw`）的获取细节，聚焦 Stage 05 在 `iphone-cli` 虚拟机内核、Sandbox、AMFI/TXM 与 PPL/SPTM 模型中的真实运行条件与源码实证。
+> 注：物理内存读写（`phyrw`）见 [Stage 04](04-kernel-access-acquisition.md) 第 5.1 节。本章说明 Stage 05 在 `iphone-cli` 虚拟机内核、Sandbox、AMFI/TXM 与 PPL/SPTM 模型中的真实运行条件与源码实证。
 
 ### 5.1 `KernelSandboxPatches.swift` 对 `"shenanigans!"` 机制与无沙盒执行边界的实证
 
@@ -203,11 +203,10 @@ Stage 05 的错误传递经过两层边界：
 ### 5.4 VM 保护模式（PPL vs SPTM / EL1 折叠）与待验证边界
 
 - **PPL 与 SPTM/EL1 折叠环境（`iphone-cli/Engine/devices_apple/boot/apple-direct-boot-ppl.c`、`apple-el1-policy.c:21-158`）**：`iphone-cli` 同时支持 PPL（含 `__PPLTEXT` 段，如 `n104ap` iOS 15–26、`j417ap`）与 SPTM+TXM（如 `d16ap` iOS 17+、`n104ap` iOS 27+），并在 EL1 折叠策略中用断点/观察点与 `SCXTNUM_EL1` 替代 `TPIDR_GL2`/`CURRENTG`/`PMC0`、保留 `APRR` 原位退出；Stage 05 写 `proc_ro.csflags` 与 `proc_ro.ucred` 走物理写绕过 RO-zone，不依赖 EL1 指令替换细节。
-- **尚未上机实测的边界清单（对齐 `RelaxinBase/README.md` 现状）**：
-  1. `RelaxinBase/README.md` 明确注明：“*Privilege escalation and bootstrap identity were built, but never run.*”；
-  2. **`audit_session` 一致性前提**：`RLXKernelAccess+BootstrapIdentity.m:254-265` 要求 App 初始凭证的 `audit_session`（`auditInfoAddress` + `auditMask`）与 `kernproc` 逐字节相等，否则返回 `EINVAL` 拒绝继续；在真实 `iphone-cli` VM（特别是 iOS 18/26/27）上，普通 UI App 进程与 `kernproc` 的 `audit_session` 是否恒一致需首次实测验证；
-  3. **VM 影子页表与 TLB 同步窗口**：`borrow_publish` → `fork()` → 立即还原 `selfSlot` 仅间隔一次 `fork` 系统调用，需实测确认在 `iphone-cli` 的 `VmmEl1Bridge` 影子页表与多核 TLB 同步下，内核态 `fork` 读取的 `proc_ro.ucred` 与还原后的读回均无脏缓存竞态；
-  4. **iOS 26.5 / 27 `task_can_transfer_memory_ownership` 偏移覆盖**：`info.c:480-501` 已更新至 Darwin `25.4.0`（iOS 26.5）的 `proc_ro` 偏移，但 `task.task_can_transfer_memory_ownership` 停留在 iOS 26.0 的 `0x560 + taskJitboxAdjust`，在 iOS 27（Darwin 26.x）VM 上需结合内核符号/运行日志实测确认该偏移是否偏移或漂移。
+- **运行验证状态**：Stage 05 已随全流程在 A12Z（`iPad8,9`）与 A13（`iPhone12,1`）的 `iphone-cli` 虚拟机上跑通（iOS / iPadOS 26.6.2 与 27.0.1，覆盖 PPL 与 SPTM/TXM）。更换机型或系统版本时，仍以下面三点为核查重点：
+  1. **`audit_session` 一致性前提**：`RLXKernelAccess+BootstrapIdentity.m:254-265` 要求 App 初始凭证的 `audit_session`（`auditInfoAddress` + `auditMask`）与 `kernproc` 逐字节相等，否则返回 `EINVAL` 拒绝继续；
+  2. **VM 影子页表与 TLB 同步窗口**：`borrow_publish` → `fork()` → 立即还原 `selfSlot` 仅间隔一次 `fork` 系统调用，依赖在 `iphone-cli` 的 `VmmEl1Bridge` 影子页表与多核 TLB 同步下，内核态 `fork` 读取的 `proc_ro.ucred` 与还原后的读回均无脏缓存竞态；
+  3. **`task_can_transfer_memory_ownership` 随版本变化**：`info.c` 中该偏移在 iOS 26.0 为 `0x560`（A15–A17 为 `0x580`），26.5 起为 `0x568`（A15–A17 为 `0x588`），27.0 起为 `0x578`（A15–A17 为 `0x598`），均取自正式版内核；更新的系统须重新核对。
 
 ---
 

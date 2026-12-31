@@ -119,7 +119,7 @@ flowchart TD
 
 ### 3.1 VM 物理访问输入契约（底层获取已省略）
 
-在 RelaxinBase 中，物理内存读写原语与运行中内核引导信息由 VM 宿主机直接提供（底层虚拟化通道与 hypercall 实现细节此处跳过），经 `Vendor/Dopamine/BaseBin/libjailbreak/src/kernel_access_vmapple.c` 封装为 `struct kernel_access_source` 交付给 `kernel_access_init`。
+在 RelaxinBase 中，物理内存读写原语与运行中内核引导信息由 `iphone-cli` 虚拟机的 `phyrw` 特性提供（见 5.1），客户机一侧的 `Vendor/libvmapplephyrw` 用 `HVC` 调用它，再经 `Vendor/Dopamine/BaseBin/libjailbreak/src/kernel_access_vmapple.c` 封装为 `struct kernel_access_source` 交付给 `kernel_access_init`。
 
 `kernel_access_open_vmapple` 调用 `vmapplephyrw_get_info(&info)` 获取 `vmapplephyrw_info_t`（定义于 `Vendor/libvmapplephyrw/include/vmapplephyrw/vmapplephyrw.h:30-45`），要求 `info.kc_base` 与 `info.ttbr1_el1` 均非零，否则返回 `ENOTSUP`。其对外接口契约如下：
 
@@ -418,8 +418,10 @@ RelaxinBase 的 Stage 04 当前面向 Apple Silicon 虚拟化环境构建。结�
 
 ### 5.1 物理访问启动开关
 
-在 `iphone-cli/Sources/IPhoneHostMachines/MachineFeature.swift:6-10` 中，物理内存访问能力被定义为**单次启动显式开启、绝不持久化到机器配置**的特性开关：
-- CLI 参数：`--enable-feature phyrw`（`MachineFeature.phyrw`），关闭时 Stage 04 调用 `kernel_access_open_vmapple` 将立即以 `ENOTSUP` 安全失败，且不会崩溃进程（`vmapplephyrw_probe` 带 `SIGILL` 保护）。
+物理内存访问由 `iphone-cli` 的特性开关 `phyrw` 提供（`iphone-cli/Sources/IPhoneHostMachines/MachineFeature.swift:5-10`），默认关闭：
+- **开启**：`iphone-cli vm launch NAME --enable-feature phyrw`，或用 `vm config NAME --enable-feature phyrw` 从下次启动起生效。设置会保存在虚拟机里，以后每次启动都有效；`--enable-feature none` 关闭。
+- **关闭时**：Stage 04 调用 `kernel_access_open_vmapple` 立即以 `ENOTSUP` 安全失败，不会使进程崩溃（`vmapplephyrw_probe` 带 `SIGILL` 保护）。
+- **与 `--krw` 无关**：`vm create --krw` 把 `libvmapplekrw` 链接进内核，RelaxinBase 不使用它，也不需要它。
 
 ### 5.2 Direct Boot 内存布局、页粒度与 PPL vs SPTM/TXM 实证
 
@@ -454,10 +456,10 @@ RelaxinBase 的 Stage 04 当前面向 Apple Silicon 虚拟化环境构建。结�
 | --- | --- | --- |
 | 16KB 页表遍历、`TTBR1_EL1` 掩码、Slide 交叉校验、只读与失败回滚 | **已静态 + 单测验证** | `DevKit/Helpers/check-kernel-info.py` + `check-kernel-access.c` 在 arm64 与 arm64e 双架构 ASan/UBSan 下验证通过 |
 | `info_fields.h` ↔ XPF ↔ `RLXXPFSession` ↔ `info_profile.c` 一致性 | **已静态 + 单测验证** | `check-kernel-info.py` 强制校对全量 `FOUND` 字段与迁移清单 `relaxin-system-info-profile-v3` |
-| VM `phyrw` 开启后 `kc_base` / `ttbr1_el1` / 真实 Guest 页表根供给 | **已源码对照验证** | `kernel_access_vmapple.c` 与 `apple-direct-boot.c` + `el1_bridge.cpp`（`vmm_el1_bridge_guest_ttbr1`）语义完全对齐 |
-| SPTM/TXM 内存重建与 TXM XPF 锚点提取 | **已源码对照验证（视具体固件而定）** | `apple-direct-boot.c` 保持标准 SPTM 启动链与 Mach-O 段结构；若未来新版本 iOS 改变 `sptm_args + 0x60` / debug header `+0x10/+0x20` 偏移或 TXM 字符串/指令模板，需在对应固件 VM 上实测并更新 `jbinfo_read_firmware_bases` 与 `txm.c` |
+| VM `phyrw` 开启后 `kc_base` / `ttbr1_el1` / 真实 Guest 页表根供给 | **已在虚拟机验证** | A12Z（`iPad8,9`）与 A13（`iPhone12,1`），iOS / iPadOS 26.6.2 与 27.0.1；`kernel_access_vmapple.c` 与 `apple-direct-boot.c` + `el1_bridge.cpp`（`vmm_el1_bridge_guest_ttbr1`）语义完全对齐 |
+| SPTM/TXM 内存重建与 TXM XPF 锚点提取 | **已在虚拟机验证（A13，iOS 27.0.1）** | `d16ap` 尚未验证。`apple-direct-boot.c` 保持标准 SPTM 启动链与 Mach-O 段结构；若未来新版本 iOS 改变 `sptm_args + 0x60` / debug header `+0x10/+0x20` 偏移或 TXM 字符串/指令模板，需在对应固件 VM 上实测并更新 `jbinfo_read_firmware_bases` 与 `txm.c` |
 | `RLXKernelOffsetProfile` 预计算偏移表路径 | **框架就绪，当前未启用** | `RLXKernelOffsetTable.m` 为 stub 且未打包 `KernelOffsets.plist`；待未来接入实表时需确保离线表同样包含 SPTM/TXM 静态基址与 `txm_trustcache_root` |
-| 新 XNU 主版本（如 iOS 26.5+ / 27+）的 `FIXED` 偏移 | **需按具体目标固件实测** | `info.c:480-501` 当前覆盖至 Darwin `25.4.0`（iOS 26.5+）；更高 Darwin 版本（例如 `t8030` 上 `monitorSince: 27` 对应版本）的 `proc`/`proc_ro`/`task`/`pmap` 布局演进须随目标固件核实 |
+| 新 XNU 主版本的 `FIXED` 偏移 | **已覆盖到 iOS 27.x** | `info.c` 含 iOS 26.4、26.5 与 27.0 的分支，并与 iPhone14,4、iPhone12,1、iPad8,9 的正式版内核（iOS 17.3.1 至 27.3.1）核对过；更新的系统须重新核对 `proc`/`proc_ro`/`task`/`vm_map`/`pmap` |
 
 ---
 
@@ -498,7 +500,7 @@ RelaxinBase 的 Stage 04 当前面向 Apple Silicon 虚拟化环境构建。结�
 
 | 仓库相对路径 | 行号范围 | 实证要点 |
 | --- | --- | --- |
-| `iphone-cli/Sources/IPhoneHostMachines/MachineFeature.swift` | L6-10 | `--enable-feature phyrw` 单次启动开关定义 |
+| `iphone-cli/Sources/IPhoneHostMachines/MachineFeature.swift` | L5-10 | 特性开关 `phyrw` 的定义：默认关闭，开启后保存在虚拟机设置中 |
 | `iphone-cli/Sources/IPhoneMachineInterface/MachineModel.swift` | L28-49, L128-132 | `d16`/`t8030`/`j417` 机型元数据与 SPTM/TXM 启用版本边界 `monitorSince` |
 | `iphone-cli/Engine/devices_apple/boot/apple-platform-manifests.h` | L18, L29, L40 | 三款平台统一 `DRAM_BASE = 0x800000000ULL` |
 | `iphone-cli/Engine/devices_apple/boot/apple-direct-boot-internal.h` | L14, L149-160 | 16KB `BOOT_PAGE = 0x4000ull` 与 `BootImage`/`BootPart` 布局结构 |

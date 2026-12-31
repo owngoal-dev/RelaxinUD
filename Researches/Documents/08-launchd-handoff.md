@@ -15,7 +15,7 @@
 | **日志分类** | `LaunchdHandoff`（Engine 层）、`JBLogError` / `JBLogDebug`（`launchdhook` 与 `libjailbreak` 层） |
 | **核心源码** | `RelaxinEngine/Stages/Runtime/RLXLaunchdHandoffTask.h/.m`<br>`Vendor/Dopamine/BaseBin/jbctl/src/internal.m`<br>`Vendor/Dopamine/BaseBin/launchdhook/src/main.m`、`boomerang.c`、`xpc_hook.c`、`spawn_hook.c`、`daemon_hook.m`、`ipc_hook.c`、`jetsam_hook.c`、`signed_trustcache_restore.c`、`hookd_provider.c`、`update.m`、`roothider/roothider.m`<br>`Vendor/Dopamine/BaseBin/launchdhook/src/jbserver/jbserver_global.c`、`jbserver_mach.c`、`jbdomain_systemwide.c`、`jbdomain_platform.c`、`jbdomain_watchdog.c`、`jbdomain_root.c`、`jbdomain_roothide.c`、`jbsettings.c`<br>`Vendor/Dopamine/BaseBin/libjailbreak/src/jbserver_boomerang.h/.c`、`jbserver.h/.c`、`jbserver_domains.h`、`jbclient_xpc.c`、`jbclient_mach.c`、`info.h/.c`、`info_fields.h`、`info_profile.h/.c`、`translation.c`、`main.c`、`trustcache_runtime.c`、`trustcache_nokcall_owner.c`、`trustcache_nokcall_kernel.c`、`roothider/jailbreakd.c`、`roothider/common.m` |
 
-> 上下文说明：RelaxinBase 面向虚拟化运行环境，内核与物理内存读写原语（KRW / phyrw）由 VM 直接提供，本阶段直接消费 `gPrimitives` 已就绪的能力并移交运行期状态，下文不再展开底层内存通道与 hypercall 获取细节。
+> 上下文说明：RelaxinBase 面向虚拟化运行环境，内核与物理内存读写原语（KRW / phyrw）由 `iphone-cli` 虚拟机的 `phyrw` 提供（见 [Stage 04](04-kernel-access-acquisition.md) 第 5.1 节），本阶段直接使用 `gPrimitives` 已就绪的能力并移交运行期状态。
 
 ---
 
@@ -124,7 +124,7 @@ sequenceDiagram
 由于宿主进程本身未必直接执行端口注册操作，任务通过 setuid/特权辅助工具 `jbctl` 完成跨进程端口中转：
 1. 调用 `posix_spawnattr_set_registered_ports_np(&spawnAttributes, {MACH_PORT_NULL, MACH_PORT_NULL, serverPort}, 3)`，将 `serverPort` 置于子进程注册端口表的第 2 号槽位（`registeredPorts[2]`）。
 2. `posix_spawn` 执行 `<basebin>/jbctl internal launchd_stash_port` 并通过 `cmd_wait_for_exit` 同步等待退出。
-3. `jbctl` 侧（`Vendor/Dopamine/BaseBin/jbctl/src/internal.m:241-283`）从自身 `mach_ports_lookup(mach_task_self(), ...)` 读出 `selfInitPorts[2]`，调用 `task_for_pid(mach_task_self(), 1, &launchdTaskPort)` 获取 PID 1 的 task port，查询 PID 1 的 `launchdInitPorts` 后覆盖 `launchdInitPorts[2] = selfInitPorts[2]` 并调用 `mach_ports_register` 写回 PID 1。
+3. `jbctl` 侧（`Vendor/Dopamine/BaseBin/jbctl/src/internal.m:296-335`）从自身 `mach_ports_lookup(mach_task_self(), ...)` 读出 `selfInitPorts[2]`，调用 `task_for_pid(mach_task_self(), 1, &launchdTaskPort)` 获取 PID 1 的 task port，查询 PID 1 的 `launchdInitPorts` 后覆盖 `launchdInitPorts[2] = selfInitPorts[2]` 并调用 `mach_ports_register` 写回 PID 1。
 
 #### 步骤 7：关闭本地子进程准备并调用 `opainject`（`RLXLaunchdHandoffTask.m:239-258`）
 1. 调用 `exec_set_patch(false)`（`Vendor/Dopamine/BaseBin/libjailbreak/src/roothider/common.m:551-553`）。`rlx_run_command` 底层通过 `exec_cmd_roothide_spawn` 派生子进程，当 `execPatchEnabled == true` 时会尝试向 PID 1 的 `jbclient_trust_executable_recurse` 与 `jailbreakd` 的 `jbdSpawnPatchChild` 发起 IPC；而此刻 PID 1 尚未加载 `launchdhook.dylib`、`jailbreakd` 尚未存在，因此必须临时关闭该开关（直到 Stage 10 `RLXSystemHookActivationTask.m:62` 才重新打开 `exec_set_patch(true)`）。
@@ -396,11 +396,11 @@ Stage 08 跨越宿主进程与 PID 1 两个独立地址空间，因此其错误�
 
 ## 5. VM 专用环境分析与 `iphone-cli` VM 实证对照
 
-> 注：按约定跳过底层 VM `krw`/`phyrw` 的获取细节，以下实证全部来自 `iphone-cli` 仓库中与 `launchd`、签名/任务端口策略及注入框架直接相关的源码。
+> 注：`phyrw` 见 [Stage 04](04-kernel-access-acquisition.md) 第 5.1 节。以下实证全部来自 `iphone-cli` 仓库中与 `launchd`、签名/任务端口策略及注入框架直接相关的源码。
 
 ### 5.1 `task_for_pid(1)` 在 `minimal` 与 `regular` 两种 VM 预设下的通行条件
 
-Stage 08 步骤 6 的 `jbctl internal launchd_stash_port`（`Vendor/Dopamine/BaseBin/jbctl/src/internal.m:280`）依赖 `task_for_pid(mach_task_self(), 1, &launchdTaskPort)` 获取 PID 1 任务端口。结合 `iphone-cli/Sources/IPhoneHostFirmware/Patches/KernelTaskPatches.swift` 与 `TXMDebugPatches.swift` 的实证分析：
+Stage 08 步骤 6 的 `jbctl internal launchd_stash_port`（`Vendor/Dopamine/BaseBin/jbctl/src/internal.m:296`）依赖 `task_for_pid(mach_task_self(), 1, &launchdTaskPort)` 获取 PID 1 任务端口。结合 `iphone-cli/Sources/IPhoneHostFirmware/Patches/KernelTaskPatches.swift` 与 `TXMDebugPatches.swift` 的实证分析：
 
 | 内核/TXM 门禁 | `iphone-cli` `minimal` 预设（近原生内核） | `iphone-cli` `regular` 预设（全补丁内核） | RelaxinBase 自身如何满足 |
 | --- | --- | --- | --- |
@@ -425,7 +425,7 @@ Stage 08 步骤 6 的 `jbctl internal launchd_stash_port`（`Vendor/Dopamine/Bas
    - 因此，在 `regular` VM 中适合先验证 Stage 08 的 Boomerang 端口移交、XPC 5 域总线、`ptov_table` 翻译与 `trustcache_owner` 接管逻辑；在 `minimal` VM 中则可进一步验证无补丁环境下 `cs_allow_invalid`、AMFI `0x65` 重载与 iOS 19+ `hookd` 代理是否全部闭环。
 4. **已知待实测边界**：
    - `signed_trustcache_restore.c` 在首次加载时依赖 `/private/preboot/cryptex1/current` 存在唯一 `apticket.*.im4m` 与 `os.dmg.trustcache`/`app.dmg.trustcache`，且内核中 `boot_os_tc_loaded`/`boot_app_tc_loaded` 初值为 `1`；在 `iphone-cli` 合成票据与 Direct Boot 环境下，需实测确认 `amfi_load_trust_cache` / `__mac_syscall("AMFI", 0x65)` 对 Cryptex 载体的重加载返回值；
-   - `RLXLaunchdHandoffTask.m:261` 的 `DISPATCH_TIME_FOREVER` 等待尚无超时兜底，首次上机测试应同步观察 `iphone-cli` 串行控制台与 `LaunchdHandoff` 日志以防挂起。
+   - `RLXLaunchdHandoffTask.m:261` 的 `DISPATCH_TIME_FOREVER` 等待尚无超时兜底，在新机型或新系统上测试时应同步观察 `iphone-cli` 串行控制台与 `LaunchdHandoff` 日志以防挂起。
 
 ---
 
@@ -435,7 +435,7 @@ Stage 08 步骤 6 的 `jbctl internal launchd_stash_port`（`Vendor/Dopamine/Bas
 | --- | --- | --- | --- |
 | `RelaxinEngine/Stages/Runtime/RLXLaunchdHandoffTask.m` | `42-88` | `rlx_launchd_handoff_error` / `rlx_boomerang_server` / `rlx_stop_boomerang_server` | 错误诊断封装、宿主侧 Boomerang XPC 监听线程与资源回收 |
 | `RelaxinEngine/Stages/Runtime/RLXLaunchdHandoffTask.m` | `92-260` | `-execute` | Stage 08 全流程主控（8 步顺序执行与错误早退） |
-| `Vendor/Dopamine/BaseBin/jbctl/src/internal.m` | `261-303` | `launchd_stash_port` | 通过 `task_for_pid(1)` 与 `mach_ports_register` 将 `serverPort` 写入 PID 1 `registeredPorts[2]` |
+| `Vendor/Dopamine/BaseBin/jbctl/src/internal.m` | `296-335` | `launchd_stash_port` | 通过 `task_for_pid(1)` 与 `mach_ports_register` 将 `serverPort` 写入 PID 1 `registeredPorts[2]` |
 | `Vendor/Dopamine/BaseBin/libjailbreak/src/translation.c` | `44-115, 277-290` | `translation_init_ppl_context` / `translation_init_sptm_context` / `libjailbreak_translation_init` | 解析 PPL/SPTM `ptov_table`、绑定 `phystokv`/`vtophys` 与提取 SPTM `kernelRootPa` |
 | `Vendor/Dopamine/BaseBin/libjailbreak/src/jbserver_boomerang.c` | `15-103` | `boomerang_domain_allowed` / `boomerang_get_physrw` / `boomerang_get_sysinfo` / `jbserver_received_boomerang_xpc_message` | 双向限定 PID 1 参与的 Boomerang XPC 服务端与 `JBS_BOOMERANG_DONE` 握手 |
 | `Vendor/Dopamine/BaseBin/libjailbreak/src/info_profile.c` | `139-218, 292-373` | `jbinfo_get_serialized` / `jbinfo_initialize_migrated_profile` / `jbinfo_validate_profile_requirements` | `relaxin-system-info-profile-v3` 序列化、迁移校验与跨版本更新契约检查 |

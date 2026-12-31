@@ -15,7 +15,7 @@
 | **日志分类** | `BaseBinTrust`（Engine 层）、`[trustcache]` / `JBLogError`（`libjailbreak` 层） |
 | **核心源码** | `RelaxinEngine/Stages/Bootstrap/RLXBaseBinTrustTask.h/.m`、`Vendor/Dopamine/BaseBin/libjailbreak/src/roothider/common.m`、`recdhash.m`、`signature_policy.c`、`trustcache_runtime.c`、`trustcache_nokcall_*.c` |
 
-> 上下文说明：RelaxinBase 面向虚拟化运行环境，内核与物理内存读写原语（KRW / phyrw）由 VM 直接提供，本阶段直接消费 `gPrimitives` 已就绪的读写能力，下文不再展开底层内存通道与 hypercall 获取机制。
+> 上下文说明：RelaxinBase 面向虚拟化运行环境，内核与物理内存读写原语（KRW / phyrw）由 `iphone-cli` 虚拟机的 `phyrw` 提供（见 [Stage 04](04-kernel-access-acquisition.md) 第 5.1 节），本阶段直接使用 `gPrimitives` 已就绪的读写能力。
 
 ---
 
@@ -317,7 +317,7 @@ sequenceDiagram
 
 ## 5. VM 专用环境分析与 `iphone-cli` VM 实证对照
 
-结合只读参考仓库 `iphone-cli` 的直接启动器、固件补丁集与 Guest 签名/RootFS 实现，可以清晰还原 Stage 07 在虚拟化 iOS 设备中的真实运行边界。
+结合 `iphone-cli` 的直接启动器、固件补丁集与 Guest 签名/RootFS 实现，可以清晰还原 Stage 07 在虚拟化 iOS 设备中的真实运行边界。
 
 ### 5.1 `iphone-cli` VM 启动期 TrustCache 与 TXM 内存布局实证
 
@@ -353,13 +353,13 @@ sequenceDiagram
 1. **关于 `Relaxin.ipa` 本身的启动前提**：`make app` 产出的 `Relaxin.ipa` 采用 ad-hoc 签名（`README.md:62, 70`）。在 `regular` 预设 VM 中，由于内核/PPL/TXM 已启用 `.regular` 补丁，ad-hoc 签名的 `Relaxin.app` 可直接被 `GuestSigner` / 系统接受并运行；在 `minimal` 预设 VM 中，若要启动 `Relaxin.app` 测试完整无补丁代码签名链路，则需要通过 `daemon.trustcache` 预置其 CDHash 或使用系统可信签名。
 2. **关于 Stage 07 的双层验证定位**：
    - 在 **`regular` VM** 中运行 Stage 07，可验证 XPF 锚点（`ppl_trust_cache_rt` / `txm_trustcache_root`）、链表遍历、`RLTC` 载体覆写、`tcn_word32_compare_replace`、核心哈希 `tcnc_query` 回查以及 Stage 08 的 `boot_os_tc_loaded`/`boot_app_tc_loaded` 重载全流程的**内存操作正确性**，但无法检验「是否真正满足原生 AMFI/PPL/TXM 校验」（因为补丁本身已容忍 miss 与 flags/team 差异）。
-   - 要证明 Stage 07 的 CDHash 计算、`CS_ADHOC` 规范化与无 kcall 载体注入满足原生 iOS 代码签名策略，必须在 **`minimal` VM**（且开启 `--krw` 提供物理读写原语）中执行端到端实测。
+   - 要证明 Stage 07 的 CDHash 计算、`CS_ADHOC` 规范化与无 kcall 载体注入满足原生 iOS 代码签名策略，必须在 **`minimal` VM**（同样以 `--enable-feature phyrw` 启动）中执行端到端实测；目前的验证都在 `regular` 预设上，未覆盖这一点。
 
-### 5.3 VM 实证边界与待验证项清单
+### 5.3 VM 实证边界与核查清单
 
-`RelaxinBase/README.md:36` 明确指出，截至当前代码状态，内核访问仅针对 mock 物理内存做过测试，布局分析仅针对静态 kernelcache 做过测试，尚未在真实 VM 内完成端到端全流程实跑。结合本阶段源码与 `iphone-cli` 实证，以下边界项需在实机 VM 首跑时重点核查：
+Stage 07 已随全流程在 A12Z（`iPad8,9`）与 A13（`iPhone12,1`）的 `iphone-cli` 虚拟机上跑通（iOS / iPadOS 26.6.2 与 27.0.1，`regular` 预设），下列各项在这几台机器上没有阻断流程。更换机型、系统版本或预设时，仍按此表核查：
 
-| 编号 | 待验证边界 | 源码依据 | 潜在风险 / 失败表现 |
+| 编号 | 核查项 | 源码依据 | 潜在风险 / 失败表现 |
 | --- | --- | --- | --- |
 | 1 | **VM 物理写通道能否直接覆写 PPL/TXM 托管的 trustcache 物理页并保持缓存一致** | `kernel_access.c:20-58`（`protectedKwrite32` → `kwritebuf_protected`）、`trustcache_nokcall_word32.c:76-98` | 若底层物理写通道受 guest 缓存一致性或写保护页映射影响，可能出现 `EAGAIN`、写入未生效导致 `bootstrap.critical_hash` 返回 `ENOENT`，或触发数据访问异常 |
 | 2 | **目标 VM 固件中 Cryptex1 OS/App TrustCache（type 13/14）的存在性与容量** | `trustcache_nokcall_controller.c:1032-1046`、`FirmwarePreparation.swift:4` | 若 VM 未加载 Cryptex1（或 `os.dmg.trustcache` / `app.dmg.trustcache` 总条目数小于 BaseBin 文件数），Stage 07 在 `bootstrap.source_missing` 返回 `ENOSPC` |

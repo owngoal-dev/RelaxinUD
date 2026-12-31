@@ -2,11 +2,31 @@
 
 The jailbreak environment of Relaxin for virtual machines, without any exploit.
 
-**RelaxinBase is made for your own virtual machine, not for breaking into anyone's device.** It contains no exploit and no other way into the kernel. The owner of the virtual machine gives the guest read and write access to physical memory and tells it where the kernel is. RelaxinBase sets up the RootHide environment on top of that access.
+**RelaxinBase is made for your own virtual machine, not for breaking into anyone's device.** It contains no exploit and no other way into the kernel. The owner of the virtual machine gives the guest read and write access to physical memory and tells it where the kernel is. RelaxinBase sets up the RootHide environment on top of that access. It supports the [virtual machines of `iphone-cli`](#supported-virtual-machines).
 
 An iPhone gives no such access. There the app stops at the stage that needs it, and the kernel stays as it is.
 
 `make check` fails if exploit code comes back, in the sources or in what was built from them.
+
+## Supported virtual machines
+
+RelaxinBase supports the virtual machines of `iphone-cli`, which make these models:
+
+| Model | Device | Tested from the first stage to the userspace restart |
+| --- | --- | --- |
+| `j417` | iPad Pro 11-inch (2nd generation), A12Z | iPadOS 26.6.2 and 27.0.1 |
+| `t8030` | iPhone 11, A13 | iOS 26.6.2 and 27.0.1 |
+| `d16` | iPhone 13 mini, A15 | Not yet. The values for its kernels were checked |
+
+Start the machine with access to its physical memory, then install `Relaxin.ipa` in it:
+
+```sh
+iphone-cli vm launch NAME --enable-feature phyrw
+```
+
+The machine keeps this setting for later starts, and `--enable-feature none` turns it off. Without it, the app stops at the stage that gets the kernel access.
+
+Use the preset `regular`, which is the default: it runs apps that are signed ad hoc. Do not install the package environment of `iphone-cli` (`--bootstrap`, `bootstrap install`) in the same machine, because RelaxinBase removes it.
 
 ## What it contains
 
@@ -35,7 +55,7 @@ A new jailbreak root has the `roothide` runtime, BaseBin and Irisin, and nothing
 
 `RLXKernelAccess.m` opens the access in this order. It writes nothing to the kernel, and closes the access again if a step fails.
 
-1. `kernel_access_vmapple.c` fills in a `struct kernel_access_source` with `Vendor/libvmapplephyrw`: reading and writing of physical memory, the address of the kernel, its root page table. For another virtual machine, replace this file, its declaration in `kernel_access.h` and the call in `RLXKernelAccess.m`. If the new one needs a library as well, add it to `libjailbreak/Makefile` and `build-basebin-resources.sh`.
+1. `kernel_access_vmapple.c` fills in a `struct kernel_access_source` with `Vendor/libvmapplephyrw`, the client of `phyrw` in `iphone-cli`: reading and writing of physical memory, the address of the kernel, its root page table. For another virtual machine, replace this file, its declaration in `kernel_access.h` and the call in `RLXKernelAccess.m`. If the new one needs a library as well, add it to `libjailbreak/Makefile` and `build-basebin-resources.sh`.
 2. `RLXXPFSession` finds in the kernelcache what it takes to translate addresses, and `kernel_access_init` opens the access with it. If the kernelcache is not the one that runs, this fails.
 3. On a kernel with SPTM, the images of SPTM and TXM are read from memory.
 4. `RLXXPFSession` finds the other values, and `jbinfo_build` checks them. If one is missing or wrong, it is named in the error.

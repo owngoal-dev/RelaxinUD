@@ -4,7 +4,9 @@
 
 本目录系统梳理了 **RelaxinBase** 在 Apple silicon iOS 虚拟机（VM）中构建与维护 RootHide 越狱运行环境的完整流水线。全套文档基于当前仓库源码（`Relaxin/`、`RelaxinEngine/`、`RelaxinPostJailbreak/`、`Vendor/Dopamine/BaseBin/`、`DevKit/`）逐阶段拆解，并结合 `iphone-cli` 虚拟机源码补充了 VM 运行条件、Direct Boot、固件补丁、PPL / SPTM / TXM 与 Guest 环境的实证对照。
 
-> **设计前提说明**：RelaxinBase 面向开发者自有 iOS 虚拟机，**不包含任何内核漏洞利用或 PAC 绕过**。底层物理内存读写与内核基础启动参数（`phyrw` / `krw`）由 VM 宿主机直接提供（例如 `iphone-cli` 的 `--enable-feature phyrw`），因此本套文档跳过底层 `phyrw`/`krw` 获取细节，聚焦在获得内存访问能力之上，各 Stage 如何完成内核信息解析、身份切换、极简 RootHide 引导、无 `kcall` 信任缓存发布、PID 1 交接、`jailbreakd` / `SystemHook` 激活、最终化以及跨 Userspace Reboot 维持运行态。
+> **设计前提说明**：RelaxinBase 面向开发者自有 iOS 虚拟机，**不包含任何内核漏洞利用或 PAC 绕过**。目前支持 `iphone-cli` 虚拟机：用 `--enable-feature phyrw` 启动后，客户机可以读写自己的全部物理内存，并得到内核基址、slide 与根页表（见 [Stage 04](04-kernel-access-acquisition.md) 第 5.1 节）。本套文档说明在此之上，各 Stage 如何完成内核信息解析、身份切换、极简 RootHide 引导、无 `kcall` 信任缓存发布、PID 1 交接、`jailbreakd` / `SystemHook` 激活、最终化以及跨 Userspace Reboot 维持运行态。
+>
+> **已验证范围**：A12Z（`iPad8,9`）与 A13（`iPhone12,1`）的 `iphone-cli` 虚拟机，iOS / iPadOS 26.6.2 与 27.0.1，Stage 01–12 端到端跑通。
 
 ---
 
@@ -20,11 +22,11 @@
   - 每步前后向主线程发布 `RLXEngineTaskUpdate`（`Running` / `Succeeded` / `Failed`）；
   - 任一 Stage 返回非 `nil` 的 `NSError` 即刻短路中断循环；
   - 循环结束后（无论成败）必然执行 `errorByFinalizingKernelAccessForContext:error:` 兜底回收 `context.kernelAccess`（若 Stage 12 已提前释放并 `discardKernelAccess`，则跳过；若遇到 `EALREADY`，保留原错误；若释放失败，则附加 `phase=kernel_access_finalize` 与 `kernel_state_may_be_dirty=true`）。
-- **App 层保活与自动运行（`EngineSession.swift` / `AutorunConfiguration.swift`）**：启动前同时申请 `IdleTimerLease` 防锁屏与 `UIBackgroundTaskIdentifier`（`com.aapl.relaxin.engine`）防后台挂起；支持经 `autorun.json` 倒计时无人值守触发。
+- **App 层保活（`EngineSession.swift`）**：启动前同时申请 `IdleTimerLease` 防锁屏与 `UIBackgroundTaskIdentifier`（`com.aapl.relaxin.engine`）防后台挂起。
 
 ```mermaid
 flowchart TD
-    App["Relaxin App (EngineSession.swift + JailbreakConfiguration)"] --> Manifest["构造 Manifest 快照 (12 个 RLXEngineManifestKey)"]
+    App["Relaxin App (EngineSession.swift + JailbreakConfiguration)"] --> Manifest["构造 Manifest 快照 (10 个 RLXEngineManifestKey)"]
     Manifest --> Engine["RLXEngine -runWithManifest:updateHandler:completion:"]
     Engine --> Registry["RLXEngineStageRegistry (依据 removeJailbreakEnabled 分流)"]
 
@@ -105,8 +107,6 @@ flowchart TD
 | `RLXEngineManifestIDownloadEnabledKey` | `idownloadEnabled` | Stage 11 |
 | `RLXEngineManifestJetsamMultiplierKey` | `jetsamMultiplier` | Stage 08, 10 |
 | `RLXEngineManifestRemoveJailbreakEnabledKey` | `removeJailbreakEnabled` | `RLXEngineStageRegistry`（分流） |
-| `RLXEngineManifestSkipInitialPromptsKey` | `skipInitialPrompts` | Stage 11（`autorun.json` 无人值守） |
-| `RLXEngineManifestDefaultPasswordKey` | `defaultPassword` | Stage 11（首次初始化 `mobile` 密码） |
 | `RLXEngineManifestBootLogoDarkAppearanceKey` | `bootLogoDarkAppearance` | Stage 12（Userspace Reboot Boot Logo 外观） |
 
 ---

@@ -86,7 +86,7 @@ flowchart TD
 
 #### 步骤 1：App 入口与引擎调度（`HomeViewController+Actions.swift` → `RLXEngine.m` → `RLXEngineTaskQueue.m`）
 1. 用户在未激活态 `HomeViewController` 选择 `Maintenance Tools -> Remove Jailbreak -> Execute: Remove Jailbreak`，触发 `startEngine(removesJailbreak: true)`。
-2. `JailbreakConfiguration.manifest(for:removesJailbreak:)` 将 `RLXEngineManifestRemoveJailbreakEnabledKey` 设为 `"true"`；同时不启用 autorun 自动密码参数（`!removesJailbreak` 守卫）。
+2. `JailbreakConfiguration.manifest(for:removesJailbreak:)` 将 `RLXEngineManifestRemoveJailbreakEnabledKey` 设为 `"true"`。
 3. `EngineSession.start(...)` 获取 `IdleTimerLease` 防锁屏并申请 `UIBackgroundTaskIdentifier`（`com.aapl.relaxin.engine`），随后调用 `RLXEngine -runWithManifest:updateHandler:completion:`。
 4. `RLXEngineStageRegistry` 产出 6 个任务并在 `RLXEngineTaskQueue` 串行队列（`com.aapl.relaxin.engine.tasks`）依次执行。Stage 01–05 成功后，当前进程已具备 VM 提供的活跃内核访问能力以及 root + 去沙盒权限，进入位置 `[6/6]` 的 `RLXBootstrapRemovalTask`。
 
@@ -96,10 +96,10 @@ flowchart TD
 
 #### 步骤 3：注销 LaunchServices 越狱应用记录（版本双分支）
 - **分支 A：iOS 18.4 及以上（`if (__builtin_available(iOS 18.4, *))`）**
-  1. `rlx_jailbreak_application_directories_with_records()` 枚举 `/var/containers/Bundle/Application/`，经 `RLXBootstrapRootScanner -rootName:containsBrand:` 筛选合法 `.jbroot-<16位十六进制>` 根目录。
-  2. 对每个根目录调用 `rlx_matching_jailbreak_apps(root, &matches)`：读取 `<root>/Applications` 子项，统一做 `rlx_normalized_application_path`（标准化路径并将 `/private/var/` 规整为 `/var/`），再通过私有类 `LSApplicationWorkspace.defaultWorkspace.allApplications` 交集匹配出当前仍在 LaunchServices 数据库中登记的应用 URL。只有 `matches.count > 0` 的 `<root>/Applications` 才会加入 `directories`。
-  3. **零记录快速路径**：若 `directories.count == 0`（没有越狱 App 注册记录，或根本无 `.jbroot-*` 目录），完全跳过 `jbctl` 解包、临时信任缓存写入与子进程启动，`restore` 保持为 `NULL`。
-  4. **暂存辅助工具（`rlx_stage_jbctl`）**：在 `directories.firstObject` 的父目录（即首个主 `.jbroot-*` 根目录）下用 `mkdtemp` 创建 `.rlx-jbctl-XXXXXX` 临时目录；使用 `libarchive_read_entry_allocated` 从主 Bundle 的 `basebin.tar` 中提取 3 个文件并写入（`O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW`）：
+  1. `rlx_jailbreak_application_directories_with_records()` 直接枚举 LaunchServices 的 `LSApplicationWorkspace.defaultWorkspace.allApplications`，而不是磁盘目录，因此根目录已改名或已删除时，残留的注册记录也能找到。
+  2. 每条记录的 `bundleURL` 先规整路径（`/private/var/` 归为 `/var/`），再确认它位于 `/var/containers/Bundle/Application/.jbroot-<16位十六进制>/Applications/` 之下，品牌由 `RLXBootstrapRootScanner -rootName:containsBrand:` 校验；命中的 `Applications` 目录去重排序后作为 `directories` 返回。
+  3. **零记录快速路径**：若 `directories.count == 0`（没有越狱 App 的注册记录），完全跳过 `jbctl` 解包、临时信任缓存写入与子进程启动，`restore` 保持为 `NULL`。
+  4. **暂存辅助工具（`rlx_stage_jbctl`）**：在 `rlx_jbctl_staging_parent_directory()` 给出的目录（磁盘上第一个合法的根目录，没有时为 `/var/containers/Bundle/Application`）下用 `mkdtemp` 创建 `.rlx-jbctl-XXXXXX` 临时目录；使用 `libarchive_read_entry_allocated` 从主 Bundle 的 `basebin.tar` 中提取 3 个文件并写入（`O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW`）：
      - `basebin/jbctl`（权限 `0700`）
      - `basebin/libjailbreak.dylib`（权限 `0600`）
      - `basebin/libchoma.dylib`（权限 `0600`）
@@ -112,7 +112,7 @@ flowchart TD
 
 - **分支 B：iOS 18.4 以下（`else` 路径）**
   - 不需要提取 `jbctl` 也不接触信任缓存，直接在当前已提权去沙盒的 App 进程内调用 `rlx_unregister_jailbreak_root_applications(RLXPrimaryRootDirectory, &unregisteredCount)`。
-  - 遍历所有合法 `.jbroot-*`，查出匹配 URL 后直接调用 `[[NSClassFromString(@"LSApplicationWorkspace") defaultWorkspace] unregisterApplication:url]`。
+  - 用同样的方式从 LaunchServices 的记录中找出越狱 App，然后直接调用 `[[NSClassFromString(@"LSApplicationWorkspace") defaultWorkspace] unregisterApplication:url]`。
   - 若 `unregisteredCount > 0`，调用 `sleep(RLXApplicationUnregistrationSettleSeconds)`（5 秒）等待 LaunchServices 稳定。
 
 #### 步骤 4：隐藏非默认系统应用（`rlx_reset_system_app_visibility`）
@@ -351,7 +351,7 @@ Stage 13 刻意将“磁盘/用户态清理故障”与“内核态信任缓存�
 
 ## 5. VM 专用环境分析与 `iphone-cli` VM 实证对照
 
-在 VM 专用环境中，RelaxinBase 直接运行在 `vmapple` 虚拟 iOS 客户机内，底层物理/虚拟内核读写原语由 VM 直接提供（Stage 04 通过 `kernel_access_open_vmapple` 建立访问）。对照私有参考仓库 `iphone-cli` 中的真实 VM 固件补丁与常驻守护进程 `iphone-cli-daemon` 实现，可以精准界定 Stage 13 在 VM 环境中的交互边界、兼容性与潜在冲突点。
+在 VM 专用环境中，RelaxinBase 直接运行在 `vmapple` 虚拟 iOS 客户机内，底层物理/虚拟内核读写原语由 VM 直接提供（Stage 04 通过 `kernel_access_open_vmapple` 建立访问）。对照 `iphone-cli` 中的真实 VM 固件补丁与常驻守护进程 `iphone-cli-daemon` 实现，可以精准界定 Stage 13 在 VM 环境中的交互边界、兼容性与潜在冲突点。
 
 ### 5.1 `.jbroot-*` 命名与品牌校验的惊人交集（实证确认）
 
@@ -426,7 +426,7 @@ Stage 13 刻意将“磁盘/用户态清理故障”与“内核态信任缓存�
 | `Vendor/Dopamine/BaseBin/libjailbreak/src/trustcache_nokcall_word32.c` | L44–L99 | `tcn_word32_compare_replace`、`tcn_word32_write_mapped`：32 位比较替换写入与缓存一致性屏障 |
 | `Vendor/Dopamine/BaseBin/libjailbreak/src/util.m` | L85–L226 | `JBSetNonDefaultSystemAppsVisible`、`-InPlist`、`-WithPreferences`：iOS 17.4+ 原子 plist 覆写与切换 `mobile(501:501)` 身份同步 `cfprefsd` |
 | `Vendor/Dopamine/BaseBin/libjailbreak/src/signatures.c` | L251–L355 | `fat_collect_untrusted_cdhashes`、`file_collect_untrusted_cdhashes_by_path`：收集暂存 `jbctl` 及依赖库的未信任 ad-hoc CDHash |
-| `Vendor/Dopamine/BaseBin/jbctl/src/main.m` & `internal.m` | L397–L404 / L74–L262 | `jbctl internal unregister_apps`（服务于 Stage 13 iOS 18.4+）与 `jbctl internal remove_jailbreak`（服务于已激活态移除并触发 `reboot3(RB2_FULLREBOOT, 0)`） |
+| `Vendor/Dopamine/BaseBin/jbctl/src/main.m` & `internal.m` | L382–L390 / L78–L293 | `jbctl internal unregister_apps`（服务于 Stage 13 iOS 18.4+）与 `jbctl internal remove_jailbreak`（服务于已激活态移除并触发 `reboot3(RB2_FULLREBOOT, 0)`） |
 | `Vendor/Dopamine/BaseBin/jbctl/entitlements.plist` | L1–L67 | `jbctl` 携带的 LaunchServices、`installcoordinationd` 与容器存储私有授权清单 |
 | `RelaxinPostJailbreak/Actions/RLXRemoveJailbreakAction.m` | L1–L40 | `RLXPostJailbreakRemove`：已激活越狱态移除入口，以 `RLXPostJailbreakRunPrivileged` 调起已安装 `jbctl` |
 | `RelaxinPostJailbreak/Execution/RLXPostJailbreakExecution.m` & `Controller/RLXPostJailbreakController.m` | L62–L135 / L138–L165 | 已激活态可用性判定（`isAvailable`）、有效 root 切换及经 `jbclient_root_set_mac_label` 临时去沙盒机制 |

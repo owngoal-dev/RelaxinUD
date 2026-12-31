@@ -43,7 +43,7 @@
 
 ### 2.2 Stage 04 延迟分析与两趟自举流程（`RLXKernelAccess` → `RLXXPFSession`）
 
-Stage 04（`RLXKernelAccessAcquisitionTask`）实例化 `RLXKernelAccess` 并调用 `[kernelAccess build]`（`RelaxinEngine/KernelAccess/Access/RLXKernelAccess.m`），在通过 VM 后端 `kernel_access_open_vmapple(&source)` 拿到基础内核访问来源后（底层物理/虚拟读写机制由 VM 直接提供，此处不展开），进入布局解析与初始化主流程：
+Stage 04（`RLXKernelAccessAcquisitionTask`）实例化 `RLXKernelAccess` 并调用 `[kernelAccess build]`（`RelaxinEngine/KernelAccess/Access/RLXKernelAccess.m`），在通过 VM 后端 `kernel_access_open_vmapple(&source)` 拿到基础内核访问来源后（见 [Stage 04](04-kernel-access-acquisition.md)），进入布局解析与初始化主流程：
 
 1. **快速路径（`hasProfile == YES`）**：直接使用 `_offsetProfile.offsets` 同时作为 `initialOffsets` 与 `fullOffsets`，完全跳过 `RLXXPFSession` 和运行时固件提取，直接执行 `kernel_access_init` 与 `jbinfo_build`。
 2. **常规路径（`hasProfile == NO`，当前所有 VM 运行默认路径）**：
@@ -309,7 +309,7 @@ RelaxinBase 针对近期 XNU 编译器优化与结构体布局变迁，对 XPF �
 
 ## 5. VM 专用环境分析与 iphone-cli VM 实证对照
 
-RelaxinBase 专为提供底层内核/物理内存读写能力的 Apple 虚拟机环境（如 `iphone-cli` 驱动的 iOS VM）设计。结合只读参考仓库 `iphone-cli` 的真实源码，可以从四个核心维度对照验证本阶段在 VM 中的实际运行条件与边界。
+RelaxinBase 专为提供底层内核/物理内存读写能力的 Apple 虚拟机环境（如 `iphone-cli` 驱动的 iOS VM）设计。结合 `iphone-cli` 的真实源码，可以从四个核心维度对照验证本阶段在 VM 中的实际运行条件与边界。
 
 ### 5.1 PPL（`__PPLTEXT`）与 SPTM+TXM 双架构判定实证
 

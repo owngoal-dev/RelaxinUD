@@ -359,7 +359,7 @@ problems=targetCPUFamily expected=0xda33d83d observed=0xDA33D83D; targetOSBuild 
 
 ## 5. VM 专用环境分析与 iphone-cli VM 实证对照
 
-本节对照同组织私有虚拟化项目 `iphone-cli` 的真实源码（平台定义、DeviceTree 构造、vCPU `MIDR_EL1` 注入与 Guest 实测探针），逐项验证 Stage 01 在虚拟机环境中的实际输入来源、运行条件与潜在边界。
+本节对照 `iphone-cli` 的真实源码（平台定义、DeviceTree 构造、vCPU `MIDR_EL1` 注入与 Guest 实测探针），逐项验证 Stage 01 在虚拟机环境中的实际输入来源、运行条件与潜在边界。
 
 ### 5.1 iphone-cli 模拟平台与固件矩阵对照
 
@@ -419,7 +419,7 @@ problems=targetCPUFamily expected=0xda33d83d observed=0xDA33D83D; targetOSBuild 
    - **对下游 Stage 02 的潜在影响（边界提醒）**：Stage 02（`RLXKernelCacheAcquisitionTask.m:198`）在本地 preboot、系统目录、App Bundle 与 Documents 均未找到可用 `kernelcache` 且 `RLXKernelOffsetTable` 未命中时，会通过 `rlx_sysctl_string("hw.target")` 获取 `boardConfiguration` 并调用 `grab_kernelcache_for_with_error`。由于该调用向 `Vendor/libgrabkernel2/src/grabkernel.m:514-530` 传入 `chipID = nil, boardID = nil`，`kernelcacheIdentityFromManifest` 会回退到 `[identity[@"Info"][@"DeviceClass"] isEqualToString:boardconfig.lowercaseString]`（`grabkernel.m:130-132`）。在 direct-boot VM 中 `hw.target` 为 `D16DEV`/`N104DEV`/`J417DEV`，而 Apple 正式 IPSW 的 `DeviceClass` 为 `d16ap`/`n104ap`/`j417ap`——若 VM 中缺失本地 preboot kernelcache 而被迫走网络下载路径，该差异将导致 Stage 02 匹配失败（通常 VM 内可经 `/private/preboot/<boot-manifest-hash>/...` 或打包 kernelcache 命中而绕过，详述见 Stage 02 文档）。
 
 3. **待实机 VM 验证项**：
-   - 如仓库根 `README.md` 所声明，RelaxinBase 尚未在真实虚拟机中完成全流程端到端运行验证。尽管 Stage 01 为纯用户态 POSIX/sysctl 逻辑且所有依赖字段已在 `iphone-cli` 的 `check-hw.py` 中得到单独验证，但在冷启动 `autorun` 极早触发的场景下，`kern.osproductversion` 与 `NSProcessInfo.operatingSystemVersion` 之间是否存在短暂不一致导致 App 侧快照与 Engine 侧复核分歧，仍建议在首次 VM 联调时通过 `AppLog` 验证确认。
+   - Stage 01 已随全流程在 A12Z（`iPad8,9`）与 A13（`iPhone12,1`）的 `iphone-cli` 虚拟机上跑通（iOS / iPadOS 26.6.2 与 27.0.1）；其依赖字段另由 `iphone-cli` 的 `check-hw.py` 单独验证。更换机型或系统版本后若出现 App 侧快照与 Engine 侧复核不一致，先用 `AppLog` 比对 `kern.osproductversion` 与 `NSProcessInfo.operatingSystemVersion`。
 
 ---
 
@@ -451,7 +451,7 @@ problems=targetCPUFamily expected=0xda33d83d observed=0xDA33D83D; targetOSBuild 
 | `RelaxinEngine/Stages/Preflight/RLXKernelCacheLayoutAnalysisTask.m` | `19-54` | `-execute` | Stage 03 对 `confirmedTarget != nil` 的前置门禁检查 |
 | `Configuration/Base.xcconfig` | `11-17` | `ARCHS`、`IPHONEOS_DEPLOYMENT_TARGET` | 编译期限定 `iphoneos`、`arm64e` 与最低 iOS 16.0 |
 
-### 6.2 iphone-cli VM 实证源码索引（只读参考）
+### 6.2 iphone-cli VM 实证源码索引
 
 | 仓库相对路径 | 行号范围 | 关键符号 / 字段 | 实证要点 |
 | --- | --- | --- | --- |

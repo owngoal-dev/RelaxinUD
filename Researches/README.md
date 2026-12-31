@@ -2,7 +2,7 @@
 
 [项目总览](../README.md) · [引擎阶段分析文档](Documents/README.md)
 
-本目录收录 **RelaxinBase** 的架构研究与技术文档，组织方式对齐 `vphone-cli` 的研究文档库结构：根目录 `Researches/README.md` 负责全局导航与仓库模块映射，各阶段专题文档统一沉淀在 [`Researches/Documents/`](Documents/README.md)。
+本目录收录 **RelaxinBase** 的架构研究与技术文档：本页负责全局导航与仓库模块映射，各阶段专题文档在 [`Researches/Documents/`](Documents/README.md)。
 
 ---
 
@@ -10,18 +10,18 @@
 
 | 路径 | 职责 |
 | --- | --- |
-| [`Relaxin/`](../Relaxin/) | Swift 应用壳层、`EngineSession` 会话保活、`JailbreakConfiguration`、`AutorunConfiguration` 与主界面 |
+| [`Relaxin/`](../Relaxin/) | Swift 应用壳层、`EngineSession` 会话保活、`JailbreakConfiguration` 与 UIKit 主界面 |
 | [`RelaxinEngine/`](../RelaxinEngine/) | 越狱/移除两分支状态机引擎：`Engine/`、`Stages/`、`KernelAccess/`、`Bootstrap/`、`Diagnostic/` |
-| [`RelaxinPostJailbreak/`](../RelaxinPostJailbreak/) | 激活态维护动作（Respring、Userspace Reboot、刷新 App、重置密码、移除越狱、Boot Logo 渲染） |
+| [`RelaxinPostJailbreak/`](../RelaxinPostJailbreak/) | 激活态维护动作（Respring、Userspace Reboot、重启设备、刷新 App、更新 BaseBin、移除越狱）与 Boot Logo 渲染 |
 | [`Vendor/Dopamine/BaseBin/`](../Vendor/Dopamine/BaseBin/) | 无 PAC 绕过 / 无 `kcall` 的 BaseBin 生态（`libjailbreak`、`launchdhook`、`jailbreakd`、`systemhook`、`boomerang`、`hookd`、`forkfix`、`jbctl`、`roothidehooks`、`XPF`、`ChOma` 等） |
-| [`Vendor/libvmapplephyrw/`](../Vendor/libvmapplephyrw/) | 面向 Apple silicon iOS 虚拟机的物理内存访问与内核信息客户端接口 |
+| [`Vendor/libvmapplephyrw/`](../Vendor/libvmapplephyrw/) | `iphone-cli` 虚拟机 `phyrw` 特性的客户端：物理内存读写与内核信息 |
 | [`DevKit/`](../DevKit/) | 构建、打包、极简 `root.tar` 装配与 `make check` 静态护栏脚本 |
 
 ---
 
 ## 快速开始
 
-1. 先阅读 [引擎总览与两分支调度架构](Documents/README.md)，了解 `RLXEngineStageRegistry` 唯一执行顺序表、`RLXEngineRunContext` 跨阶段状态流与 12 个 Manifest 键。
+1. 先阅读 [引擎总览与两分支调度架构](Documents/README.md)，了解 `RLXEngineStageRegistry` 唯一执行顺序表、`RLXEngineRunContext` 跨阶段状态流与 10 个 Manifest 键。
 2. 按实际执行顺序查阅 13 篇阶段专题文档（Jailbreak 分支 Stage 01–12，Removal 分支 Stage 01–05 + Stage 13）。
 
 ---
