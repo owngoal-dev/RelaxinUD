@@ -109,6 +109,14 @@ def test_passes():
             if subprocess.run([page_table_test]).returncode != 0:
                 return False
 
+        unarchive_test = Path(directory) / "unarchive-test"
+        unarchive_code = ROOT / "DevKit/Helpers/check-unarchive.c"
+        compile_c(unarchive_test, *access_flags, "-Wl,-dead_strip", unarchive_code, "-larchive")
+        unarchive_dir = Path(directory) / "unarchive"
+        unarchive_dir.mkdir()
+        if subprocess.run([unarchive_test, unarchive_dir]).returncode != 0:
+            return False
+
         (include_dir / "libjailbreak").symlink_to(SOURCES)
         forkfix_test = Path(directory) / "forkfix-test"
         launchdhook_src = ROOT / "Vendor/Dopamine/BaseBin/launchdhook/src"
