@@ -18,10 +18,31 @@ BOOTSTRAP_LIST = os.path.join(ROOT_DIR, "Relaxin/Resources/irisin-bootstrap-list
 
 ALLOWED_BOOTSTRAP_KEYS = {"identity", "version", "minimumSystemVersion", "maximumSystemVersion"}
 PACKAGE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9+.-]+$")
+MINIMUM_IRISIN_VERSION = (5, 3, 2)
 REQUIRED_IRISIN_FILES = {
     "Applications/irisin.app/default-list-managed.plist",
     "Applications/irisin.app/bootstrap-list-managed.plist",
 }
+
+
+def parse_version_key(raw_version):
+    version = raw_version.strip()
+    epoch = 0
+    if ":" in version:
+        epoch_text, version = version.split(":", 1)
+        if not epoch_text.isdigit():
+            return None
+        epoch = int(epoch_text)
+    if "-" in version:
+        version = version.split("-", 1)[0]
+    match = re.match(r"^(\d+(?:\.\d+)*)(~[^+]*)?(?:\+.*)?$", version)
+    if not match:
+        return None
+    parts = [int(part) for part in match.group(1).split(".")]
+    while len(parts) < len(MINIMUM_IRISIN_VERSION):
+        parts.append(0)
+    is_prerelease = match.group(2) is not None
+    return (epoch, tuple(parts), 0 if is_prerelease else 1)
 
 
 def load_plist(path, errors):
@@ -88,6 +109,27 @@ def check_irisin_deb(deb_path, errors):
         errors.append(f"missing Irisin package: {deb_path}")
         return
     try:
+        raw_version = subprocess.run(
+            ["dpkg-deb", "--field", deb_path, "Version"],
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        ).stdout.strip()
+    except (subprocess.CalledProcessError, OSError) as error:
+        errors.append(f"{deb_path}: failed to read Version field: {error}")
+        return
+    parsed_version = parse_version_key(raw_version)
+    min_text = ".".join(str(part) for part in MINIMUM_IRISIN_VERSION)
+    min_key = (0, MINIMUM_IRISIN_VERSION, 1)
+    if parsed_version is None:
+        errors.append(f"{deb_path}: unparseable Irisin version {raw_version!r}")
+    elif parsed_version < min_key:
+        errors.append(
+            f"{deb_path}: Irisin version {raw_version!r} is older than {min_text} "
+            f"(requires Irisin {min_text} or later for allowsNotNow and account setup)"
+        )
+    try:
         fsys = subprocess.run(
             ["dpkg-deb", "--fsys-tarfile", deb_path],
             check=True,
@@ -102,7 +144,7 @@ def check_irisin_deb(deb_path, errors):
     missing = sorted(REQUIRED_IRISIN_FILES - regular_files)
     if missing:
         errors.append(
-            f"{deb_path}: missing managed plist(s) {missing} (requires Irisin 5.3.0 or later)"
+            f"{deb_path}: missing managed plist(s) {missing} (requires Irisin {min_text} or later)"
         )
 
 
