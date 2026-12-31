@@ -2005,6 +2005,8 @@ int libarchive_unarchive(const char *fileToExtract, const char *extractionPath) 
     struct archive_entry *entry;
     int flags;
     int r;
+    int status = 1;
+    size_t entryCount = 0;
 
     /* Select which attributes we want to restore. */
     flags = ARCHIVE_EXTRACT_TIME;
@@ -2019,8 +2021,10 @@ int libarchive_unarchive(const char *fileToExtract, const char *extractionPath) 
     ext = archive_write_disk_new();
     archive_write_disk_set_options(ext, flags);
     archive_write_disk_set_standard_lookup(ext);
-    if ((r = archive_read_open_filename(a, fileToExtract, 10240)))
-        return 1;
+    if ((r = archive_read_open_filename(a, fileToExtract, 10240))) {
+        JBLogError("libjailbreak: archive open failed status=%d error=%s", r, archive_error_string(a));
+        goto end;
+    }
     for (;;) {
         r = archive_read_next_header(a, &entry);
         if (r == ARCHIVE_EOF)
@@ -2028,7 +2032,7 @@ int libarchive_unarchive(const char *fileToExtract, const char *extractionPath) 
         if (r < ARCHIVE_OK)
             JBLogError("libjailbreak: archive header read failed status=%d error=%s", r, archive_error_string(a));
         if (r < ARCHIVE_WARN)
-            return 1;
+            goto end;
 
         const char *currentFile = archive_entry_pathname(entry);
         char outputPath[PATH_MAX];
@@ -2040,26 +2044,46 @@ int libarchive_unarchive(const char *fileToExtract, const char *extractionPath) 
 
         r = archive_write_header(ext, entry);
         if (r < ARCHIVE_OK)
-            JBLogError("libjailbreak: archive header write failed status=%d error=%s", r, archive_error_string(ext));
-        else if (archive_entry_size(entry) > 0) {
+            JBLogError("libjailbreak: archive header write failed path=%s status=%d error=%s",
+                       outputPath,
+                       r,
+                       archive_error_string(ext));
+        if (r < ARCHIVE_WARN)
+            goto end;
+        if (archive_entry_size(entry) > 0) {
             r = copy_data(a, ext);
             if (r < ARCHIVE_OK)
                 JBLogError("libjailbreak: archive entry write failed status=%d error=%s", r, archive_error_string(ext));
             if (r < ARCHIVE_WARN)
-                return 1;
+                goto end;
         }
         r = archive_write_finish_entry(ext);
         if (r < ARCHIVE_OK)
             JBLogError("libjailbreak: archive entry finish failed status=%d error=%s", r, archive_error_string(ext));
         if (r < ARCHIVE_WARN)
-            return 1;
+            goto end;
+        entryCount++;
     }
-    archive_read_close(a);
-    archive_read_free(a);
-    archive_write_close(ext);
-    archive_write_free(ext);
+    /* A file that is empty or reads as zeros is a valid archive without entries for libarchive. */
+    if (entryCount == 0) {
+        struct stat metadata = {0};
+        stat(fileToExtract, &metadata);
+        JBLogError("libjailbreak: archive has no entries path=%s size=%lld",
+                   fileToExtract,
+                   (long long)metadata.st_size);
+        goto end;
+    }
+    r = archive_write_close(ext);
+    if (r < ARCHIVE_OK)
+        JBLogError("libjailbreak: archive close failed status=%d error=%s", r, archive_error_string(ext));
+    if (r < ARCHIVE_WARN)
+        goto end;
+    status = 0;
 
-    return 0;
+end:
+    archive_read_free(a);
+    archive_write_free(ext);
+    return status;
 }
 
 // code from ktrw by Brandon Azad : https://github.com/googleprojectzero/ktrw

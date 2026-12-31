@@ -100,7 +100,7 @@ flowchart TD
    - **分支 A：`installedRoot == nil`（`installBootstrapWithBrand:error:`，`RLXBootstrapPreparer.m:213-260`）**
      1. 调用 `[_rootScanner generateBrand]` 生成新 64 位带校验和的 `brand`。
      2. `mkdir(root, 0755)` 并 `chown(root, 0, 0)` 创建主根目录；失败返回 `create_primary_jbroot`。
-     3. 调用 `libarchive_unarchive("<bundle>/root.tar", root)` 解包极简根目录；失败返回 `extract_bootstrap`（`EBADEXEC`）。
+     3. 调用 `libarchive_unarchive("<bundle>/root.tar", root)` 解包极简根目录；失败返回 `extract_bootstrap`（`EBADEXEC`）；任一条目写不进去，或归档里一个条目也没有（空文件、读出来全是零，libarchive 视为合法的空归档），都算失败。
      4. 调用 `validateMetadataAtRoot:` 校验 `RLXExtractedBootstrapMetadata` 三项关键元数据（`usr/lib/libroothide.dylib` 为 `S_IFREG 0755 0:0`、`tmp` 为 `S_IFDIR 01777 0:0`、`var/mobile` 为 `S_IFDIR 0755 501:501`）；失败返回 `validate_extracted_bootstrap_permissions`。
      5. 调用 `configureBootstrapAtRoot:brand:`（`RLXBootstrapPreparer.m:350-427`）：
         - 创建副根目录 `/var/mobile/Containers/Shared/AppGroup/.jbroot-<brand>`（`0755 0:0`）；
