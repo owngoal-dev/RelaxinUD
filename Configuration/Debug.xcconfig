@@ -1,0 +1,5 @@
+// Debug uses the shared project settings.
+#include "Base.xcconfig"
+
+// Debug-only build settings
+ENABLE_PREVIEWS = YES

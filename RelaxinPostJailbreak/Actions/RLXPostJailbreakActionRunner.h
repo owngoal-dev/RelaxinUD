@@ -1,0 +1,33 @@
+//
+//  RLXPostJailbreakActionRunner.h
+//  RelaxinPostJailbreak
+//
+//  Copyright © 2026 Relaxin contributors. All rights reserved.
+//
+
+#import <Foundation/Foundation.h>
+
+#import <RelaxinPostJailbreak/RLXPostJailbreakController.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+#pragma GCC visibility push(hidden)
+
+NSString *_Nullable RLXPostJailbreakActionName(RLXPostJailbreakAction action);
+NSString *_Nullable RLXPostJailbreakActionLocalizedName(RLXPostJailbreakAction action, NSBundle *resourceBundle);
+
+NSError *RLXPostJailbreakInvalidActionError(NSBundle *resourceBundle);
+NSError *RLXPostJailbreakUnavailableActionError(RLXPostJailbreakAction action,
+                                                NSBundle *resourceBundle,
+                                                NSString *reason);
+NSError *RLXPostJailbreakActionExecutionError(RLXPostJailbreakAction action,
+                                              NSBundle *resourceBundle,
+                                              NSString *phase,
+                                              int status);
+void RLXPostJailbreakCompleteAction(NSError *_Nullable error, RLXPostJailbreakCompletionHandler _Nullable completion);
+void RLXPostJailbreakLogActionResult(RLXPostJailbreakAction action, NSError *_Nullable error);
+void RLXPostJailbreakPublishActionOutput(NSString *message, RLXPostJailbreakOutputHandler _Nullable outputHandler);
+
+#pragma GCC visibility pop
+
+NS_ASSUME_NONNULL_END

@@ -1,0 +1,10 @@
+#include <mach/mach.h>
+#include <stddef.h>
+
+extern vm_address_t getRemoteImageAddress(task_t task, vm_address_t imageStartPtr, const char *imageName);
+extern vm_address_t remoteDlSym(task_t task, vm_address_t imageStartPtr, const char *symbolName);
+extern vm_address_t scanLibrariesForMemory(task_t task,
+                                           vm_address_t imageStartPtr,
+                                           char *memory,
+                                           size_t memorySize,
+                                           int alignment);

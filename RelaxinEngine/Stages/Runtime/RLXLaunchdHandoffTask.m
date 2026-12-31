@@ -1,0 +1,263 @@
+//
+//  RLXLaunchdHandoffTask.m
+//  RelaxinEngine
+//
+//  Copyright © 2026 Relaxin contributors. All rights reserved.
+//
+
+#import "RLXLaunchdHandoffTask.h"
+
+#import "Diagnostic/RLXEngineDiagnostic.h"
+#import "Engine/RLXCommand.h"
+#import "Engine/RLXEngine.h"
+#import "Engine/RLXEngineError.h"
+#import "Engine/RLXEngineRunContext.h"
+#import "KernelAccess/RLXKernelAccess.h"
+#import "Log/RLXEngineLog.h"
+
+#include <errno.h>
+#include <pthread.h>
+#include <spawn.h>
+#include <stdatomic.h>
+
+#include <mach/mach.h>
+#include <xpc/xpc.h>
+
+#include <libjailbreak/info.h>
+#include <libjailbreak/jbserver_boomerang.h>
+#include <libjailbreak/primitives.h>
+#include <libjailbreak/roothider/common.h>
+#include <libjailbreak/translation.h>
+#include <libjailbreak/util.h>
+
+extern int posix_spawnattr_set_registered_ports_np(posix_spawnattr_t *__restrict attr,
+                                                   mach_port_t portarray[],
+                                                   uint32_t count);
+
+static const char *const RLXLaunchdHandoffLogCategory = "LaunchdHandoff";
+
+typedef struct {
+    mach_port_t serverPort;
+    dispatch_semaphore_t done;
+    atomic_bool stop;
+} RLXBoomerangServerContext;
+
+static NSError *rlx_launchd_handoff_error(NSString *phase, int status, NSString *detail) {
+    RLXEngineDiagnostic *diagnostic = [RLXEngineDiagnostic diagnostic];
+    [diagnostic appendPhase:phase];
+    [diagnostic appendStatus:status];
+    [diagnostic appendRenderedDiagnostic:detail];
+
+    NSString *message = [NSString
+        stringWithFormat:@"failed phase=%@ status=%s\n%@", phase, jbstatus_string(status), detail];
+    rlx_engine_log(RLX_ENGINE_LOG_ERROR, RLXLaunchdHandoffLogCategory, message.UTF8String);
+    return [RLXEngineError errorWithCode:RLXEngineErrorCodeLaunchdHandoffFailed
+                             description:@"The launchd primitive handoff could not be completed."
+                           failureReason:[NSString stringWithFormat:@"%@ failed: %s.", phase, jbstatus_string(status)]
+                      recoverySuggestion:@"Reboot the device before retrying the jailbreak."
+                              diagnostic:diagnostic];
+}
+
+static void *rlx_boomerang_server(void *opaqueContext) {
+    RLXBoomerangServerContext *context = opaqueContext;
+    while (!atomic_load_explicit(&context->stop, memory_order_acquire)) {
+        xpc_object_t message = NULL;
+        int receiveStatus = xpc_pipe_receive(context->serverPort, &message);
+        if (receiveStatus != 0) {
+            continue;
+        }
+
+        int action = jbserver_received_boomerang_xpc_message(&gBoomerangServer, message);
+        if (action == JBS_BOOMERANG_DONE) {
+            dispatch_semaphore_signal(context->done);
+            break;
+        }
+    }
+    return NULL;
+}
+
+static void rlx_stop_boomerang_server(RLXBoomerangServerContext *context, pthread_t thread) {
+    atomic_store_explicit(&context->stop, true, memory_order_release);
+    if (context->serverPort != MACH_PORT_NULL) {
+        mach_port_mod_refs(mach_task_self(), context->serverPort, MACH_PORT_RIGHT_RECEIVE, -1);
+        mach_port_deallocate(mach_task_self(), context->serverPort);
+        context->serverPort = MACH_PORT_NULL;
+    }
+    if (thread) {
+        pthread_join(thread, NULL);
+    }
+}
+
+@implementation RLXLaunchdHandoffTask
+
+- (nullable NSError *)execute {
+    RLXKernelAccess *kernelAccess = self.context.kernelAccess;
+    if (!kernelAccess.isActive || !kernelAccess.isBootstrapIdentityActive) {
+        return rlx_launchd_handoff_error(@"precondition",
+                                         ENXIO,
+                                         [NSString stringWithFormat:
+                                                       @"kernel_access_active=%@\n" "bootstrap_identity_active=%@",
+                                                       kernelAccess.isActive ? @"true" : @"false",
+                                                       kernelAccess.isBootstrapIdentityActive ? @"true" : @"false"]);
+    }
+    BOOL primitivesReady = gPrimitives.kreadbuf && gPrimitives.kwritebuf && gPrimitives.physreadbuf
+        && gPrimitives.physwritebuf && gPrimitives.protectedKwrite32 && gPrimitives.kvtophys;
+    const char *protection = system_info_uses_sptm() ? "sptm" : "ppl";
+    if (!gSystemInfo.jailbreakInfo.rootPath || !gSystemInfo.jailbreakInfo.rootPath[0]
+        || !gSystemInfo.jailbreakInfo.jbrand || !primitivesReady) {
+        return rlx_launchd_handoff_error(
+            @"precondition",
+            ENOTSUP,
+            [NSString
+                stringWithFormat:
+                    @"protection=%s\nkernel_el=%llu\nroot_path=%s\njbrand=0x%llx\n" "kread=%d\nkwrite=%d\nphysread=%d\nphyswrite=%d\n" "protected_kwrite32=%d\nkvtophys=%d\nvtophys=%d\nmapped_access=%d",
+                    protection,
+                    kconstant(kernel_el),
+                    gSystemInfo.jailbreakInfo.rootPath ?: "(null)",
+                    gSystemInfo.jailbreakInfo.jbrand,
+                    gPrimitives.kreadbuf != NULL,
+                    gPrimitives.kwritebuf != NULL,
+                    gPrimitives.physreadbuf != NULL,
+                    gPrimitives.physwritebuf != NULL,
+                    gPrimitives.protectedKwrite32 != NULL,
+                    gPrimitives.kvtophys != NULL,
+                    gPrimitives.vtophys != NULL,
+                    gPrimitives.physaccess_mapped != NULL]);
+    }
+
+    NSString *appJIT = self.context.manifest[RLXEngineManifestAppJITEnabledKey];
+    NSString *jetsamMultiplier = self.context.manifest[RLXEngineManifestJetsamMultiplierKey];
+    gSystemInfo.jailbreakSettings.markAppsAsDebugged = appJIT.length == 0 || appJIT.boolValue;
+    gSystemInfo.jailbreakSettings.jetsamMultiplier = jetsamMultiplier.length == 0 ? 0 : jetsamMultiplier.doubleValue;
+    NSString *settingsMessage = [NSString
+        stringWithFormat:@"publishing runtime settings app_jit=%@ jetsam_multiplier=%g",
+                         gSystemInfo.jailbreakSettings.markAppsAsDebugged ? @"enabled" : @"disabled",
+                         gSystemInfo.jailbreakSettings.jetsamMultiplier];
+    rlx_engine_log(RLX_ENGINE_LOG_INFO, RLXLaunchdHandoffLogCategory, settingsMessage.UTF8String);
+
+    NSString *baseBinPath = [@(gSystemInfo.jailbreakInfo.rootPath) stringByAppendingPathComponent:@"basebin"];
+    NSString *jbctlPath = [baseBinPath stringByAppendingPathComponent:@"jbctl"];
+    NSString *opainjectPath = [baseBinPath stringByAppendingPathComponent:@"opainject"];
+    NSString *launchdHookPath = [baseBinPath stringByAppendingPathComponent:@"launchdhook.dylib"];
+    NSString *hookdPath = [baseBinPath stringByAppendingPathComponent:@"hookd"];
+    NSFileManager *fileManager = NSFileManager.defaultManager;
+    BOOL requiresHookd = NO;
+    if (__builtin_available(iOS 19.0, *))
+        requiresHookd = YES;
+    if (![fileManager isExecutableFileAtPath:jbctlPath] || ![fileManager isExecutableFileAtPath:opainjectPath]
+        || ![fileManager fileExistsAtPath:launchdHookPath]
+        || (requiresHookd && ![fileManager isExecutableFileAtPath:hookdPath])) {
+        return rlx_launchd_handoff_error(@"locate_basebin",
+                                         ENOENT,
+                                         [NSString stringWithFormat:@"jbctl=%@\nopainject=%@\nlaunchdhook=%@\nhookd=%@",
+                                                                    jbctlPath,
+                                                                    opainjectPath,
+                                                                    launchdHookPath,
+                                                                    hookdPath]);
+    }
+
+    rlx_engine_log(RLX_ENGINE_LOG_INFO, RLXLaunchdHandoffLogCategory, "initializing translation context");
+    if (!libjailbreak_translation_init()) {
+        return rlx_launchd_handoff_error(@"translation", ENOTSUP, @"ptov context was not resolved");
+    }
+
+    RLXBoomerangServerContext serverContext = {
+        .serverPort = MACH_PORT_NULL,
+        .done = dispatch_semaphore_create(0),
+    };
+    atomic_init(&serverContext.stop, false);
+    kern_return_t kr = mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &serverContext.serverPort);
+    if (kr != KERN_SUCCESS) {
+        return rlx_launchd_handoff_error(@"boomerang_port_allocate",
+                                         jbstatus_from_mach(kr),
+                                         @"mach_port_allocate failed");
+    }
+    kr = mach_port_insert_right(mach_task_self(),
+                                serverContext.serverPort,
+                                serverContext.serverPort,
+                                MACH_MSG_TYPE_MAKE_SEND);
+    if (kr != KERN_SUCCESS) {
+        rlx_stop_boomerang_server(&serverContext, NULL);
+        return rlx_launchd_handoff_error(@"boomerang_port_insert",
+                                         jbstatus_from_mach(kr),
+                                         @"mach_port_insert_right failed");
+    }
+
+    pthread_t serverThread;
+    int status = pthread_create(&serverThread, NULL, rlx_boomerang_server, &serverContext);
+    if (status != 0) {
+        rlx_stop_boomerang_server(&serverContext, NULL);
+        return rlx_launchd_handoff_error(@"boomerang_thread", status, @"pthread_create failed");
+    }
+
+    posix_spawnattr_t spawnAttributes = NULL;
+    status = posix_spawnattr_init(&spawnAttributes);
+    if (status == 0) {
+        mach_port_t registeredPorts[] = {
+            MACH_PORT_NULL,
+            MACH_PORT_NULL,
+            serverContext.serverPort,
+        };
+        status = posix_spawnattr_set_registered_ports_np(&spawnAttributes, registeredPorts, 3);
+    }
+    if (status != 0) {
+        if (spawnAttributes) {
+            posix_spawnattr_destroy(&spawnAttributes);
+        }
+        rlx_stop_boomerang_server(&serverContext, serverThread);
+        return rlx_launchd_handoff_error(@"stash_port_attributes", status, @"posix spawn attributes");
+    }
+
+    rlx_engine_log(RLX_ENGINE_LOG_INFO, RLXLaunchdHandoffLogCategory, "stashing boomerang server port in launchd");
+    pid_t jbctlPid = 0;
+    const char *jbctl = jbctlPath.fileSystemRepresentation;
+    char *const jbctlArguments[] = {
+        (char *)jbctl,
+        "internal",
+        "launchd_stash_port",
+        NULL,
+    };
+    status = posix_spawn(&jbctlPid, jbctl, NULL, &spawnAttributes, jbctlArguments, NULL);
+    posix_spawnattr_destroy(&spawnAttributes);
+    if (status != 0) {
+        rlx_stop_boomerang_server(&serverContext, serverThread);
+        return rlx_launchd_handoff_error(@"stash_port_spawn",
+                                         status,
+                                         [NSString stringWithFormat:@"jbctl=%@", jbctlPath]);
+    }
+
+    status = cmd_wait_for_exit(jbctlPid);
+    if (status != 0) {
+        rlx_stop_boomerang_server(&serverContext, serverThread);
+        return rlx_launchd_handoff_error(@"stash_port", status, [NSString stringWithFormat:@"jbctl=%@", jbctlPath]);
+    }
+
+    rlx_engine_log(RLX_ENGINE_LOG_INFO, RLXLaunchdHandoffLogCategory, "injecting launchdhook into PID 1");
+    exec_set_patch(false);
+    NSString *opainjectOutput = nil;
+    char *const opainjectArguments[] = {
+        (char *)opainjectPath.fileSystemRepresentation,
+        "1",
+        (char *)launchdHookPath.fileSystemRepresentation,
+        NULL,
+    };
+    status = rlx_run_command(opainjectArguments, &opainjectOutput);
+    if (status != 0) {
+        rlx_stop_boomerang_server(&serverContext, serverThread);
+        return rlx_launchd_handoff_error(@"opainject",
+                                         status,
+                                         [NSString
+                                             stringWithFormat:@"opainject=%@\nlaunchdhook=%@\nopainject_output=%@",
+                                                              opainjectPath,
+                                                              launchdHookPath,
+                                                              opainjectOutput ?: @"none"]);
+    }
+
+    rlx_engine_log(RLX_ENGINE_LOG_INFO, RLXLaunchdHandoffLogCategory, "waiting for launchd boomerang completion");
+    dispatch_semaphore_wait(serverContext.done, DISPATCH_TIME_FOREVER);
+    rlx_stop_boomerang_server(&serverContext, serverThread);
+    rlx_engine_log(RLX_ENGINE_LOG_INFO, RLXLaunchdHandoffLogCategory, "launchd primitive handoff completed");
+    return nil;
+}
+
+@end

@@ -1,0 +1,4 @@
+#include <mach/mach.h>
+
+kern_return_t task_read(task_t task, vm_address_t address, void *outBuf, vm_size_t size);
+char *task_copy_string(task_t task, vm_address_t address);

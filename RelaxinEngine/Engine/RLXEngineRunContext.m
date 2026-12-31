@@ -1,0 +1,40 @@
+//
+//  RLXEngineRunContext.m
+//  RelaxinEngine
+//
+//  Copyright © 2026 Relaxin contributors. All rights reserved.
+//
+
+#import "RLXEngineRunContext.h"
+
+#import "KernelAccess/RLXKernelAccess.h"
+
+@implementation RLXEngineRunContext
+
+- (instancetype)initWithManifest:(NSDictionary<RLXEngineManifestKey, NSString *> *)manifest
+              runtimeEnvironment:(RLXRuntimeEnvironment *)runtimeEnvironment {
+    self = [super init];
+    if (self) {
+        _manifest = [manifest copy];
+        _runtimeEnvironment = runtimeEnvironment;
+    }
+    return self;
+}
+
+- (BOOL)finalizeKernelAccessReturningStatus:(int *)status {
+    RLXKernelAccess *kernelAccess = self.kernelAccess;
+    if (!kernelAccess) {
+        return NO;
+    }
+    int finalizeStatus = [kernelAccess finalizeAccess];
+    if (status) {
+        *status = finalizeStatus;
+    }
+    return YES;
+}
+
+- (void)discardKernelAccess {
+    self.kernelAccess = nil;
+}
+
+@end

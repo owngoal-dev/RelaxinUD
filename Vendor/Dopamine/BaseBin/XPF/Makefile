@@ -1,0 +1,30 @@
+CC = clang
+DEBUG ?= 0
+
+CHOMA_DYLIB_PATH ?= 0
+CHOMA_PATH       ?= external/ChOma
+CFLAGS            = -Wall -O2 -I$(CHOMA_PATH)/include -DDEBUG=$(DEBUG)
+CFLAGS_MACOS      = $(CFLAGS)
+CFLAGS_IOS        = $(CFLAGS) -isysroot $(shell xcrun --sdk $(PLATFORM_SDK) --show-sdk-path) $(MIN_VERSION_FLAG) $(ARCH_FLAGS)
+LDFLAGS           = -lcompression
+
+all: output/macos/libxpf.dylib output/ios/libxpf.dylib
+
+ifneq ($(CHOMA_DYLIB_PATH), 0)
+CHOMA_DEP = 
+LDFLAGS  += -L$(CHOMA_DYLIB_PATH) -lchoma
+else
+CHOMA_DEP = $(CHOMA_PATH)/src/*.c
+endif 
+
+output/macos/libxpf.dylib: $(wildcard src/*.c) $(CHOMA_DEP)
+	@mkdir -p $(shell dirname $@)
+	$(CC) $(CFLAGS_MACOS) $(LDFLAGS) -dynamiclib -install_name @loader_path/libxpf.dylib -o $@ $^
+
+output/ios/libxpf.dylib: $(wildcard src/*.c) $(CHOMA_DEP)
+	@mkdir -p $(shell dirname $@)
+	$(CC) $(CFLAGS_IOS) $(LDFLAGS) -dynamiclib -install_name @loader_path/libxpf.dylib -o $@ $^
+	ldid -S $@
+
+clean:
+	@rm -rf output
