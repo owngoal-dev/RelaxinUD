@@ -35,7 +35,7 @@ A new jailbreak root has the `roothide` runtime, BaseBin and Irisin, and nothing
 
 `RLXKernelAccess.m` opens the access in this order. It writes nothing to the kernel, and closes the access again if a step fails.
 
-1. `kernel_access_vmapple.c` fills in a `struct kernel_access_source` with `Vendor/libvmapplephyrw`: reading and writing of physical memory, the address of the kernel, its root page table. For another virtual machine, only this file has to change.
+1. `kernel_access_vmapple.c` fills in a `struct kernel_access_source` with `Vendor/libvmapplephyrw`: reading and writing of physical memory, the address of the kernel, its root page table. For another virtual machine, replace this file, its declaration in `kernel_access.h` and the call in `RLXKernelAccess.m`. If the new one needs a library as well, add it to `libjailbreak/Makefile` and `build-basebin-resources.sh`.
 2. `RLXXPFSession` finds in the kernelcache what it takes to translate addresses, and `kernel_access_init` opens the access with it. If the kernelcache is not the one that runs, this fails.
 3. On a kernel with SPTM, the images of SPTM and TXM are read from memory.
 4. `RLXXPFSession` finds the other values, and `jbinfo_build` checks them. If one is missing or wrong, it is named in the error.
