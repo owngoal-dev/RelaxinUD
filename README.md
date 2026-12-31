@@ -59,6 +59,8 @@ Relaxin builds for arm64e devices only, not for arm64 and not for the simulator.
 | `make check` | Looks for exploit code and other platforms, for values that do not match `info_fields.h`, and for mixed error codes. `PRODUCTS=<path>` includes built files |
 | `make check-bootstrap` | Checks what a new jailbreak root starts from: permissions, signatures and libraries |
 
+`make app` and `make basebin` show a short log if `xcbeautify` is installed, without color in CI. The full log is in `build/Logs`, and `VERBOSE=1` shows it.
+
 An ad hoc signature works only where the kernel accepts it. iOS on an iPhone does not.
 
 BaseBin recognizes the app by its name and bundle identifier. Both are compiled in, from `RELAXIN_APP_NAME` and `PRODUCT_BUNDLE_IDENTIFIER` in `Configuration/Base.xcconfig`.
