@@ -1,0 +1,113 @@
+//
+//  RLXActionRunner.m
+//  RelaxinEngine
+//
+//  Copyright © 2026 Relaxin contributors. All rights reserved.
+//
+
+#import "RLXActionRunner.h"
+
+#import "Diagnostic/RLXEngineDiagnostic.h"
+#import "Engine/RLXEngineError.h"
+#import "Log/RLXEngineLog.h"
+
+#include <libjailbreak/status.h>
+
+NSString *_Nullable RLXEngineActionName(RLXEngineAction action) {
+    switch (action) {
+        case RLXEngineActionReinstallIrisin:
+            return @"Reinstall Irisin";
+    }
+    return nil;
+}
+
+static NSString *_Nullable RLXEngineActionIdentifier(RLXEngineAction action) {
+    switch (action) {
+        case RLXEngineActionReinstallIrisin:
+            return @"reinstall_irisin";
+    }
+    return nil;
+}
+
+NSError *RLXInvalidActionError(void) {
+    return [RLXEngineError errorWithCode:RLXEngineErrorCodeInvalidAction
+                             description:@"The requested engine action is invalid."
+                           failureReason:nil
+                      recoverySuggestion:nil
+                              diagnostic:nil];
+}
+
+NSError *RLXUnavailableActionError(RLXEngineAction action, NSString *reason) {
+    NSString *name = RLXEngineActionName(action) ?: @"The requested action";
+    NSString *identifier = RLXEngineActionIdentifier(action) ?: @"unknown";
+    RLXEngineDiagnostic *diagnostic = [RLXEngineDiagnostic diagnostic];
+    [diagnostic appendKey:@"action" value:identifier];
+    [diagnostic appendPhase:@"runtime_preflight"];
+    return [RLXEngineError errorWithCode:RLXEngineErrorCodeStageUnavailable
+                             description:[NSString stringWithFormat:@"%@ is unavailable.", name]
+                           failureReason:reason
+                      recoverySuggestion:@"Activate the RootHide jailbreak runtime and try again."
+                              diagnostic:diagnostic];
+}
+
+NSError *RLXActionExecutionError(RLXEngineAction action,
+                                 NSString *phase,
+                                 int status,
+                                 NSError *_Nullable underlyingError) {
+    NSString *name = RLXEngineActionName(action) ?: @"The requested action";
+    NSString *identifier = RLXEngineActionIdentifier(action) ?: @"unknown";
+    NSString *failureReason = underlyingError.localizedDescription
+        ?: [NSString stringWithFormat:@"The operation failed during %@: %s.", phase, jbstatus_string(status)];
+    RLXEngineDiagnostic *diagnostic = [RLXEngineDiagnostic diagnostic];
+    [diagnostic appendKey:@"action" value:identifier];
+    [diagnostic appendPhase:phase];
+    [diagnostic appendStatus:status];
+    NSMutableDictionary<NSErrorUserInfoKey, id> *userInfo = [@{
+        NSLocalizedDescriptionKey : [NSString stringWithFormat:@"%@ failed.", name],
+        NSLocalizedFailureReasonErrorKey : failureReason,
+        NSLocalizedRecoverySuggestionErrorKey : @"Verify the jailbreak runtime is active, then try again.",
+        RLXEngineDiagnosticKey : diagnostic.renderedValue,
+    } mutableCopy];
+    if (underlyingError) {
+        userInfo[NSUnderlyingErrorKey] = underlyingError;
+    }
+    return [NSError errorWithDomain:NSPOSIXErrorDomain code:jbstatus_errno(status) userInfo:userInfo];
+}
+
+void RLXPublishActionOutput(NSString *message, RLXEngineOutputHandler outputHandler) {
+    if (!outputHandler) {
+        return;
+    }
+    if (NSThread.isMainThread) {
+        outputHandler(message);
+        return;
+    }
+    dispatch_sync(dispatch_get_main_queue(), ^{
+        outputHandler(message);
+    });
+}
+
+void RLXCompleteAction(NSError *_Nullable error, RLXEngineCompletionHandler completion) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (completion) {
+            completion(error);
+        }
+    });
+}
+
+void RLXLogActionResult(RLXEngineAction action, NSError *_Nullable error) {
+    NSString *identifier = RLXEngineActionIdentifier(action) ?: @"unknown";
+    if (error) {
+        NSString *diagnostic = error.userInfo[RLXEngineDiagnosticKey] ?: @"";
+        NSString *message = [NSString stringWithFormat:@"action=%@ failed error=%@%@%@",
+                                                       identifier,
+                                                       error.localizedDescription,
+                                                       diagnostic.length > 0 ? @"\n" : @"",
+                                                       diagnostic];
+        rlx_engine_log(RLX_ENGINE_LOG_ERROR, "RLXEngineAction", message.UTF8String);
+        return;
+    }
+
+    NSString *message = [NSString stringWithFormat:@"action=%@ dispatched", identifier];
+    rlx_engine_log(RLX_ENGINE_LOG_INFO, "RLXEngineAction", message.UTF8String);
+}

@@ -1,0 +1,43 @@
+{
+  "CaptainHook": {
+    "upstream": "https://github.com/rpetrich/CaptainHook",
+    "revision": "bd37eca4a7302fc9eac32cda2984ebab1c0006e1",
+    "files": {
+      "Vendor/CaptainHook/CaptainHook.h": "de872c92f294b9a571b079d54d5ac2c06b04866d7f4b824a70ef4dddabbda2ca"
+    }
+  },
+  "ElleKit": {
+    "upstream": "https://github.com/ellekit/ElleKit",
+    "revision": "1172e9c",
+    "files": {
+      "Vendor/ElleKit/CydiaSubstrate.framework/CydiaSubstrate": "7679e9d310ebaf7061259c7629dccd0cbcaea6a5911a07cbe053e9ee9fa4f32c"
+    }
+  },
+  "iDownload": {
+    "upstream": "Pinauten GmbH iDownload",
+    "revision": "62920e864f06af4b0a50a0aa9b6e0a7c7bd83a6f",
+    "trees": {
+      "Vendor/Dopamine/BaseBin/idownloadd/Dependencies/iDownload": "29a224b857e3233803ccb0072643be6f636b6273bcb396de53072b5ae1eb6a6c"
+    }
+  },
+  "SwiftUtils": {
+    "upstream": "SwiftUtils",
+    "revision": "1d37faabb4c58b3152394c9b6e1c1a68507646b9",
+    "trees": {
+      "Vendor/Dopamine/BaseBin/idownloadd/Dependencies/SwiftUtils": "2680271ff26d25196d476ab437a73269f1ab18cbc986bcc8a2995e87ff49eb90"
+    }
+  },
+  "libgrabkernel2": {
+    "upstream": "alfiecg24/libgrabkernel2",
+    "revision": "95c5f89a06c2fb5d0f53bbac55cf86ad85cbbc07"
+  },
+  "Litext": {
+    "upstream": "Lakr233/Litext",
+    "revision": "14c1b3048d5cf85cda275926936d8fd053fc460e",
+    "version": "3.8.3"
+  },
+  "partial": {
+    "upstream": "dhinakg/partial",
+    "revision": "31667c15c069333400432fb0e367ac4787ec5ce0"
+  }
+}

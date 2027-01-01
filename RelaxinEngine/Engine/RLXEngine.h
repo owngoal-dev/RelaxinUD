@@ -1,0 +1,73 @@
+//
+//  RLXEngine.h
+//  RelaxinEngine
+//
+//  Copyright © 2026 Relaxin contributors. All rights reserved.
+//
+
+#import <Foundation/Foundation.h>
+
+#import <RelaxinEngine/RLXEngineTaskUpdate.h>
+#import <RelaxinEngine/RLXRuntimeEnvironment.h>
+#import <RelaxinPostJailbreak/RLXPostJailbreakController.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+FOUNDATION_EXPORT NSErrorDomain const RLXEngineErrorDomain;
+
+typedef NSString *RLXEngineErrorUserInfoKey NS_TYPED_EXTENSIBLE_ENUM;
+
+FOUNDATION_EXPORT RLXEngineErrorUserInfoKey const RLXEngineDiagnosticKey;
+
+typedef NSString *RLXEngineManifestKey NS_TYPED_EXTENSIBLE_ENUM;
+
+FOUNDATION_EXPORT RLXEngineManifestKey const RLXEngineManifestTargetDeviceIdentifierKey;
+FOUNDATION_EXPORT RLXEngineManifestKey const RLXEngineManifestTargetCPUFamilyKey;
+FOUNDATION_EXPORT RLXEngineManifestKey const RLXEngineManifestTargetOSVersionKey;
+FOUNDATION_EXPORT RLXEngineManifestKey const RLXEngineManifestTargetOSBuildKey;
+FOUNDATION_EXPORT RLXEngineManifestKey const RLXEngineManifestTweakInjectionEnabledKey;
+FOUNDATION_EXPORT RLXEngineManifestKey const RLXEngineManifestAppJITEnabledKey;
+FOUNDATION_EXPORT RLXEngineManifestKey const RLXEngineManifestIDownloadEnabledKey;
+FOUNDATION_EXPORT RLXEngineManifestKey const RLXEngineManifestJetsamMultiplierKey;
+FOUNDATION_EXPORT RLXEngineManifestKey const RLXEngineManifestRemoveJailbreakEnabledKey;
+FOUNDATION_EXPORT RLXEngineManifestKey const RLXEngineManifestBootLogoDarkAppearanceKey;
+
+typedef NS_ERROR_ENUM(RLXEngineErrorDomain, RLXEngineErrorCode){
+    RLXEngineErrorCodeInvalidAction = 1,
+    RLXEngineErrorCodeInvalidTarget,
+    RLXEngineErrorCodeKernelcacheUnavailable,
+    RLXEngineErrorCodeKernelAccessUnavailable,
+    RLXEngineErrorCodePrivilegeEscalationFailed,
+    RLXEngineErrorCodeStageUnavailable,
+    RLXEngineErrorCodeBootstrapPreparationFailed,
+    RLXEngineErrorCodeBaseBinTrustFailed,
+    RLXEngineErrorCodeLaunchdHandoffFailed,
+    RLXEngineErrorCodeJailbreakdCheckinFailed,
+    RLXEngineErrorCodeSystemHookActivationFailed,
+    RLXEngineErrorCodeBootstrapFinalizationFailed,
+    RLXEngineErrorCodeUserspaceRebootFailed,
+    RLXEngineErrorCodeBootstrapRemovalFailed,
+};
+
+typedef void (^RLXEngineCompletionHandler)(NSError *_Nullable error);
+
+@interface RLXEngine : NSObject
+
+@property(nonatomic, strong, readonly) RLXRuntimeEnvironment *runtimeEnvironment;
+@property(nonatomic, strong, readonly) RLXPostJailbreakController *postJailbreakController;
+
+- (instancetype)initWithRuntimeEnvironment:(RLXRuntimeEnvironment *)runtimeEnvironment NS_DESIGNATED_INITIALIZER
+    NS_SWIFT_NAME(init(runtimeEnvironment:));
+- (instancetype)init NS_UNAVAILABLE;
++ (instancetype)new NS_UNAVAILABLE;
+
+- (void)runWithManifest:(NSDictionary<RLXEngineManifestKey, NSString *> *)manifest
+          updateHandler:(nullable RLXEngineTaskUpdateHandler)updateHandler
+             completion:(nullable RLXEngineCompletionHandler)completion NS_SWIFT_NAME(run(manifest:update:completion:));
+
+- (void)restartDeviceWithCompletion:(nullable RLXEngineCompletionHandler)completion
+    NS_SWIFT_NAME(restartDevice(completion:));
+
+@end
+
+NS_ASSUME_NONNULL_END

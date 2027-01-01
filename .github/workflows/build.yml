@@ -1,0 +1,56 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          brew install gnu-tar dpkg ldid-procursus
+          xcodebuild -version
+
+      - name: Run source and bootstrap checks
+        run: |
+          make check
+          make check-bootstrap
+
+      - name: Build Relaxin.ipa
+        run: make app VERBOSE=1
+
+      - name: Check built products
+        run: |
+          make check PRODUCTS="build/BaseBinResources build/BootstrapResources build/DerivedData/Build/Products/Release-iphoneos/Relaxin.app"
+
+      - name: Upload Relaxin.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: Relaxin.ipa
+          path: build/Relaxin.ipa
+          if-no-files-found: error
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: build/Logs
+          if-no-files-found: ignore

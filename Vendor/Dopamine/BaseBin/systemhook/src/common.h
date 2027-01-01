@@ -1,0 +1,67 @@
+#include "private.h"
+#include "relaxin_executable_path.h"
+
+#include <CoreFoundation/CoreFoundation.h>
+#include <spawn.h>
+#include <xpc/xpc.h>
+
+extern const char *gHookDylibPath;
+
+typedef enum {
+    // Insert SystemHook into the target through DYLD_INSERT_LIBRARIES.
+    kSpawnConfigInject = 1 << 0,
+    // Trust the target executable and any inserted libraries before launch.
+    kSpawnConfigTrust = 1 << 1,
+    // Suspend the spawn/SETEXEC target and have jailbreakd patch it before it runs.
+    kSpawnConfigPatchProcess = 1 << 2,
+} kSpawnConfig;
+
+int __posix_spawn(pid_t *restrict pid,
+                  const char *restrict path,
+                  struct _posix_spawn_args_desc *desc,
+                  char *const argv[restrict],
+                  char *const envp[restrict]);
+int __execve(const char *path, char *const argv[], char *const envp[]);
+
+bool string_has_prefix(const char *str, const char *prefix);
+bool string_has_suffix(const char *str, const char *suffix);
+
+int __posix_spawn_orig(pid_t *restrict pid,
+                       const char *restrict path,
+                       struct _posix_spawn_args_desc *desc,
+                       char *const argv[restrict],
+                       char *const envp[restrict]);
+int __execve_orig(const char *path, char *const argv[], char *const envp[]);
+
+#if RELAXIN_LEGACY_FRIDA_HOOKS
+kern_return_t vm_allocate_nearby(vm_map_t targetTask,
+                                 vm_address_t fromArea,
+                                 vm_size_t fromAreaSize,
+                                 vm_address_t *address,
+                                 vm_size_t size,
+                                 uint64_t limit);
+#endif
+int posix_spawn_hook_shared(pid_t *restrict pid,
+                            const char *restrict path,
+                            struct _posix_spawn_args_desc *desc,
+                            char *const argv[restrict],
+                            char *const envp[restrict],
+                            void *orig,
+                            int (*trustBinary)(const char *path),
+                            int (*set_process_debugged)(uint64_t pid, bool fullyDebugged),
+                            double jetsamMultiplier);
+int execve_hook_shared(const char *path,
+                       char *const argv[],
+                       char *const envp[],
+                       void *orig,
+                       int (*trustBinary)(const char *path));
+
+#if RELAXIN_LEGACY_FRIDA_HOOKS
+volatile void *get_tpidrr0_el0(void);
+#endif
+kern_return_t litehook_hook_memory_hookd(void *target, void *source, size_t sourceSize);
+kern_return_t mach_vm_protect_fixed(mach_port_name_t task,
+                                    mach_vm_address_t address,
+                                    mach_vm_size_t size,
+                                    boolean_t setMaximum,
+                                    vm_prot_t newProtection);

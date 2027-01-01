@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--roothide specific-->
+	<key>platform-application</key>
+	<true/>
+	<key>com.apple.private.security.no-sandbox</key>
+	<true/>
+	<key>com.apple.private.security.storage.AppBundles</key>
+	<true/>
+	<key>com.apple.private.security.storage.AppDataContainers</key>
+	<true/>
+	<key>com.apple.private.set-exception-port</key>
+	<true/>
+	<key>com.apple.private.mobileinstall.allowedSPI</key>
+	<array>
+		<string>UninstallForLaunchServices</string>
+	</array>
+	<key>com.apple.private.installcoordinationd.daemon</key>
+	<true/>
+	<key>com.apple.private.coreservices.canmapbundleidtouuid</key>
+	<true/>
+	<key>com.apple.private.coreservices.canmaplsdatabase</key>
+	<true/>
+	<key>com.apple.private.coreservices.canforcedatabasegc</key>
+	<true/>
+	<key>com.apple.private.coreservices.can-perform-rebuild-registration</key>
+	<true/>
+	<key>com.apple.private.coreservices.can-register-install-results</key>
+	<true/>
+	<key>com.apple.private.coreservices.can-send-install-notifications</key>
+	<true/>
+	<key>com.apple.private.coreservices.can-force-database-save-for-testing</key>
+	<true/>
+	<key>com.apple.private.MobileContainerManager.delete</key>
+	<true/>
+	<key>com.apple.private.coreservices.lsaw</key>
+	<true/>
+	<!--roothide specific-->
+	<key>task_for_pid-allow</key>
+	<true/>
+	<key>com.apple.system-task-ports</key>
+	<true/>
+	<key>com.apple.private.security.no-container</key>
+	<true/>
+	<key>com.apple.security.exception.mach-lookup.global-name</key>
+	<array>
+		<string>com.opa334.jailbreakd</string>
+	</array>
+	<key>com.apple.private.xpc.launchd.userspace-reboot</key>
+	<true/>
+	<key>com.apple.private.bindfs-allow</key>
+	<true/>
+	<key>com.apple.private.iowatchdog.user-access</key>
+	<true/>
+	<key>com.apple.springboard.CFUserNotification</key>
+	<true/>
+	<!--roothide specific-->
+	<key>com.apple.CommCenter.fine-grained</key>
+	<array>
+		<string>spi</string>
+		<string>data-allowed-write</string>
+		<string>cellular-plan</string>
+	</array>
+</dict>
+</plist>

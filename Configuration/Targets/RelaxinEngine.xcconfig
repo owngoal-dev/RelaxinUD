@@ -1,0 +1,13 @@
+// Identity
+PRODUCT_BUNDLE_IDENTIFIER = com.aapl.relaxin.engine
+DEFINES_MODULE = YES
+
+// BaseBin headers and libraries
+HEADER_SEARCH_PATHS = $(inherited) "$(SRCROOT)/RelaxinEngine" "$(RELAXIN_BASEBIN_INCLUDE_DIR)"
+LIBRARY_SEARCH_PATHS = $(inherited) "$(RELAXIN_BASEBIN_LIBRARY_DIR)"
+
+// Linker flags
+OTHER_LDFLAGS = $(inherited) -framework IOKit -framework CoreServices -ljailbreak -lxpf
+
+// Keep the engine unoptimized in every app configuration.
+GCC_OPTIMIZATION_LEVEL = 0
