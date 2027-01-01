@@ -99,6 +99,30 @@ def test_passes():
                 if subprocess.run([physrw_test]).returncode != 0:
                     return False
 
+        headers = ROOT / "Vendor/Dopamine/BaseBin/_external/include"
+        for header in ("libarchive/archive.h", "libarchive/archive_entry.h", "dyld_cache_format.h"):
+            (include_dir / Path(header).name).symlink_to(headers / header)
+        page_table_test = Path(directory) / "page-table-test"
+        page_table_code = ROOT / "DevKit/Helpers/check-page-tables.c"
+        for architecture in ([], ["-D__arm64e__=1"]):
+            compile_c(page_table_test, *access_flags, *architecture, "-Wl,-dead_strip", page_table_code)
+            if subprocess.run([page_table_test]).returncode != 0:
+                return False
+
+        unarchive_test = Path(directory) / "unarchive-test"
+        unarchive_code = ROOT / "DevKit/Helpers/check-unarchive.c"
+        compile_c(unarchive_test, *access_flags, "-Wl,-dead_strip", unarchive_code, "-larchive")
+        unarchive_dir = Path(directory) / "unarchive"
+        unarchive_dir.mkdir()
+        if subprocess.run([unarchive_test, unarchive_dir]).returncode != 0:
+            return False
+
+        ucred_test = Path(directory) / "ucred-identity-test"
+        ucred_code = ROOT / "DevKit/Helpers/check-ucred-identity.c"
+        compile_c(ucred_test, *access_flags, "-Wl,-dead_strip", ucred_code)
+        if subprocess.run([ucred_test]).returncode != 0:
+            return False
+
         (include_dir / "libjailbreak").symlink_to(SOURCES)
         forkfix_test = Path(directory) / "forkfix-test"
         launchdhook_src = ROOT / "Vendor/Dopamine/BaseBin/launchdhook/src"
@@ -116,6 +140,30 @@ def test_passes():
             compile_c(forkfix_test, *forkfix_flags, *architecture, *forkfix_code)
             if subprocess.run([forkfix_test]).returncode != 0:
                 return False
+
+        release_test = Path(directory) / "launchd-release-test"
+        release_flags = [
+            "-fsanitize=address,undefined",
+            f"-I{include_dir}",
+            f"-I{ROOT / 'Vendor/Dopamine/BaseBin/boomerang/src'}",
+        ]
+        compile_c(release_test, *release_flags, ROOT / "DevKit/Helpers/check-launchd-release.c")
+        if subprocess.run([release_test]).returncode != 0:
+            return False
+
+        hookd_test = Path(directory) / "hookd-pause-test"
+        hookd_flags = [
+            "-fsanitize=address,undefined",
+            f"-I{include_dir}",
+            f"-I{ROOT / 'Vendor/Dopamine/BaseBin/hookd/src'}",
+            f"-I{headers}",
+            "-Wno-sign-compare",
+            "-Wno-unused-parameter",
+            "-Wl,-dead_strip",
+        ]
+        compile_c(hookd_test, *hookd_flags, ROOT / "DevKit/Helpers/check-hookd-pause.c", "-lbsm")
+        if subprocess.run([hookd_test]).returncode != 0:
+            return False
     return True
 
 

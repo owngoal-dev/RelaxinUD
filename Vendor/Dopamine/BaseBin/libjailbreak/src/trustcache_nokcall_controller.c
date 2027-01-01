@@ -1169,6 +1169,68 @@ static int tcnc_expand(tcnc_controller *controller, const tcnc_snapshot *snapsho
     return status;
 }
 
+static const tcnc_node *tcnc_find_seed_source(const tcnc_snapshot *snapshot) {
+    const tcnc_node *best = NULL;
+    for (uint32_t index = 0; index < snapshot->count; index++) {
+        const tcnc_node *candidate = &snapshot->nodes[index];
+        if (!tcnc_source(candidate) || tcnc_duplicate_module(snapshot, candidate))
+            continue;
+        if (!best || candidate->file.length > best->file.length)
+            best = candidate;
+    }
+    return best;
+}
+
+/*
+ * Starts a singleton in whatever 4 GiB window a signed source landed in. The
+ * kernel picks that window, so the source can be out of reach for every module
+ * we own, and a module pointer must not be changed in two halves.
+ *
+ * No pointer changes here. Once the signed source is loaded again, the converted
+ * one only repeats its hashes, so its entries can be replaced while it is live:
+ * a query that meets a half-written entry finds nothing in it and gets its
+ * answer from the fresh source. If a write fails, the node keeps a random UUID
+ * and no marker, and nothing uses it any more.
+ */
+static int tcnc_seed_singleton(tcnc_controller *controller,
+                               const tcnc_snapshot *snapshot,
+                               const tcnm_entry *entries,
+                               uint32_t entryCount,
+                               uint32_t *seededCountOut) {
+    *seededCountOut = 0;
+    const tcnc_node *source = tcnc_find_seed_source(snapshot);
+    if (!source)
+        return ENOENT;
+    uint32_t count = entryCount < source->file.length ? entryCount : source->file.length;
+
+    uint8_t *payload = NULL;
+    size_t payloadSize = 0;
+    uint32_t usedCount = 0;
+    int status = tcnc_make_payload(source, NULL, 0, entries, count, true, &payload, &payloadSize, &usedCount);
+    if (status != 0)
+        return status;
+
+    tcnc_snapshot after = {0};
+    tcnc_node *freshSource = NULL;
+    status = tcnc_convert_source(controller, snapshot, source, &after, &freshSource);
+    if (status == 0) {
+        tcnc_snapshot_dispose(&after);
+        status = tcnc_write_detached_bytes(controller, source->module + TCNM_FILE_HEADER_SIZE, payload, payloadSize);
+    }
+    if (status == 0) {
+        tcnm_marker marker = {
+            .peerNodeLow32 = 0,
+            .usedCount = usedCount,
+            .sourceKind = source->raw.type,
+        };
+        status = tcnc_write_detached_marker(controller, source->module, &marker);
+    }
+    free(payload);
+    if (status == 0)
+        *seededCountOut = count;
+    return status;
+}
+
 int tcnc_controller_create(const tcnc_config *config, const tcnc_backend *backend, tcnc_controller **controllerOut) {
     if (!controllerOut)
         return EINVAL;
@@ -1642,9 +1704,7 @@ int tcnc_append(tcnc_controller *controller, const tcnm_entry *entries, uint32_t
 
         if (!progressed && status == 0 && reloadCandidate) {
             uint64_t candidateAddress = reloadCandidate->address;
-            if (tcnc_pair_source_exists_in_other_window(&snapshot, reloadCandidate)) {
-                tcnc_failure("append.pair_source_nonlocal", EXDEV, candidateAddress);
-            } else {
+            if (!tcnc_pair_source_exists_in_other_window(&snapshot, reloadCandidate)) {
                 int reloadStatus = tcnc_reload_pair_source(controller, reloadCandidate);
                 if (reloadStatus == 0) {
                     progressed = true;
@@ -1664,10 +1724,22 @@ int tcnc_append(tcnc_controller *controller, const tcnm_entry *entries, uint32_t
                     break;
                 }
             }
-            status = anchor ? tcnc_expand(controller, &snapshot, anchor) : ENOENT;
+            if (anchor && !tcnc_find_expansion_source(&snapshot, anchor)) {
+                uint32_t seededCount = 0;
+                status = tcnc_seed_singleton(controller,
+                                             &snapshot,
+                                             missing + offset,
+                                             missingCount - offset,
+                                             &seededCount);
+                offset += seededCount;
+                if (status != 0)
+                    tcnc_failure("append.seed", status, anchor->address);
+            } else {
+                status = anchor ? tcnc_expand(controller, &snapshot, anchor) : ENOENT;
+                if (status != 0)
+                    tcnc_failure("append.expand", status, anchor ? anchor->address : 0);
+            }
             progressed = status == 0;
-            if (status != 0)
-                tcnc_failure("append.expand", status, anchor ? anchor->address : 0);
         }
         tcnc_snapshot_dispose(&snapshot);
         if (status != 0 || !progressed) {

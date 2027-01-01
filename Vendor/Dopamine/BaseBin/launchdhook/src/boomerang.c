@@ -1,12 +1,33 @@
 #include <libjailbreak/jbserver.h>
 #include <libjailbreak/jbserver_boomerang.h>
 #include <libjailbreak/libjailbreak.h>
+#include <libjailbreak/roothider.h>
 #include <spawn.h>
+#include <sys/wait.h>
 #include <unistd.h>
+
+#define BOOMERANG_WAIT_SECONDS 60
 
 int posix_spawnattr_set_registered_ports_np(posix_spawnattr_t *__restrict attr,
                                             mach_port_t portarray[],
                                             uint32_t count);
+
+// The new launchd starts suspended and only boomerang lets it run. Without boomerang the device would hang without a
+// message, so end with a panic that says why.
+static void wait_for_boomerang(dispatch_semaphore_t boomerangDone, pid_t boomerangPid) {
+    for (int second = 0; second < BOOMERANG_WAIT_SECONDS; second++) {
+        if (dispatch_semaphore_wait(boomerangDone, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC)) == 0)
+            return;
+
+        int boomerangStatus = 0;
+        if (waitpid(boomerangPid, &boomerangStatus, WNOHANG) == boomerangPid) {
+            launchd_panic("Relaxin: boomerang ended before it took over the primitives (status 0x%x).",
+                          boomerangStatus);
+            return;
+        }
+    }
+    launchd_panic("Relaxin: boomerang did not take over the primitives within %d seconds.", BOOMERANG_WAIT_SECONDS);
+}
 
 void boomerang_stash_primitives() {
     dispatch_semaphore_t boomerangDone = dispatch_semaphore_create(0);
@@ -38,12 +59,14 @@ void boomerang_stash_primitives() {
     posix_spawnattr_set_registered_ports_np(&attr, (mach_port_t[]){MACH_PORT_NULL, MACH_PORT_NULL, serverPort}, 3);
     const char *boomerangPath = JBROOT_PATH("/basebin/boomerang");
     int spawnStatus = posix_spawn(&boomerangPid, boomerangPath, NULL, &attr, NULL, NULL);
-    if (spawnStatus != 0)
-        return;
     posix_spawnattr_destroy(&attr);
+    if (spawnStatus != 0) {
+        launchd_panic("Relaxin: boomerang could not be started (error %d).", spawnStatus);
+        return;
+    }
 
     // Wait for boomerang to retrieve the primitives from launchd (handled in server above)
-    dispatch_semaphore_wait(boomerangDone, DISPATCH_TIME_FOREVER);
+    wait_for_boomerang(boomerangDone, boomerangPid);
     dispatch_source_cancel(serverSource);
     mach_port_deallocate(mach_task_self(), serverPort);
 

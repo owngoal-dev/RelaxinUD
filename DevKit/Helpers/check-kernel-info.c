@@ -15,10 +15,13 @@
 #define KERNEL_BASE (STATIC_BASE + 0x4000)
 #define KERNEL_TTEP 0x800004000ULL
 #define LIVE_VALUE 0x4000ULL
+#define LIVE_FIRMWARE_BASE 0xfffffff020000000ULL
 
 struct kernel_primitives gPrimitives;
 
 static bool gKernelIsDead;
+static uint64_t gLiveSptmBase = LIVE_FIRMWARE_BASE;
+static uint64_t gLiveTxmBase = LIVE_FIRMWARE_BASE;
 static int gFailures;
 static int gUnameStatus;
 static uint32_t gCpuFamily;
@@ -58,9 +61,17 @@ int sysctlbyname(const char *name, void *value, size_t *size, void *newValue, si
     return 0;
 }
 
-/* Every pointer and size in this kernel is the same. That is enough to tell read from not read. */
+/* Every pointer and size in this kernel is the same, except firmware bases read from sptm_args debugHeader. */
 int kreadbuf(uint64_t address, void *output, size_t size) {
-    uint64_t value = address && !gKernelIsDead ? LIVE_VALUE : 0;
+    uint64_t value = 0;
+    if (address && !gKernelIsDead) {
+        if (address == LIVE_VALUE + 0x10)
+            value = gLiveSptmBase;
+        else if (address == LIVE_VALUE + 0x20)
+            value = gLiveTxmBase;
+        else
+            value = LIVE_VALUE;
+    }
     memset(output, 0, size);
     memcpy(output, &value, size < sizeof(value) ? size : sizeof(value));
     return gKernelIsDead ? EFAULT : 0;
@@ -91,8 +102,8 @@ static xpc_object_t found_values(bool sptm) {
     xpc_dictionary_set_uint64(found, jbinfo_name(kernelConstant.staticBase), STATIC_BASE);
     xpc_dictionary_set_uint64(found, jbinfo_name(kernelConstant.T1SZ_BOOT), 25);
     if (sptm) {
-        xpc_dictionary_set_uint64(found, jbinfo_name(kernelConstant.staticSptmBase), LIVE_VALUE - 0x1000);
-        xpc_dictionary_set_uint64(found, jbinfo_name(kernelConstant.staticTxmBase), LIVE_VALUE - 0x2000);
+        xpc_dictionary_set_uint64(found, jbinfo_name(kernelConstant.staticSptmBase), LIVE_FIRMWARE_BASE - 0x4000);
+        xpc_dictionary_set_uint64(found, jbinfo_name(kernelConstant.staticTxmBase), LIVE_FIRMWARE_BASE - 0x8000);
     }
     return found;
 }
@@ -159,8 +170,55 @@ static void test_wrong_values(void) {
     xpc_release(found);
 
     found = found_values(true);
-    xpc_dictionary_set_uint64(found, jbinfo_name(kernelConstant.staticTxmBase), LIVE_VALUE + 0x4000);
-    expect_failure("TXM below its static base", found, ERANGE, "kernelConstant.txmBase");
+    xpc_dictionary_set_uint64(found, jbinfo_name(kernelConstant.staticTxmBase), LIVE_FIRMWARE_BASE - 0x1000);
+    expect_failure("TXM unaligned slide", found, ERANGE, "kernelConstant.txmBase");
+    xpc_release(found);
+
+    found = found_values(true);
+    xpc_dictionary_set_uint64(found, jbinfo_name(kernelConstant.staticTxmBase), LIVE_FIRMWARE_BASE + 0x4000000ULL);
+    const char *negField = NULL;
+    int negStatus = build(found, &negField);
+    expect(negStatus == 0 && !negField, "negative TXM slide (A13 iOS 27)", negStatus, negField);
+    xpc_release(found);
+
+    found = found_values(true);
+    xpc_dictionary_set_uint64(found, jbinfo_name(kernelConstant.staticSptmBase), LIVE_FIRMWARE_BASE + 0x4000000ULL);
+    negField = NULL;
+    negStatus = build(found, &negField);
+    expect(negStatus == 0 && !negField, "negative SPTM slide (A13 iOS 27)", negStatus, negField);
+    xpc_release(found);
+
+    found = found_values(true);
+    xpc_dictionary_set_uint64(found, jbinfo_name(kernelConstant.staticTxmBase), LIVE_FIRMWARE_BASE - 0x200004000ULL);
+    expect_failure("TXM slide above +8 GiB", found, ERANGE, "kernelConstant.txmBase");
+    xpc_release(found);
+
+    found = found_values(true);
+    xpc_dictionary_set_uint64(found, jbinfo_name(kernelConstant.staticSptmBase), LIVE_FIRMWARE_BASE + 0x200004000ULL);
+    expect_failure("SPTM slide below -8 GiB", found, ERANGE, "kernelConstant.sptmBase");
+    xpc_release(found);
+
+    found = found_values(true);
+    xpc_dictionary_set_uint64(found, jbinfo_name(kernelConstant.staticTxmBase), 0x4000ULL);
+    expect_failure("non-canonical static TXM base", found, ERANGE, "kernelConstant.txmBase");
+    xpc_release(found);
+
+    found = found_values(true);
+    gLiveSptmBase = 0x4000ULL;
+    expect_failure("non-canonical live SPTM base", found, ERANGE, "kernelConstant.sptmBase");
+    gLiveSptmBase = 0;
+    expect_failure("missing live SPTM base with static base", found, ERANGE, "kernelConstant.sptmBase");
+    gLiveSptmBase = LIVE_FIRMWARE_BASE;
+    xpc_release(found);
+
+    found = found_values(false);
+    gLiveSptmBase = 0;
+    gLiveTxmBase = 0;
+    negField = NULL;
+    negStatus = build(found, &negField);
+    expect(negStatus == 0 && !negField, "missing SPTM/TXM on PPL target", negStatus, negField);
+    gLiveSptmBase = LIVE_FIRMWARE_BASE;
+    gLiveTxmBase = LIVE_FIRMWARE_BASE;
     xpc_release(found);
 
     const char *field = NULL;

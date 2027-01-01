@@ -229,6 +229,25 @@ int jbinfo_read_firmware_bases(uint64_t sptmArguments, uint64_t *sptmBaseOut, ui
     return status;
 }
 
+/* SPTM/TXM slides are not guaranteed to be positive: on A13 iOS 27 they are
+ * loaded below their static Mach-O base. Verify the live and static bases are
+ * canonical, page-aligned kernel addresses with a sane signed slide. */
+static int firmware_slide_valid(uint64_t liveBase, uint64_t staticBase) {
+    if (!liveBase && !staticBase)
+        return 1; /* PPL/APRR targets have no SPTM/TXM image. */
+    if (!liveBase || !staticBase)
+        return 0;
+    if ((liveBase >> 48) != 0xffffULL || (staticBase >> 48) != 0xffffULL)
+        return 0;
+    uint64_t delta = liveBase - staticBase;
+    if ((delta & 0x3fffULL) != 0)
+        return 0;
+    int64_t signedDelta = (int64_t)delta;
+    if (signedDelta < -0x200000000LL || signedDelta > 0x200000000LL)
+        return 0;
+    return 1;
+}
+
 static int read_live_fields(struct system_info *info, const char **fieldOut) {
     uint64_t slide = info->kernelConstant.slide;
     info->kernelConstant.virtBase = kread64(slide + info->kernelSymbol.gVirtBase);
@@ -244,9 +263,11 @@ static int read_live_fields(struct system_info *info, const char **fieldOut) {
         if (status != 0)
             return fail(status, jbinfo_name(kernelSymbol.sptm_args), fieldOut);
     }
-    if (info->kernelConstant.sptmBase < info->kernelConstant.staticSptmBase)
+    if (!firmware_slide_valid(info->kernelConstant.sptmBase,
+                              info->kernelConstant.staticSptmBase))
         return fail(ERANGE, jbinfo_name(kernelConstant.sptmBase), fieldOut);
-    if (info->kernelConstant.txmBase < info->kernelConstant.staticTxmBase)
+    if (!firmware_slide_valid(info->kernelConstant.txmBase,
+                              info->kernelConstant.staticTxmBase))
         return fail(ERANGE, jbinfo_name(kernelConstant.txmBase), fieldOut);
     return check_fields(info, ORIGIN_LIVE, fieldOut);
 }

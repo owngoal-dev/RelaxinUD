@@ -220,6 +220,10 @@ static int spawn_exec_hook_common(bool isExec,
                 if (desc && desc->persona_info && desc->persona_info_size >= sizeof(*personaInfo)) {
                     personaInfo = desc->persona_info;
                 }
+                if (!personaInfo) {
+                    personaInfo =
+                        *(struct _posix_spawn_persona_info **)(attrStruct + POSIX_SPAWNATTR_OFF_PERSONA);
+                }
                 if (personaInfo) {
                     if (personaInfo->pspi_id == 99 && (personaInfo->pspi_flags & POSIX_SPAWN_PERSONA_FLAGS_OVERRIDE)) {
                         if (personaInfo->pspi_flags & POSIX_SPAWN_PERSONA_UID) {

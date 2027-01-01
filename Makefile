@@ -5,7 +5,7 @@ ROOT_DIR      := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 CONFIGURATION ?= Release
 DERIVED_DATA  ?= $(ROOT_DIR)/build/DerivedData
 
-.PHONY: all help app resources basebin check check-bootstrap licenses format format-lint clean
+.PHONY: all help app resources basebin check check-bootstrap test-vm licenses format format-lint clean
 
 all: app
 
@@ -20,6 +20,8 @@ help:
 	@echo "                  PRODUCTS=<path> to check built files as well"
 	@echo "make check-bootstrap  Check the permissions, signatures and libraries of the"
 	@echo "                  archive that a new jailbreak root starts from"
+	@echo "make test-vm      Run live BaseBin checkpoints on a local phyrw iphone-cli VM"
+	@echo "                  VM=Durian to pick a machine (see DevKit/Helpers/test-iphone-cli.py)"
 	@echo "make licenses     Collect the licences in Vendor for the app"
 	@echo "make format       Format the C, Objective-C and Swift sources"
 	@echo "make format-lint  Check their format"
@@ -55,6 +57,9 @@ check-bootstrap: resources
 	@"$(ROOT_DIR)/DevKit/Helpers/check-irisin-managed.py" build/BootstrapResources/irisin.deb
 	@"$(ROOT_DIR)/DevKit/Helpers/build-root-archive.py" build/BootstrapResources/roothide.deb build/BootstrapResources/root.tar
 	@"$(ROOT_DIR)/DevKit/Helpers/check-bootstrap.py" build/BootstrapResources/root.tar
+
+test-vm:
+	@"$(ROOT_DIR)/DevKit/Helpers/test-iphone-cli.py" $(if $(VM),--vm "$(VM)") $(TEST_VM_FLAGS)
 
 licenses:
 	@"$(ROOT_DIR)/DevKit/Helpers/scan-licenses.sh"

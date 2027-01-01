@@ -379,12 +379,26 @@ static size_t alloc_page_tables_unassigned(const struct pagetable_context *conte
         return 0;
     }
 
-    kr = vm_deallocate(mach_task_self(), allocationBase, donorAllocationSize);
-    if (kr != KERN_SUCCESS) {
-        JBLogError("L2 page-table batch deallocation failed status=%d count=%zu", kr, requestedCount);
+    // Unmap the donor pages, but keep their addresses until the tables are detached. If the range went back
+    // now, another thread could get it and fault a page in through a table that is about to be taken away.
+    // That page would lose its mapping but stay registered, and freeing it panics in pmap_recycle_page().
+    kr = vm_protect(mach_task_self(), allocationBase, donorAllocationSize, false, VM_PROT_NONE);
+    size_t unmappedCount = 0;
+    while (kr == KERN_SUCCESS && unmappedCount < requestedCount) {
+        uint64_t donorEntry = ARM_TTE_VALID;
+        if (physread64_checked(tables[unmappedCount].pageTablePA, &donorEntry) != 0 || (donorEntry & ARM_TTE_VALID))
+            break;
+        unmappedCount++;
+    }
+    if (unmappedCount != requestedCount) {
+        JBLogError("L2 page-table batch unmapping failed status=%d index=%zu count=%zu",
+                   kr,
+                   unmappedCount,
+                   requestedCount);
         for (size_t index = 0; index < requestedCount; index++) {
-            physwrite16(tables[index].refcountPA, 1);
+            pagetable_modify_refcount_at(tables[index].refcountPA, -(int32_t)(PAGE_TABLE_RETENTION_REFCOUNT - 1U));
         }
+        vm_deallocate(mach_task_self(), allocationBase, allocationSize);
         return 0;
     }
 
@@ -408,6 +422,11 @@ static size_t alloc_page_tables_unassigned(const struct pagetable_context *conte
             return 0;
         }
     }
+
+    // The tables are ours by now, so a range that stays reserved costs nothing but its addresses.
+    kr = vm_deallocate(mach_task_self(), allocationBase, donorAllocationSize);
+    if (kr != KERN_SUCCESS)
+        JBLogError("L2 page-table batch deallocation failed status=%d count=%zu", kr, requestedCount);
 
     return requestedCount;
 }
@@ -1241,7 +1260,6 @@ static bool setid_identity_matches(const struct proc_ucred_identity *observed,
         return false;
     return observed->euid == expected->euid && observed->ruid == expected->ruid && observed->svuid == expected->svuid
         && observed->egid == expected->egid && observed->rgid == expected->rgid && observed->svgid == expected->svgid
-        && observed->gmuid == expected->gmuid && observed->flags == expected->flags
         && observed->ngroups == expected->ngroups
         && memcmp(observed->groups, expected->groups, expected->ngroups * sizeof(expected->groups[0])) == 0;
 }
@@ -1986,6 +2004,8 @@ int libarchive_unarchive(const char *fileToExtract, const char *extractionPath) 
     struct archive_entry *entry;
     int flags;
     int r;
+    int status = 1;
+    size_t entryCount = 0;
 
     /* Select which attributes we want to restore. */
     flags = ARCHIVE_EXTRACT_TIME;
@@ -2000,8 +2020,10 @@ int libarchive_unarchive(const char *fileToExtract, const char *extractionPath) 
     ext = archive_write_disk_new();
     archive_write_disk_set_options(ext, flags);
     archive_write_disk_set_standard_lookup(ext);
-    if ((r = archive_read_open_filename(a, fileToExtract, 10240)))
-        return 1;
+    if ((r = archive_read_open_filename(a, fileToExtract, 10240))) {
+        JBLogError("libjailbreak: archive open failed status=%d error=%s", r, archive_error_string(a));
+        goto end;
+    }
     for (;;) {
         r = archive_read_next_header(a, &entry);
         if (r == ARCHIVE_EOF)
@@ -2009,7 +2031,7 @@ int libarchive_unarchive(const char *fileToExtract, const char *extractionPath) 
         if (r < ARCHIVE_OK)
             JBLogError("libjailbreak: archive header read failed status=%d error=%s", r, archive_error_string(a));
         if (r < ARCHIVE_WARN)
-            return 1;
+            goto end;
 
         const char *currentFile = archive_entry_pathname(entry);
         char outputPath[PATH_MAX];
@@ -2021,26 +2043,46 @@ int libarchive_unarchive(const char *fileToExtract, const char *extractionPath) 
 
         r = archive_write_header(ext, entry);
         if (r < ARCHIVE_OK)
-            JBLogError("libjailbreak: archive header write failed status=%d error=%s", r, archive_error_string(ext));
-        else if (archive_entry_size(entry) > 0) {
+            JBLogError("libjailbreak: archive header write failed path=%s status=%d error=%s",
+                       outputPath,
+                       r,
+                       archive_error_string(ext));
+        if (r < ARCHIVE_WARN)
+            goto end;
+        if (archive_entry_size(entry) > 0) {
             r = copy_data(a, ext);
             if (r < ARCHIVE_OK)
                 JBLogError("libjailbreak: archive entry write failed status=%d error=%s", r, archive_error_string(ext));
             if (r < ARCHIVE_WARN)
-                return 1;
+                goto end;
         }
         r = archive_write_finish_entry(ext);
         if (r < ARCHIVE_OK)
             JBLogError("libjailbreak: archive entry finish failed status=%d error=%s", r, archive_error_string(ext));
         if (r < ARCHIVE_WARN)
-            return 1;
+            goto end;
+        entryCount++;
     }
-    archive_read_close(a);
-    archive_read_free(a);
-    archive_write_close(ext);
-    archive_write_free(ext);
+    /* A file that is empty or reads as zeros is a valid archive without entries for libarchive. */
+    if (entryCount == 0) {
+        struct stat metadata = {0};
+        stat(fileToExtract, &metadata);
+        JBLogError("libjailbreak: archive has no entries path=%s size=%lld",
+                   fileToExtract,
+                   (long long)metadata.st_size);
+        goto end;
+    }
+    r = archive_write_close(ext);
+    if (r < ARCHIVE_OK)
+        JBLogError("libjailbreak: archive close failed status=%d error=%s", r, archive_error_string(ext));
+    if (r < ARCHIVE_WARN)
+        goto end;
+    status = 0;
 
-    return 0;
+end:
+    archive_read_free(a);
+    archive_write_free(ext);
+    return status;
 }
 
 // code from ktrw by Brandon Azad : https://github.com/googleprojectzero/ktrw

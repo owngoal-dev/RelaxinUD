@@ -67,6 +67,7 @@ int posix_spawnattr_getprocesstype_np(const posix_spawnattr_t *__restrict, int *
 #define POSIX_SPAWNATTR_OFF_MEMLIMIT_ACTIVE 0x48
 #define POSIX_SPAWNATTR_OFF_MEMLIMIT_INACTIVE 0x4C
 #define POSIX_SPAWNATTR_OFF_LAUNCH_TYPE 0xA8
+#define POSIX_SPAWNATTR_OFF_PERSONA 0xE0
 
 #define POSIX_SPAWN_POSIX_CRED_UID          0x00010000
 #define POSIX_SPAWN_POSIX_CRED_GID          0x00020000

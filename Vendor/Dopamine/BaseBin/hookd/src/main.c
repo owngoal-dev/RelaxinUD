@@ -1,3 +1,5 @@
+#include "client_pause.h"
+
 #include <mach/mach.h>
 
 #include <libjailbreak/hookd.h>
@@ -59,8 +61,10 @@ int apply_hook(mach_port_t clientTaskPort,
         return -1;
     }
 
+    task_suspension_token_t pause = client_pause_begin(taskPort, vmaddr, size);
     kern_return_t kr = vm_protect(taskPort, vmaddr, size, false, VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
     if (kr != KERN_SUCCESS) {
+        client_pause_end(pause);
         mach_port_mod_refs(mach_task_self(), taskPort, MACH_PORT_RIGHT_SEND, -1);
         return kr;
     }
@@ -68,6 +72,7 @@ int apply_hook(mach_port_t clientTaskPort,
     kern_return_t writeStatus = vm_write(taskPort, vmaddr, (vm_offset_t)data, (mach_msg_type_number_t)size);
 
     kern_return_t protectStatus = vm_protect(taskPort, vmaddr, size, false, VM_PROT_READ | VM_PROT_EXECUTE);
+    client_pause_end(pause);
 
     mach_port_mod_refs(mach_task_self(), taskPort, MACH_PORT_RIGHT_SEND, -1);
     return protectStatus != KERN_SUCCESS ? protectStatus : writeStatus;

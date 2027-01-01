@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host unit test for trustcache_diag and trustcache_nokcall failure reporting.
+# Host unit tests for trustcache_diag, trustcache_nokcall failure reporting and appending.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -21,4 +21,12 @@ xcrun --sdk macosx clang -Wall -Wextra -Werror -fsanitize=address,undefined -I"$
     "$SOURCES/trustcache_nokcall_kernel.c" \
     "$SOURCES/trustcache_nokcall_controller.c"
 "$WORK_DIR/check-trustcache-diag"
+
+xcrun --sdk macosx clang -Wall -Wextra -Werror -fsanitize=address,undefined -I"$SOURCES" \
+    -o "$WORK_DIR/check-trustcache-append" \
+    DevKit/Helpers/check-trustcache-append.c \
+    "$SOURCES/trustcache_nokcall_layout.c" \
+    "$SOURCES/trustcache_nokcall_model.c" \
+    "$SOURCES/trustcache_nokcall_controller.c"
+"$WORK_DIR/check-trustcache-append"
 echo "Trustcache diagnostics check passed"

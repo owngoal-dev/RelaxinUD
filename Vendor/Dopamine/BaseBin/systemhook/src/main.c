@@ -41,6 +41,8 @@
 #include <xpc_private.h>
 
 extern xpc_object_t xpc_create_from_plist(const void *buffer, size_t length);
+extern void *objc_autoreleasePoolPush(void);
+extern void objc_autoreleasePoolPop(void *pool);
 
 struct setid_donor_request {
     int controlFd;
@@ -1140,10 +1142,16 @@ __attribute__((constructor)) static void initializer(void) {
         if (should_enable_tweaks()) {
             const char *tweakLoaderPath = JBROOT_PATH("/usr/lib/TweakLoader.dylib");
             if (access(tweakLoaderPath, F_OK) == 0) {
+                // Tweak constructors run inside this dlopen, before main() has
+                // created an autorelease pool. Daemons such as fileproviderd
+                // set OBJC_DEBUG_MISSING_POOLS=halt, so any autoreleased object
+                // in a tweak initializer would abort the process.
+                void *pool = objc_autoreleasePoolPush();
                 void *tweakLoaderHandle = dlopen(tweakLoaderPath, RTLD_NOW);
                 if (tweakLoaderHandle != NULL) {
                     dlclose(tweakLoaderHandle);
                 }
+                objc_autoreleasePoolPop(pool);
             }
         }
 
